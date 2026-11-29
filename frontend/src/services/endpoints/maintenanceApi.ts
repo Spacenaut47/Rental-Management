@@ -10,7 +10,7 @@ export interface MaintenanceItem {
   title: string;
   description?: string | null;
   priority: number; // enum
-  status: number;   // enum
+  status: number; // enum
   createdAtUtc: string;
   updatedAtUtc?: string | null;
 }
@@ -41,6 +41,10 @@ export const maintenanceApi = baseApi.injectEndpoints({
         { type: "Maintenance" as const, id: "LIST" },
       ],
     }),
+    getMaintenance: b.query<MaintenanceItem, number>({
+      query: (id) => ({ url: `/maintenance/${id}` }),
+      providesTags: (_res, _err, id) => [{ type: "Maintenance" as const, id }],
+    }),
     createMaintenance: b.mutation<MaintenanceItem, MaintenanceCreate>({
       query: (body) => ({ url: "/maintenance", method: "POST", body }),
       invalidatesTags: [{ type: "Maintenance", id: "LIST" }],
@@ -61,6 +65,7 @@ export const maintenanceApi = baseApi.injectEndpoints({
 
 export const {
   useListMaintenanceQuery,
+  useGetMaintenanceQuery,
   useCreateMaintenanceMutation,
   useUpdateMaintenanceMutation,
   useDeleteMaintenanceMutation,

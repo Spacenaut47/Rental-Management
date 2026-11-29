@@ -14,7 +14,7 @@ describe("ConfirmDialog", () => {
         message="Are you sure?"
         onConfirm={onConfirm}
         onCancel={onCancel}
-      />
+      />,
     );
 
     expect(screen.getByRole("dialog", { name: "Delete property" })).toBeInTheDocument();
@@ -28,7 +28,7 @@ describe("ConfirmDialog", () => {
         message="Are you sure?"
         onConfirm={onConfirm}
         onCancel={onCancel}
-      />
+      />,
     );
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCancel).toHaveBeenCalledOnce();
@@ -36,7 +36,13 @@ describe("ConfirmDialog", () => {
 
   it("renders nothing when closed", () => {
     renderWithProviders(
-      <ConfirmDialog open={false} title="Delete" message="?" onConfirm={() => {}} onCancel={() => {}} />
+      <ConfirmDialog
+        open={false}
+        title="Delete"
+        message="?"
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });

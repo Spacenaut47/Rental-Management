@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Filter, Plus } from "lucide-react";
 import Button from "./Button";
 
@@ -8,6 +9,7 @@ type PageToolbarProps = {
   addLabel?: string;
   onAdd?: () => void;
   addDisabled?: boolean;
+  actions?: ReactNode;
 };
 
 export default function PageToolbar({
@@ -17,11 +19,13 @@ export default function PageToolbar({
   addLabel,
   onAdd,
   addDisabled,
+  actions,
 }: PageToolbarProps) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
       <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
       <div className="flex items-center gap-2">
+        {actions}
         <Button
           variant="secondary"
           onClick={onFilter}

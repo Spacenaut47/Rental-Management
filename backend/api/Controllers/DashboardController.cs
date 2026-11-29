@@ -20,4 +20,12 @@ public class DashboardController : ControllerBase
     [ProducesResponseType(typeof(DashboardSummaryDto), StatusCodes.Status200OK)]
     public async Task<ActionResult<DashboardSummaryDto>> GetSummary(CancellationToken cancellationToken)
         => Ok(await _service.GetSummaryAsync(cancellationToken));
+
+    [HttpGet("analytics")]
+    [ProducesResponseType(typeof(DashboardAnalyticsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<DashboardAnalyticsDto>> GetAnalytics(
+        [FromQuery] int days = 30,
+        CancellationToken cancellationToken = default)
+        => Ok(await _service.GetAnalyticsAsync(days, cancellationToken));
 }

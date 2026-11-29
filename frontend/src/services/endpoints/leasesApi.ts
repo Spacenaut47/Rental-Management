@@ -13,10 +13,12 @@ export interface Lease {
   isActive: boolean;
   createdAtUtc: string;
 }
-export interface LeaseCreate
-  extends Omit<Lease, "id" | "isActive" | "startDateUtc" | "endDateUtc" | "createdAtUtc"> {
+export interface LeaseCreate extends Omit<
+  Lease,
+  "id" | "isActive" | "startDateUtc" | "endDateUtc" | "createdAtUtc"
+> {
   startDateUtc: string; // ISO
-  endDateUtc: string;   // ISO
+  endDateUtc: string; // ISO
 }
 export type LeaseUpdate = LeaseCreate;
 
@@ -31,6 +33,10 @@ export const leasesApi = baseApi.injectEndpoints({
         ...(result?.items ?? []).map((l) => ({ type: "Lease" as const, id: l.id })),
         { type: "Lease" as const, id: "LIST" },
       ],
+    }),
+    getLease: b.query<Lease, number>({
+      query: (id) => ({ url: `/leases/${id}` }),
+      providesTags: (_res, _err, id) => [{ type: "Lease" as const, id }],
     }),
     createLease: b.mutation<Lease, LeaseCreate>({
       query: (body) => ({ url: "/leases", method: "POST", body }),
@@ -52,6 +58,7 @@ export const leasesApi = baseApi.injectEndpoints({
 
 export const {
   useListLeasesQuery,
+  useGetLeaseQuery,
   useCreateLeaseMutation,
   useUpdateLeaseMutation,
   useDeleteLeaseMutation,

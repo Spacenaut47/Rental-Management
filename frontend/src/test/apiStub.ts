@@ -7,10 +7,10 @@ export function stubApi(fixtures: Record<string, unknown>) {
     const url = parsed.pathname + parsed.search;
     const match = Object.entries(fixtures).find(([prefix]) => url.startsWith(prefix));
     const status = match ? 200 : 404;
-    return new Response(
-      JSON.stringify(match?.[1] ?? { message: "Not found" }),
-      { status, headers: { "Content-Type": "application/json" } }
-    );
+    return new Response(JSON.stringify(match?.[1] ?? { message: "Not found" }), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;

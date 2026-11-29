@@ -27,7 +27,9 @@ export default function Navbar() {
           {user ? (
             <>
               <CommandPalette />
-              <span className="hidden text-slate-500 sm:inline">Hi, {user.username} ({user.role})</span>
+              <span className="hidden text-slate-500 sm:inline">
+                Hi, {user.username} ({user.role})
+              </span>
               <Button variant="secondary" onClick={() => dispatch(logout())}>
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 Logout
@@ -35,11 +37,17 @@ export default function Navbar() {
             </>
           ) : (
             <>
-              <Link to="/login" className="flex items-center gap-1.5 text-slate-600 transition hover:text-brand">
+              <Link
+                to="/login"
+                className="flex items-center gap-1.5 text-slate-600 transition hover:text-brand"
+              >
                 <LogIn className="h-4 w-4" aria-hidden="true" />
                 Login
               </Link>
-              <Link to="/register" className="flex items-center gap-1.5 text-slate-600 transition hover:text-brand">
+              <Link
+                to="/register"
+                className="flex items-center gap-1.5 text-slate-600 transition hover:text-brand"
+              >
                 <UserPlus className="h-4 w-4" aria-hidden="true" />
                 Register
               </Link>

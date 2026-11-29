@@ -9,7 +9,7 @@ describe("AuthShell", () => {
         <form>
           <button type="submit">Sign In</button>
         </form>
-      </AuthShell>
+      </AuthShell>,
     );
 
     expect(screen.getByRole("main")).toBeInTheDocument();

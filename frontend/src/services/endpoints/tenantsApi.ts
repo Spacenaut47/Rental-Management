@@ -27,6 +27,10 @@ export const tenantsApi = baseApi.injectEndpoints({
         { type: "Tenant" as const, id: "LIST" },
       ],
     }),
+    getTenant: b.query<Tenant, number>({
+      query: (id) => ({ url: `/tenants/${id}` }),
+      providesTags: (_res, _err, id) => [{ type: "Tenant" as const, id }],
+    }),
     createTenant: b.mutation<Tenant, TenantCreate>({
       query: (body) => ({ url: "/tenants", method: "POST", body }),
       invalidatesTags: [{ type: "Tenant", id: "LIST" }],
@@ -47,6 +51,7 @@ export const tenantsApi = baseApi.injectEndpoints({
 
 export const {
   useListTenantsQuery,
+  useGetTenantQuery,
   useCreateTenantMutation,
   useUpdateTenantMutation,
   useDeleteTenantMutation,

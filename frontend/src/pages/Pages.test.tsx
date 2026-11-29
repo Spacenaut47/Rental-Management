@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
+import { useLocation } from "react-router-dom";
 import { paged, stubApi } from "../test/apiStub";
 import { authState, renderWithProviders } from "../test/utils";
 import SortFields from "../components/ui/SortFields";
@@ -13,6 +14,27 @@ import UnitsPage from "./UnitsPage";
 
 async function dialogClosed() {
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+}
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="route">{`${location.pathname}${location.search}`}</div>;
+}
+
+function stubObjectUrls() {
+  Object.defineProperty(URL, "createObjectURL", {
+    configurable: true,
+    value: vi.fn(() => "blob:test"),
+  });
+  Object.defineProperty(URL, "revokeObjectURL", {
+    configurable: true,
+    value: vi.fn(),
+  });
+  return vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+}
+
+function requestUrl(input: RequestInfo | URL) {
+  return typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 }
 
 const property = {
@@ -83,7 +105,9 @@ describe("admin pages", () => {
     stubApi({ "/api/properties": paged([property]) });
     const { user } = renderWithProviders(<PropertiesPage />, { auth: authState("Admin") });
 
-    expect(await screen.findByRole("button", { name: "Edit property Alpha Property" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Edit property Alpha Property" }),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Filter properties" }));
     await user.type(screen.getByLabelText("Search"), "Alpha");
@@ -115,7 +139,9 @@ describe("admin pages", () => {
     stubApi({ "/api/tenants": paged([tenant]) });
     const { user } = renderWithProviders(<TenantsPage />, { auth: authState("Admin") });
 
-    expect(await screen.findByRole("button", { name: "Edit tenant Ada Lovelace" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Edit tenant Ada Lovelace" }),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Filter tenants" }));
     await user.type(screen.getByLabelText("Search (name or email)"), "Ada");
@@ -303,6 +329,165 @@ describe("admin pages", () => {
   });
 });
 
+describe("list URL state and bulk actions", () => {
+  it("syncs page, search and sort to the URL when filters are applied", async () => {
+    stubApi({ "/api/properties": paged([property]) });
+    const { user } = renderWithProviders(
+      <>
+        <PropertiesPage />
+        <LocationProbe />
+      </>,
+      { auth: authState("Admin") },
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Edit property Alpha Property" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Filter properties" }));
+    await user.type(screen.getByLabelText("Search"), "Alpha");
+    await user.selectOptions(screen.getByLabelText("Sort by"), "name");
+    await user.click(screen.getByRole("button", { name: "Apply property filters" }));
+    await dialogClosed();
+
+    await waitFor(() => {
+      const route = screen.getByTestId("route").textContent ?? "";
+      expect(route).toContain("page=1");
+      expect(route).toContain("search=Alpha");
+      expect(route).toContain("sortBy=name");
+    });
+  });
+
+  it("opens the matching editor from an edit deep link and clears the param on close", async () => {
+    stubApi({ "/api/properties/1": property, "/api/properties": paged([property]) });
+    const { user } = renderWithProviders(
+      <>
+        <PropertiesPage />
+        <LocationProbe />
+      </>,
+      { auth: authState("Admin"), route: "/properties?edit=1" },
+    );
+
+    expect(await screen.findByRole("dialog", { name: "Edit property" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("Alpha Property");
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await dialogClosed();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("route").textContent).not.toContain("edit=");
+    });
+  });
+
+  it("bulk deletes selected rows and reports the count", async () => {
+    const second = { ...property, id: 2, name: "Beta Property" };
+    const fetchMock = stubApi({ "/api/properties": paged([property, second]) });
+    const { user, store } = renderWithProviders(<PropertiesPage />, { auth: authState("Admin") });
+
+    expect(
+      await screen.findByRole("button", { name: "Edit property Alpha Property" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Select property Alpha Property" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select property Beta Property" }));
+    await user.click(screen.getByRole("button", { name: "Delete selected" }));
+
+    await waitFor(() => {
+      const deletes = fetchMock.mock.calls.filter(
+        ([input]) => (input as Request).method === "DELETE",
+      );
+      expect(deletes).toHaveLength(2);
+      expect(
+        store.getState().toasts.some((toast) => toast.message === "2 properties deleted"),
+      ).toBe(true);
+      expect(
+        screen.queryByRole("checkbox", { name: "Select property Alpha Property" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("marks selected maintenance requests in progress", async () => {
+    const fetchMock = stubApi({
+      "/api/maintenance": paged([maintenance]),
+      "/api/maintenance/1": maintenance,
+      "/api/properties": paged([property]),
+      "/api/units": paged([unit]),
+    });
+    const { user, store } = renderWithProviders(<MaintenancePage />, { auth: authState("Admin") });
+
+    expect(await screen.findByRole("button", { name: "Edit request 1" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Select request 1" }));
+    await user.click(screen.getByRole("button", { name: "Mark selected in progress" }));
+
+    await waitFor(() => {
+      const update = fetchMock.mock.calls.find(
+        ([input]) =>
+          (input as Request).method === "PUT" && requestUrl(input).includes("/api/maintenance/1"),
+      );
+      expect(update).toBeDefined();
+      expect(
+        store.getState().toasts.some((toast) => toast.message === "1 request marked in progress"),
+      ).toBe(true);
+    });
+  });
+
+  it("toggles a lease inline with its current fields", async () => {
+    const fetchMock = stubApi({
+      "/api/leases": paged([lease]),
+      "/api/tenants": paged([tenant]),
+      "/api/units": paged([unit]),
+    });
+    const { user, store } = renderWithProviders(<LeasesPage />, { auth: authState("Admin") });
+
+    await user.click(await screen.findByRole("button", { name: "Deactivate lease 1" }));
+
+    await waitFor(() => {
+      expect(
+        store
+          .getState()
+          .toasts.some((toast) => toast.message.toLowerCase() === "lease deactivated"),
+      ).toBe(true);
+    });
+
+    const update = fetchMock.mock.calls.find(
+      ([input]) =>
+        (input as Request).method === "PUT" && requestUrl(input).includes("/api/leases/1"),
+    );
+    expect(update).toBeDefined();
+    const body = await (update?.[0] as Request).clone().json();
+    expect(body).toMatchObject({
+      unitId: lease.unitId,
+      tenantId: lease.tenantId,
+      startDateUtc: lease.startDateUtc,
+      endDateUtc: lease.endDateUtc,
+      monthlyRent: lease.monthlyRent,
+      securityDeposit: lease.securityDeposit,
+      isActive: false,
+    });
+  });
+
+  it("exports the current list as CSV", async () => {
+    const fetchMock = stubApi({
+      "/api/properties": paged([property]),
+      "/exports/properties": "id,name\n1,Alpha Property",
+    });
+    const click = stubObjectUrls();
+    const { user } = renderWithProviders(<PropertiesPage />, { auth: authState("Admin") });
+
+    await user.click(await screen.findByRole("button", { name: "Export properties CSV" }));
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([input]) =>
+          requestUrl(input).startsWith("http://localhost/api/exports/properties?"),
+        ),
+      ).toBe(true);
+    });
+    click.mockRestore();
+  });
+});
+
 describe("SortFields", () => {
   it("reports changes to both sort controls", async () => {
     const onChange = vi.fn();
@@ -311,7 +496,7 @@ describe("SortFields", () => {
         options={[{ value: "name", label: "Name" }]}
         value={{ sortBy: "name", sortDir: "desc" }}
         onChange={onChange}
-      />
+      />,
     );
 
     await user.selectOptions(screen.getByLabelText("Sort by"), "name");

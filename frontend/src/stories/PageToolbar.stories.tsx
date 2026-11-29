@@ -1,8 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
-import PageToolbar from '../components/ui/PageToolbar';
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import PageToolbar from "../components/ui/PageToolbar";
 
 const meta = {
-  title: 'UI/PageToolbar',
+  title: "UI/PageToolbar",
   component: PageToolbar,
 } satisfies Meta<typeof PageToolbar>;
 
@@ -11,17 +11,17 @@ type Story = StoryObj<typeof meta>;
 
 export const FilterOnly: Story = {
   args: {
-    title: 'Tenants',
+    title: "Tenants",
     onFilter: () => undefined,
   },
 };
 
 export const WithAdd: Story = {
   args: {
-    title: 'Properties',
-    filterLabel: 'Filter properties',
+    title: "Properties",
+    filterLabel: "Filter properties",
     onFilter: () => undefined,
-    addLabel: 'Property',
+    addLabel: "Property",
     onAdd: () => undefined,
   },
 };

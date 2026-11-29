@@ -15,7 +15,7 @@ describe("RoleGate", () => {
       <RoleGate allow={["Admin", "Manager"]}>
         <p>Restricted content</p>
       </RoleGate>,
-      { auth: authFor("Admin") }
+      { auth: authFor("Admin") },
     );
 
     expect(screen.getByText("Restricted content")).toBeInTheDocument();
@@ -26,7 +26,7 @@ describe("RoleGate", () => {
       <RoleGate allow={["Admin"]}>
         <p>Restricted content</p>
       </RoleGate>,
-      { auth: authFor("Staff") }
+      { auth: authFor("Staff") },
     );
 
     expect(screen.queryByText("Restricted content")).not.toBeInTheDocument();
@@ -37,7 +37,7 @@ describe("RoleGate", () => {
       <RoleGate allow={["Admin", "Manager", "Staff", "Tenant"]}>
         <p>Restricted content</p>
       </RoleGate>,
-      { auth: { token: null, user: null } }
+      { auth: { token: null, user: null } },
     );
 
     expect(screen.queryByText("Restricted content")).not.toBeInTheDocument();

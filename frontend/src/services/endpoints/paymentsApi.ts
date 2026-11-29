@@ -37,6 +37,10 @@ export const paymentsApi = baseApi.injectEndpoints({
         { type: "Payment" as const, id: `LEASE-${leaseId}` },
       ],
     }),
+    getPayment: b.query<Payment, number>({
+      query: (id) => ({ url: `/payments/${id}` }),
+      providesTags: (_res, _err, id) => [{ type: "Payment" as const, id }],
+    }),
     totalPaidForLease: b.query<number, number>({
       query: (leaseId) => ({ url: `/payments/lease/${leaseId}/total` }),
       providesTags: (_r, _e, leaseId) => [{ type: "Payment", id: `TOTAL-${leaseId}` }],
@@ -67,6 +71,7 @@ export const paymentsApi = baseApi.injectEndpoints({
 
 export const {
   useListPaymentsForLeaseQuery,
+  useGetPaymentQuery,
   useTotalPaidForLeaseQuery,
   useCreatePaymentMutation,
   useUpdatePaymentMutation,

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   useListMaintenanceQuery,
+  useGetMaintenanceQuery,
   useCreateMaintenanceMutation,
   useUpdateMaintenanceMutation,
   useDeleteMaintenanceMutation,
@@ -12,26 +13,31 @@ import type {
 } from "../services/endpoints/maintenanceApi";
 import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
 import { useListUnitsQuery } from "../services/endpoints/unitsApi";
-import { useAppDispatch } from "../app/hooks";
+import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import Button from "../components/ui/Button";
+import BulkActionBar from "../components/ui/BulkActionBar";
+import RowEditButton from "../components/ui/RowEditButton";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import Modal from "../components/ui/Modal";
 import PageToolbar from "../components/ui/PageToolbar";
-import Pagination from "../components/ui/Pagination";
+import PaginationControls from "./PaginationControls";
 import SortFields from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
 import { getErrorMessage } from "../lib/errors";
 import { useDismissedIds } from "../hooks/useDismissedIds";
+import useDownloadCsv from "../hooks/useDownloadCsv";
+import { useEditParam } from "../hooks/useEditParam";
+import { useDeepLinkEditor } from "../hooks/useDeepLinkEditor";
+import useListState from "../hooks/useListState";
+import { useSelection } from "../hooks/useSelection";
 
-type Filters = {
-  propertyId?: number;
-  unitId?: number;
-  search?: string;
+type MaintenanceFilters = { propertyId?: number; unitId?: number };
+type MaintenanceDraft = MaintenanceFilters & {
+  search: string;
   sortBy: string;
   sortDir: "asc" | "desc";
 };
-
 type FormState = MaintenanceCreate & { status?: number };
 
 const emptyForm: FormState = { propertyId: 0, title: "", description: "", priority: 2 };
@@ -43,8 +49,9 @@ const sortOptions = [
   { value: "status", label: "Status" },
 ] as const;
 
-const defaultFilters: Filters = { sortBy: "createdAtUtc", sortDir: "desc" };
+const defaultSort = { sortBy: "createdAtUtc", sortDir: "desc" } as const;
 const pageSize = 20;
+const defaultEntityFilters: MaintenanceFilters = {};
 
 function MaintenanceFields({
   form,
@@ -69,26 +76,42 @@ function MaintenanceFields({
         <div className="mb-4 rounded-md border bg-gray-50 p-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="field">
-              <label htmlFor="mnt-prop-select" className="field-label">Property</label>
+              <label htmlFor="mnt-prop-select" className="field-label">
+                Property
+              </label>
               <select
                 id="mnt-prop-select"
                 className="field-input"
                 value={form.propertyId || properties[0]?.id || 0}
-                onChange={(event) => setForm({ ...form, propertyId: Number(event.target.value), unitId: undefined })}
+                onChange={(event) =>
+                  setForm({ ...form, propertyId: Number(event.target.value), unitId: undefined })
+                }
               >
-                {properties.map((property) => <option key={property.id} value={property.id}>#{property.id} — {property.name}</option>)}
+                {properties.map((property) => (
+                  <option key={property.id} value={property.id}>
+                    #{property.id} — {property.name}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="field">
-              <label htmlFor="mnt-unit-select" className="field-label">Unit (by Property)</label>
+              <label htmlFor="mnt-unit-select" className="field-label">
+                Unit (by Property)
+              </label>
               <select
                 id="mnt-unit-select"
                 className="field-input"
                 value={form.unitId ?? ""}
-                onChange={(event) => update("unitId", event.target.value ? Number(event.target.value) : undefined)}
+                onChange={(event) =>
+                  update("unitId", event.target.value ? Number(event.target.value) : undefined)
+                }
               >
                 <option value="">— none —</option>
-                {unitsForProperty.map((unit) => <option key={unit.id} value={unit.id}>#{unit.id} — {unit.unitNumber}</option>)}
+                {unitsForProperty.map((unit) => (
+                  <option key={unit.id} value={unit.id}>
+                    #{unit.id} — {unit.unitNumber}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -96,12 +119,28 @@ function MaintenanceFields({
       )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="field">
-          <label htmlFor="mnt-title" className="field-label">Title</label>
-          <input id="mnt-title" className="field-input" placeholder="Short summary" value={form.title} onChange={(event) => update("title", event.target.value)} required />
+          <label htmlFor="mnt-title" className="field-label">
+            Title
+          </label>
+          <input
+            id="mnt-title"
+            className="field-input"
+            placeholder="Short summary"
+            value={form.title}
+            onChange={(event) => update("title", event.target.value)}
+            required
+          />
         </div>
         <div className="field">
-          <label htmlFor="mnt-priority" className="field-label">Priority</label>
-          <select id="mnt-priority" className="field-input" value={form.priority} onChange={(event) => update("priority", Number(event.target.value))}>
+          <label htmlFor="mnt-priority" className="field-label">
+            Priority
+          </label>
+          <select
+            id="mnt-priority"
+            className="field-input"
+            value={form.priority}
+            onChange={(event) => update("priority", Number(event.target.value))}
+          >
             <option value={1}>Low</option>
             <option value={2}>Medium</option>
             <option value={3}>High</option>
@@ -110,8 +149,15 @@ function MaintenanceFields({
         </div>
         {editing && (
           <div className="field">
-            <label htmlFor="mnt-status" className="field-label">Status</label>
-            <select id="mnt-status" className="field-input" value={form.status ?? 1} onChange={(event) => update("status", Number(event.target.value))}>
+            <label htmlFor="mnt-status" className="field-label">
+              Status
+            </label>
+            <select
+              id="mnt-status"
+              className="field-input"
+              value={form.status ?? 1}
+              onChange={(event) => update("status", Number(event.target.value))}
+            >
               <option value={1}>Open</option>
               <option value={2}>In Progress</option>
               <option value={3}>On Hold</option>
@@ -120,8 +166,16 @@ function MaintenanceFields({
           </div>
         )}
         <div className="field sm:col-span-2">
-          <label htmlFor="mnt-desc" className="field-label">Description</label>
-          <textarea id="mnt-desc" className="field-input" placeholder="Details..." value={form.description ?? ""} onChange={(event) => update("description", event.target.value)} />
+          <label htmlFor="mnt-desc" className="field-label">
+            Description
+          </label>
+          <textarea
+            id="mnt-desc"
+            className="field-input"
+            placeholder="Details..."
+            value={form.description ?? ""}
+            onChange={(event) => update("description", event.target.value)}
+          />
         </div>
       </div>
     </>
@@ -130,44 +184,70 @@ function MaintenanceFields({
 
 export default function MaintenancePage() {
   const dispatch = useAppDispatch();
-  const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState<Filters>(defaultFilters);
-  const [draft, setDraft] = useState<Filters>(defaultFilters);
+  const canDelete = useAppSelector((state) => state.auth.user?.role === "Admin");
+  const canUpdate = useAppSelector((state) =>
+    ["Admin", "Manager"].includes(state.auth.user?.role ?? ""),
+  );
+  const {
+    page,
+    search,
+    sortBy,
+    sortDir,
+    filters,
+    setPage,
+    applyFilters,
+    clearFilters,
+    listParams,
+  } = useListState<MaintenanceFilters>({ pageSize, ...defaultSort, filters: defaultEntityFilters });
+  const [draft, setDraft] = useState<MaintenanceDraft>({
+    ...defaultSort,
+    search,
+    propertyId: filters.propertyId,
+    unitId: filters.unitId,
+  });
   const [filterOpen, setFilterOpen] = useState(false);
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [editing, setEditing] = useState<MaintenanceItem | "new" | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [error, setError] = useState("");
 
-  const { data, isLoading, isError } = useListMaintenanceQuery({ ...filters, page, pageSize });
+  const { data, isLoading, isError } = useListMaintenanceQuery(listParams);
   const { data: propsData } = useListPropertiesQuery({ pageSize: 200 });
   const { data: unitsData } = useListUnitsQuery({ pageSize: 200 });
+  const { editId, clearEditParam } = useEditParam();
+  const { data: deepLinkItem } = useGetMaintenanceQuery(editId ?? 0, { skip: editId === null });
   const [createItem, { isLoading: creating }] = useCreateMaintenanceMutation();
   const [updateItem, { isLoading: updating }] = useUpdateMaintenanceMutation();
   const [deleteItem] = useDeleteMaintenanceMutation();
   const { dismiss, isDismissed } = useDismissedIds();
+  const { selected, toggle, selectAll, clear } = useSelection();
+  const downloadCsv = useDownloadCsv();
 
   const properties = propsData?.items ?? [];
   const units = unitsData?.items ?? [];
   const items = (data?.items ?? []).filter((item) => !isDismissed(item.id));
 
-  const updateDraft = (patch: Partial<Filters>) => setDraft((current) => ({ ...current, ...patch }));
+  const updateDraft = (patch: Partial<MaintenanceDraft>) =>
+    setDraft((current) => ({ ...current, ...patch }));
 
   const openFilter = () => {
-    setDraft(filters);
+    setDraft({ ...defaultSort, search, propertyId: filters.propertyId, unitId: filters.unitId });
     setFilterOpen(true);
   };
 
   const applyFilter = () => {
-    setFilters({ ...draft, search: draft.search?.trim() || undefined });
-    setPage(1);
+    applyFilters({
+      search: draft.search.trim(),
+      sortBy: draft.sortBy,
+      sortDir: draft.sortDir,
+      filters: { propertyId: draft.propertyId, unitId: draft.unitId },
+    });
     setFilterOpen(false);
   };
 
   const clearFilter = () => {
-    setDraft(defaultFilters);
-    setFilters(defaultFilters);
-    setPage(1);
+    setDraft({ ...defaultSort, search: "" });
+    clearFilters();
     setFilterOpen(false);
   };
 
@@ -193,7 +273,10 @@ export default function MaintenancePage() {
   const closeEditor = () => {
     setEditing(null);
     setError("");
+    clearEditParam();
   };
+
+  useDeepLinkEditor(editId, deepLinkItem, openEdit);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -229,11 +312,46 @@ export default function MaintenancePage() {
     try {
       await updateItem({
         id: item.id,
-        body: { title: item.title, description: item.description ?? "", priority: item.priority, status },
+        body: {
+          title: item.title,
+          description: item.description ?? "",
+          priority: item.priority,
+          status,
+        },
       }).unwrap();
       dispatch(toastAdded("Request status updated", "success"));
     } catch (err) {
       dispatch(toastAdded(getErrorMessage(err, "Failed to update request."), "error"));
+    }
+  };
+
+  const markSelected = async (status: number) => {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    clear();
+    const updates = ids.flatMap((id) => {
+      const item = items.find((entry) => entry.id === id);
+      if (!item) return [];
+      return [
+        updateItem({
+          id,
+          body: {
+            title: item.title,
+            description: item.description ?? "",
+            priority: item.priority,
+            status,
+          },
+        }).unwrap(),
+      ];
+    });
+    const verb = status === 2 ? "marked in progress" : status === 4 ? "marked resolved" : "updated";
+    try {
+      await Promise.all(updates);
+      dispatch(
+        toastAdded(`${ids.length} ${ids.length === 1 ? "request" : "requests"} ${verb}`, "success"),
+      );
+    } catch (err) {
+      dispatch(toastAdded(getErrorMessage(err, "Failed to update requests."), "error"));
     }
   };
 
@@ -250,6 +368,29 @@ export default function MaintenancePage() {
     }
   };
 
+  const deleteSelected = async () => {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    clear();
+    try {
+      await Promise.all(ids.map((id) => deleteItem(id).unwrap()));
+      ids.forEach(dismiss);
+      dispatch(
+        toastAdded(`${ids.length} ${ids.length === 1 ? "request" : "requests"} deleted`, "success"),
+      );
+    } catch (err) {
+      dispatch(toastAdded(getErrorMessage(err, "Failed to delete requests."), "error"));
+    }
+  };
+
+  const exportCsv = () => {
+    void downloadCsv("maintenance", { ...listParams }, "maintenance").catch((err) => {
+      dispatch(toastAdded(getErrorMessage(err, "Failed to export maintenance CSV."), "error"));
+    });
+  };
+
+  const allSelected = items.length > 0 && items.every((item) => selected.has(item.id));
+
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
       <PageToolbar
@@ -258,13 +399,33 @@ export default function MaintenancePage() {
         onFilter={openFilter}
         addLabel="Request"
         onAdd={openCreate}
+        actions={
+          <Button
+            type="button"
+            variant="secondary"
+            aria-label="Export maintenance CSV"
+            onClick={exportCsv}
+          >
+            Export maintenance CSV
+          </Button>
+        }
+      />
+
+      <BulkActionBar
+        selectedCount={selected.size}
+        allSelected={allSelected}
+        onToggleAll={() => (allSelected ? clear() : selectAll(items.map((item) => item.id)))}
+        onClear={clear}
+        onDelete={canDelete ? deleteSelected : undefined}
+        onMarkInProgress={canUpdate ? () => void markSelected(2) : undefined}
+        onMarkResolved={canUpdate ? () => void markSelected(4) : undefined}
       />
 
       <div className="panel">
         <h2 className="panel-title">
           <span>Requests List</span>
-          <span aria-hidden="true" className="sort-hint">
-            {filters.sortBy === "createdAtUtc" && filters.sortDir === "desc" ? "Newest first" : "Custom order"}
+          <span aria-hidden="true" className="sort-hint text-slate-500">
+            {sortBy === "createdAtUtc" && sortDir === "desc" ? "Newest first" : "Custom order"}
           </span>
         </h2>
         {isLoading ? (
@@ -275,44 +436,51 @@ export default function MaintenancePage() {
           <ul className="list">
             {items.map((item) => (
               <li key={item.id} className="list-row">
-                <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    aria-label={`Edit request ${item.id}`}
-                    onClick={() => openEdit(item)}
-                    className="list-row-start w-full"
-                  >
-                    <div className="row-title">
-                      #{item.id} — {item.title || "(no title)"}{" "}
-                      <span className="text-sm text-slate-400">• Priority {item.priority} • </span>
-                      <span className={`status-badge ${item.status >= 4 ? "status-active" : "status-inactive"}`}>
-                        Status {item.status}
-                      </span>
-                    </div>
-                    <div className="row-meta">
-                      Property #{item.propertyId}{item.unitId ? ` • Unit #${item.unitId}` : ""} •{" "}
-                      {item.createdAtUtc ? new Date(item.createdAtUtc).toLocaleString() : "unknown date"}
-                    </div>
-                  </button>
-                  <RoleGate allow={["Admin", "Manager"]}>
-                    <div className="mt-2 flex gap-2">
-                      <button
-                        aria-label={`Mark request ${item.id} in progress`}
-                        onClick={() => handleMark(item, 2)}
-                        className="row-action-brand"
-                      >
-                        Mark In&nbsp;Progress
-                      </button>
-                      <button
-                        aria-label={`Mark request ${item.id} resolved`}
-                        onClick={() => handleMark(item, 4)}
-                        className="row-action-success"
-                      >
-                        Mark Resolved
-                      </button>
-                    </div>
-                  </RoleGate>
-                </div>
+                <input
+                  type="checkbox"
+                  aria-label={`Select request ${item.id}`}
+                  checked={selected.has(item.id)}
+                  onChange={() => toggle(item.id)}
+                  className="shrink-0"
+                />
+                <RowEditButton label={`Edit request ${item.id}`} onClick={() => openEdit(item)}>
+                  <span className="row-title block">
+                    #{item.id} — {item.title || "(no title)"}{" "}
+                    <span className="text-sm text-slate-500">• Priority {item.priority} • </span>
+                    <span
+                      className={`status-badge ${item.status >= 4 ? "status-active" : "status-inactive"}`}
+                    >
+                      Status {item.status}
+                    </span>
+                  </span>
+                  <span className="row-meta block">
+                    Property #{item.propertyId}
+                    {item.unitId ? ` • Unit #${item.unitId}` : ""} •{" "}
+                    {item.createdAtUtc
+                      ? new Date(item.createdAtUtc).toLocaleString()
+                      : "unknown date"}
+                  </span>
+                </RowEditButton>
+                <RoleGate allow={["Admin", "Manager"]}>
+                  <div className="relative z-20 flex gap-2">
+                    <button
+                      type="button"
+                      aria-label={`Mark request ${item.id} in progress`}
+                      onClick={() => handleMark(item, 2)}
+                      className="row-action-brand"
+                    >
+                      Mark request {item.id} in progress
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Mark request ${item.id} resolved`}
+                      onClick={() => handleMark(item, 4)}
+                      className="row-action-success"
+                    >
+                      Mark request {item.id} resolved
+                    </button>
+                  </div>
+                </RoleGate>
                 <RoleGate allow={["Admin"]}>
                   <button
                     aria-label={`Delete request ${item.id}`}
@@ -328,22 +496,72 @@ export default function MaintenancePage() {
         )}
       </div>
 
-      <Pagination page={data?.page ?? page} pageSize={data?.pageSize ?? pageSize} total={data?.total ?? 0} onPageChange={setPage} />
+      <PaginationControls
+        page={page}
+        pageSize={pageSize}
+        total={data?.total ?? 0}
+        onPageChange={setPage}
+      />
 
-      <Modal open={filterOpen} title="Filter maintenance requests" onClose={() => setFilterOpen(false)}>
-        <form onSubmit={(event) => { event.preventDefault(); applyFilter(); }}>
+      <Modal
+        open={filterOpen}
+        title="Filter maintenance requests"
+        onClose={() => setFilterOpen(false)}
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            applyFilter();
+          }}
+        >
           <div className="grid grid-cols-2 gap-3">
             <div className="field">
-              <label htmlFor="mnt-filter-prop" className="field-label">Property ID</label>
-              <input id="mnt-filter-prop" className="field-input" type="number" min={1} placeholder="e.g., 1" value={draft.propertyId ?? ""} onChange={(event) => updateDraft({ propertyId: event.target.value ? Number(event.target.value) : undefined })} />
+              <label htmlFor="mnt-filter-prop" className="field-label">
+                Property ID
+              </label>
+              <input
+                id="mnt-filter-prop"
+                className="field-input"
+                type="number"
+                min={1}
+                placeholder="e.g., 1"
+                value={draft.propertyId ?? ""}
+                onChange={(event) =>
+                  updateDraft({
+                    propertyId: event.target.value ? Number(event.target.value) : undefined,
+                  })
+                }
+              />
             </div>
             <div className="field">
-              <label htmlFor="mnt-filter-unit" className="field-label">Unit ID</label>
-              <input id="mnt-filter-unit" className="field-input" type="number" min={1} placeholder="optional" value={draft.unitId ?? ""} onChange={(event) => updateDraft({ unitId: event.target.value ? Number(event.target.value) : undefined })} />
+              <label htmlFor="mnt-filter-unit" className="field-label">
+                Unit ID
+              </label>
+              <input
+                id="mnt-filter-unit"
+                className="field-input"
+                type="number"
+                min={1}
+                placeholder="optional"
+                value={draft.unitId ?? ""}
+                onChange={(event) =>
+                  updateDraft({
+                    unitId: event.target.value ? Number(event.target.value) : undefined,
+                  })
+                }
+              />
             </div>
             <div className="col-span-2 field">
-              <label htmlFor="mnt-filter-search" className="field-label">Title or description</label>
-              <input id="mnt-filter-search" className="field-input" placeholder="e.g., Leak" value={draft.search ?? ""} onChange={(event) => updateDraft({ search: event.target.value })} />
+              <label htmlFor="mnt-filter-search" className="field-label">
+                Title or description
+              </label>
+              <input
+                id="mnt-filter-search"
+                className="field-input"
+                placeholder="e.g., Leak"
+                value={draft.search}
+                onChange={(event) => updateDraft({ search: event.target.value })}
+              />
             </div>
           </div>
           <div className="mt-3">
@@ -354,8 +572,12 @@ export default function MaintenancePage() {
             />
           </div>
           <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={clearFilter}>Clear</Button>
-            <Button type="submit" aria-label="Apply maintenance filters">Apply</Button>
+            <Button variant="secondary" type="button" onClick={clearFilter}>
+              Clear
+            </Button>
+            <Button type="submit" aria-label="Apply maintenance filters">
+              Apply
+            </Button>
           </div>
         </form>
       </Modal>
@@ -375,16 +597,34 @@ export default function MaintenancePage() {
           onClose={closeEditor}
         >
           <form onSubmit={submit}>
-            <MaintenanceFields form={form} setForm={setForm} properties={properties} units={units} editing={editing !== "new"} />
-            {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+            <MaintenanceFields
+              form={form}
+              setForm={setForm}
+              properties={properties}
+              units={units}
+              editing={editing !== "new"}
+            />
+            {error && (
+              <p role="alert" className="mt-3 text-sm text-red-600">
+                {error}
+              </p>
+            )}
             <div className="form-actions">
-              <Button variant="secondary" type="button" onClick={closeEditor}>Cancel</Button>
+              <Button variant="secondary" type="button" onClick={closeEditor}>
+                Cancel
+              </Button>
               <Button
                 type="submit"
                 disabled={creating || updating}
-                aria-label={editing === "new" ? "Create maintenance request" : "Save maintenance request"}
+                aria-label={
+                  editing === "new" ? "Create maintenance request" : "Save maintenance request"
+                }
               >
-                {creating || updating ? "Saving..." : editing === "new" ? "Create Request" : "Save Changes"}
+                {creating || updating
+                  ? "Saving..."
+                  : editing === "new"
+                    ? "Create Request"
+                    : "Save Changes"}
               </Button>
             </div>
           </form>

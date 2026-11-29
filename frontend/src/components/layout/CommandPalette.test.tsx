@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
 import { useLocation } from "react-router-dom";
+import { stubApi } from "../../test/apiStub";
 import { authState, renderWithProviders } from "../../test/utils";
 import CommandPalette from "./CommandPalette";
 
 function LocationProbe() {
   const location = useLocation();
-  return <div data-testid="pathname">{location.pathname}</div>;
+  return <div data-testid="pathname">{`${location.pathname}${location.search}`}</div>;
 }
 
 describe("CommandPalette", () => {
@@ -16,7 +17,7 @@ describe("CommandPalette", () => {
         <CommandPalette />
         <LocationProbe />
       </>,
-      { auth: authState("Admin") }
+      { auth: authState("Admin") },
     );
 
     await user.keyboard("{Control>}k{/Control}");
@@ -29,10 +30,38 @@ describe("CommandPalette", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("opens matching records from search results", async () => {
+    stubApi({
+      "/api/search": [
+        {
+          entityType: "Property",
+          id: 7,
+          title: "Alpha Property",
+          subtitle: "Springfield",
+          href: "/properties?edit=7",
+        },
+      ],
+    });
+    const { user } = renderWithProviders(
+      <>
+        <CommandPalette />
+        <LocationProbe />
+      </>,
+      { auth: authState("Admin") },
+    );
+
+    await user.click(screen.getByRole("button", { name: /Open command palette/ }));
+    await user.type(screen.getByRole("textbox", { name: "Search commands" }), "Alpha");
+    await user.click(await screen.findByRole("option", { name: /Alpha Property/ }));
+
+    expect(screen.getByTestId("pathname")).toHaveTextContent("/properties?edit=7");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("closes with Escape", async () => {
     const { user } = renderWithProviders(<CommandPalette />, { auth: authState("Admin") });
 
-    await user.click(screen.getByRole("button", { name: "Open command palette" }));
+    await user.click(screen.getByRole("button", { name: /Open command palette/ }));
     expect(screen.getByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
@@ -42,7 +71,7 @@ describe("CommandPalette", () => {
   it("does not offer admin-only sections to tenants", async () => {
     const { user } = renderWithProviders(<CommandPalette />, { auth: authState("Tenant") });
 
-    await user.click(screen.getByRole("button", { name: "Open command palette" }));
+    await user.click(screen.getByRole("button", { name: /Open command palette/ }));
     await user.type(screen.getByRole("textbox", { name: "Search commands" }), "audit");
 
     expect(screen.queryByRole("option", { name: /Audit/ })).not.toBeInTheDocument();

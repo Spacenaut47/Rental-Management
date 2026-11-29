@@ -1,0 +1,16 @@
+namespace backend.Dtos.Exports;
+
+public sealed class ExportQuery
+{
+    public string? Search { get; set; }
+    public string? SortBy { get; set; }
+    public string? SortDir { get; set; }
+    public int Page { get; set; }
+    public int PageSize { get; set; }
+    public int? PropertyId { get; set; }
+    public int? UnitId { get; set; }
+    public int? TenantId { get; set; }
+    public int? LeaseId { get; set; }
+    public bool? Active { get; set; }
+    public string? Entity { get; set; }
+}

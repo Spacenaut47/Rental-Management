@@ -134,6 +134,31 @@ namespace backend.Tests.Services
         }
 
         [Fact]
+        public async Task GetByIdAsync_ReturnsPaymentWithLeaseId()
+        {
+            var db = CreateInMemoryContext(nameof(GetByIdAsync_ReturnsPaymentWithLeaseId));
+            db.Payments.Add(new Payment { Id = 12, LeaseId = 4, Amount = 321.45m, Reference = "REF-12" });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            db.ChangeTracker.Clear();
+
+            _uowMock.Setup(u => u.GetRepository<Payment>()).Returns(new GenericRepository<Payment>(db));
+            var mapper = new MapperConfiguration(cfg =>
+            {
+                cfg.CreateMap<Payment, PaymentReadDto>();
+            }, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateMapper();
+            var service = new PaymentService(_uowMock.Object, mapper, _auditMock.Object);
+
+            var result = await service.GetByIdAsync(12);
+
+            result.Should().NotBeNull();
+            result!.Id.Should().Be(12);
+            result.LeaseId.Should().Be(4);
+            result.Amount.Should().Be(321.45m);
+            result.Reference.Should().Be("REF-12");
+            db.ChangeTracker.Entries<Payment>().Should().BeEmpty();
+        }
+
+        [Fact]
         public async Task GetTotalPaidAsync_ReturnsSum_OfPayments()
         {
             // Arrange: seed payments

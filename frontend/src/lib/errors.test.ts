@@ -24,7 +24,7 @@ describe("getErrorMessage", () => {
     };
 
     expect(getErrorMessage(error)).toBe(
-      "Username is required.\nUsername is too short.\nEmail is invalid."
+      "Username is required.\nUsername is too short.\nEmail is invalid.",
     );
   });
 
@@ -42,7 +42,7 @@ describe("getErrorMessage", () => {
 
   it("reads the legacy message field", () => {
     expect(getErrorMessage({ data: { message: "Username already exists." } })).toBe(
-      "Username already exists."
+      "Username already exists.",
     );
   });
 
@@ -55,7 +55,7 @@ describe("getErrorMessage", () => {
     expect(
       getErrorMessage({
         data: ["First.", { errorMessage: "Second." }, { code: "Third." }],
-      })
+      }),
     ).toBe('First.\nSecond.\n{"code":"Third."}');
   });
 

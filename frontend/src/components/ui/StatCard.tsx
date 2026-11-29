@@ -13,7 +13,7 @@ export default function StatCard({ label, value, hint, icon: Icon }: StatCardPro
       <div>
         <p className="text-sm text-slate-500">{label}</p>
         <p className="mt-1 text-2xl font-semibold tabular-nums">{value ?? "—"}</p>
-        <p className="mt-1 text-xs text-slate-400">{hint}</p>
+        <p className="mt-1 text-xs text-slate-500">{hint}</p>
       </div>
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-dark">
         <Icon className="h-5 w-5" aria-hidden="true" />

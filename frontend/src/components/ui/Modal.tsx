@@ -29,9 +29,11 @@ export default function Modal({ open, title, onClose, children, wide = false }: 
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    panel.current?.querySelector<HTMLElement>(
-      "input:not([type=hidden]), select, textarea, button:not([aria-label='Close dialog'])"
-    )?.focus();
+    panel.current
+      ?.querySelector<HTMLElement>(
+        "input:not([type=hidden]), select, textarea, button:not([aria-label='Close dialog'])",
+      )
+      ?.focus();
 
     return () => {
       document.removeEventListener("keydown", handleKey);
@@ -57,12 +59,14 @@ export default function Modal({ open, title, onClose, children, wide = false }: 
         className={`panel max-h-[90vh] w-full overflow-y-auto ${wide ? "max-w-3xl" : "max-w-lg"}`}
       >
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
-          <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
+          <h2 id={titleId} className="text-lg font-semibold">
+            {title}
+          </h2>
           <button
             type="button"
             aria-label="Close dialog"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -70,6 +74,6 @@ export default function Modal({ open, title, onClose, children, wide = false }: 
         <div className="p-5">{children}</div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }

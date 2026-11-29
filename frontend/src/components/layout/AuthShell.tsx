@@ -20,7 +20,9 @@ export default function AuthShell({ title, subtitle, children, footer }: AuthShe
           <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
         </div>
         {children}
-        {footer ? <div className="mt-5 border-t border-line pt-4 text-sm text-slate-500">{footer}</div> : null}
+        {footer ? (
+          <div className="mt-5 border-t border-line pt-4 text-sm text-slate-500">{footer}</div>
+        ) : null}
       </div>
     </main>
   );

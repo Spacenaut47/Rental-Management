@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from "@playwright/test";
 import {
   apiLogin,
   authHeaders,
@@ -9,46 +9,47 @@ import {
   createUnit,
   uiLogin,
   unique,
-} from './helpers';
+} from "./helpers";
 
-test.describe('Tenants', () => {
-  test('creates and lists a tenant in the UI', async ({ page }) => {
-    const email = `${unique('ui-tenant')}@test.local`;
+test.describe("Tenants", () => {
+  test("creates and lists a tenant in the UI", async ({ page }) => {
+    const email = `${unique("ui-tenant")}@test.local`;
     await uiLogin(page);
-    await page.goto('/tenants');
-    await page.getByRole('button', { name: 'Add Tenant' }).click();
-    await page.fill('#tenant-firstname', 'Alice');
-    await page.fill('#tenant-lastname', unique('Tester'));
-    await page.fill('#tenant-email', email);
-    await page.fill('#tenant-phone', '555-0142');
-    await page.getByRole('button', { name: 'Create Tenant' }).click();
-    await expect(page.locator('li', { hasText: email })).toBeVisible();
+    await page.goto("/tenants");
+    await page.getByRole("button", { name: "Add Tenant" }).click();
+    await page.fill("#tenant-firstname", "Alice");
+    await page.fill("#tenant-lastname", unique("Tester"));
+    await page.fill("#tenant-email", email);
+    await page.fill("#tenant-phone", "555-0142");
+    await page.getByRole("button", { name: "Create Tenant" }).click();
+    await expect(page.locator("li", { hasText: email })).toBeVisible();
   });
 
-  test('searches tenants by email', async ({ page, request }) => {
+  test("searches tenants by email", async ({ page, request }) => {
     const token = await apiLogin(request);
     const tenant = await createTenant(request, token);
     await uiLogin(page);
-    await page.goto('/tenants');
-    await page.getByRole('button', { name: 'Filter tenants' }).click();
-    await page.fill('#tenant-search', tenant.email);
-    await page.getByRole('button', { name: 'Search tenants' }).click();
-    await expect(page.locator('li', { hasText: tenant.email })).toBeVisible();
+    await page.goto("/tenants");
+    await page.getByRole("button", { name: "Filter tenants" }).click();
+    await page.fill("#tenant-search", tenant.email);
+    await page.getByRole("button", { name: "Search tenants" }).click();
+    await expect(page.locator("li", { hasText: tenant.email })).toBeVisible();
   });
 
-  test('deletes a tenant from the UI after confirmation', async ({ page, request }) => {
+  test("deletes a tenant from the UI after confirmation", async ({ page, request }) => {
     const token = await apiLogin(request);
     const tenant = await createTenant(request, token);
     await uiLogin(page);
-    await page.goto('/tenants');
-    await page.locator('li', { hasText: tenant.email })
-      .getByRole('button', { name: `Delete tenant ${tenant.firstName} ${tenant.lastName}` })
+    await page.goto("/tenants");
+    await page
+      .locator("li", { hasText: tenant.email })
+      .getByRole("button", { name: `Delete tenant ${tenant.firstName} ${tenant.lastName}` })
       .click();
     await confirmDelete(page);
-    await expect(page.locator('li', { hasText: tenant.email })).toHaveCount(0);
+    await expect(page.locator("li", { hasText: tenant.email })).toHaveCount(0);
   });
 
-  test('performs full tenant CRUD through the API', async ({ request }) => {
+  test("performs full tenant CRUD through the API", async ({ request }) => {
     const token = await apiLogin(request);
     const tenant = await createTenant(request, token);
 
@@ -56,59 +57,71 @@ test.describe('Tenants', () => {
     expect(detail.status()).toBe(200);
     expect((await detail.json()).email).toBe(tenant.email);
 
-    const updatedEmail = `${unique('updated')}@test.local`;
+    const updatedEmail = `${unique("updated")}@test.local`;
     const update = await request.put(`/api/tenants/${tenant.id}`, {
       headers: authHeaders(token),
-      data: { firstName: 'Updated', lastName: 'Tenant', email: updatedEmail, phone: '555-0199' },
+      data: { firstName: "Updated", lastName: "Tenant", email: updatedEmail, phone: "555-0199" },
     });
     expect(update.status(), await responseText(update)).toBe(200);
     expect((await update.json()).email).toBe(updatedEmail);
 
-    const list = await request.get('/api/tenants?search=Updated', { headers: authHeaders(token) });
+    const list = await request.get("/api/tenants?search=Updated", { headers: authHeaders(token) });
     const body = await list.json();
-    expect(body.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: tenant.id })]));
+    expect(body.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: tenant.id })]),
+    );
 
-    expect((await request.delete(`/api/tenants/${tenant.id}`, { headers: authHeaders(token) })).status()).toBe(204);
-    expect((await request.get(`/api/tenants/${tenant.id}`, { headers: authHeaders(token) })).status()).toBe(404);
+    expect(
+      (await request.delete(`/api/tenants/${tenant.id}`, { headers: authHeaders(token) })).status(),
+    ).toBe(204);
+    expect(
+      (await request.get(`/api/tenants/${tenant.id}`, { headers: authHeaders(token) })).status(),
+    ).toBe(404);
   });
 
-  test('rejects duplicate emails and invalid payloads', async ({ request }) => {
+  test("rejects duplicate emails and invalid payloads", async ({ request }) => {
     const token = await apiLogin(request);
     const tenant = await createTenant(request, token);
 
-    const duplicate = await request.post('/api/tenants', {
+    const duplicate = await request.post("/api/tenants", {
       headers: authHeaders(token),
-      data: { firstName: 'Dup', lastName: 'Tenant', email: tenant.email },
+      data: { firstName: "Dup", lastName: "Tenant", email: tenant.email },
     });
     expect(duplicate.status()).toBe(400);
-    expect((await duplicate.json()).detail).toContain('already exists');
+    expect((await duplicate.json()).detail).toContain("already exists");
 
-    const invalid = await request.post('/api/tenants', {
+    const invalid = await request.post("/api/tenants", {
       headers: authHeaders(token),
-      data: { firstName: '', lastName: '', email: 'not-an-email' },
+      data: { firstName: "", lastName: "", email: "not-an-email" },
     });
     expect(invalid.status()).toBe(400);
   });
 
-  test('blocks deleting a tenant referenced by a lease', async ({ request }) => {
+  test("blocks deleting a tenant referenced by a lease", async ({ request }) => {
     const token = await apiLogin(request);
     const tenant = await createTenant(request, token);
     const property = await createProperty(request, token);
     const unit = await createUnit(request, token, property.id);
     const lease = await createLease(request, token, unit.id, tenant.id);
 
-    const blocked = await request.delete(`/api/tenants/${tenant.id}`, { headers: authHeaders(token) });
+    const blocked = await request.delete(`/api/tenants/${tenant.id}`, {
+      headers: authHeaders(token),
+    });
     expect(blocked.status()).toBe(409);
-    expect((await blocked.json()).detail).toContain('leases');
+    expect((await blocked.json()).detail).toContain("leases");
 
-    expect((await request.delete(`/api/leases/${lease.id}`, { headers: authHeaders(token) })).status()).toBe(204);
-    expect((await request.delete(`/api/tenants/${tenant.id}`, { headers: authHeaders(token) })).status()).toBe(204);
+    expect(
+      (await request.delete(`/api/leases/${lease.id}`, { headers: authHeaders(token) })).status(),
+    ).toBe(204);
+    expect(
+      (await request.delete(`/api/tenants/${tenant.id}`, { headers: authHeaders(token) })).status(),
+    ).toBe(204);
   });
 
-  test('requires authentication', async ({ request }) => {
-    expect((await request.get('/api/tenants')).status()).toBe(401);
-    expect((await request.get('/api/tenants/1')).status()).toBe(401);
-    expect((await request.post('/api/tenants', { data: {} })).status()).toBe(401);
+  test("requires authentication", async ({ request }) => {
+    expect((await request.get("/api/tenants")).status()).toBe(401);
+    expect((await request.get("/api/tenants/1")).status()).toBe(401);
+    expect((await request.post("/api/tenants", { data: {} })).status()).toBe(401);
   });
 });
 

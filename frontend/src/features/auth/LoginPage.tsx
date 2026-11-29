@@ -36,7 +36,7 @@ export default function LoginPage() {
             email: res.email,
             role: normalizeRole(res.role),
           },
-        })
+        }),
       );
       nav("/");
     } catch (err) {
@@ -51,13 +51,18 @@ export default function LoginPage() {
       subtitle="Sign in to manage your rental portfolio."
       footer={
         <>
-          No account? <Link to="/register" className="font-medium text-brand hover:underline">Register</Link>
+          No account?{" "}
+          <Link to="/register" className="font-medium text-brand hover:underline">
+            Register
+          </Link>
         </>
       }
     >
       <form onSubmit={submit} className="space-y-3">
         <div className="field">
-          <label htmlFor="login-username" className="field-label">Username or Email</label>
+          <label htmlFor="login-username" className="field-label">
+            Username or Email
+          </label>
           <input
             id="login-username"
             className="field-input"
@@ -68,7 +73,9 @@ export default function LoginPage() {
         </div>
 
         <div className="field">
-          <label htmlFor="login-password" className="field-label">Password</label>
+          <label htmlFor="login-password" className="field-label">
+            Password
+          </label>
           <input
             id="login-password"
             className="field-input"
@@ -80,7 +87,10 @@ export default function LoginPage() {
         </div>
 
         {localError ? (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm whitespace-pre-line text-red-700">
+          <p
+            role="alert"
+            className="rounded-lg bg-red-50 px-3 py-2 text-sm whitespace-pre-line text-red-700"
+          >
             {localError}
           </p>
         ) : null}

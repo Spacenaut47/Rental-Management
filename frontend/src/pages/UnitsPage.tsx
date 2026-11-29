@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   useListUnitsQuery,
+  useGetUnitQuery,
   useCreateUnitMutation,
   useUpdateUnitMutation,
   useDeleteUnitMutation,
@@ -8,17 +9,24 @@ import {
 import type { Unit, UnitUpdate } from "../services/endpoints/unitsApi";
 import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
 import { useListLeasesQuery } from "../services/endpoints/leasesApi";
-import { useAppDispatch } from "../app/hooks";
+import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import Button from "../components/ui/Button";
+import BulkActionBar from "../components/ui/BulkActionBar";
+import RowEditButton from "../components/ui/RowEditButton";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import Modal from "../components/ui/Modal";
 import PageToolbar from "../components/ui/PageToolbar";
-import Pagination from "../components/ui/Pagination";
+import PaginationControls from "./PaginationControls";
 import SortFields, { type SortValue } from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
 import { getErrorMessage } from "../lib/errors";
 import { useDismissedIds } from "../hooks/useDismissedIds";
+import useDownloadCsv from "../hooks/useDownloadCsv";
+import { useEditParam } from "../hooks/useEditParam";
+import { useDeepLinkEditor } from "../hooks/useDeepLinkEditor";
+import useListState from "../hooks/useListState";
+import { useSelection } from "../hooks/useSelection";
 
 const emptyForm: UnitUpdate = {
   propertyId: 0,
@@ -39,6 +47,9 @@ const sortOptions = [
 const defaultSort: SortValue = { sortBy: "id", sortDir: "desc" };
 const pageSize = 20;
 
+type UnitFilters = { propertyId?: number };
+const defaultFilters: UnitFilters = {};
+
 function UnitFields({
   form,
   setForm,
@@ -54,7 +65,9 @@ function UnitFields({
   return (
     <>
       <div className="mb-3 rounded-md border bg-gray-50 p-3 text-sm">
-        <label htmlFor="unit-prop-select" className="mb-2 block font-medium">Property</label>
+        <label htmlFor="unit-prop-select" className="mb-2 block font-medium">
+          Property
+        </label>
         <select
           id="unit-prop-select"
           className="field-input"
@@ -62,30 +75,78 @@ function UnitFields({
           onChange={(e) => update("propertyId", Number(e.target.value))}
         >
           {properties.map((p) => (
-            <option key={p.id} value={p.id}>#{p.id} — {p.name}</option>
+            <option key={p.id} value={p.id}>
+              #{p.id} — {p.name}
+            </option>
           ))}
         </select>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="field">
-          <label htmlFor="unit-number" className="field-label">Unit Number</label>
-          <input id="unit-number" className="field-input" value={form.unitNumber} onChange={(e) => update("unitNumber", e.target.value)} placeholder="e.g., 2A" required />
+          <label htmlFor="unit-number" className="field-label">
+            Unit Number
+          </label>
+          <input
+            id="unit-number"
+            className="field-input"
+            value={form.unitNumber}
+            onChange={(e) => update("unitNumber", e.target.value)}
+            placeholder="e.g., 2A"
+            required
+          />
         </div>
         <div className="field">
-          <label htmlFor="unit-bedrooms" className="field-label">Bedrooms</label>
-          <input id="unit-bedrooms" className="field-input" type="number" min={0} value={form.bedrooms} onChange={(e) => update("bedrooms", Number(e.target.value))} />
+          <label htmlFor="unit-bedrooms" className="field-label">
+            Bedrooms
+          </label>
+          <input
+            id="unit-bedrooms"
+            className="field-input"
+            type="number"
+            min={0}
+            value={form.bedrooms}
+            onChange={(e) => update("bedrooms", Number(e.target.value))}
+          />
         </div>
         <div className="field">
-          <label htmlFor="unit-bathrooms" className="field-label">Bathrooms</label>
-          <input id="unit-bathrooms" className="field-input" type="number" min={0} value={form.bathrooms} onChange={(e) => update("bathrooms", Number(e.target.value))} />
+          <label htmlFor="unit-bathrooms" className="field-label">
+            Bathrooms
+          </label>
+          <input
+            id="unit-bathrooms"
+            className="field-input"
+            type="number"
+            min={0}
+            value={form.bathrooms}
+            onChange={(e) => update("bathrooms", Number(e.target.value))}
+          />
         </div>
         <div className="field">
-          <label htmlFor="unit-rent" className="field-label">Monthly Rent (₹)</label>
-          <input id="unit-rent" className="field-input" type="number" min={0} step="0.01" value={form.rent} onChange={(e) => update("rent", Number(e.target.value))} />
+          <label htmlFor="unit-rent" className="field-label">
+            Monthly Rent (₹)
+          </label>
+          <input
+            id="unit-rent"
+            className="field-input"
+            type="number"
+            min={0}
+            step="0.01"
+            value={form.rent}
+            onChange={(e) => update("rent", Number(e.target.value))}
+          />
         </div>
         <div className="field">
-          <label htmlFor="unit-size" className="field-label">Size (sqft)</label>
-          <input id="unit-size" className="field-input" type="number" min={0} value={form.sizeSqFt} onChange={(e) => update("sizeSqFt", Number(e.target.value))} />
+          <label htmlFor="unit-size" className="field-label">
+            Size (sqft)
+          </label>
+          <input
+            id="unit-size"
+            className="field-input"
+            type="number"
+            min={0}
+            value={form.sizeSqFt}
+            onChange={(e) => update("sizeSqFt", Number(e.target.value))}
+          />
         </div>
       </div>
     </>
@@ -94,54 +155,64 @@ function UnitFields({
 
 export default function UnitsPage() {
   const dispatch = useAppDispatch();
-  const [page, setPage] = useState(1);
-  const [propertyId, setPropertyId] = useState<string>("");
-  const [draftPropertyId, setDraftPropertyId] = useState("");
-  const [search, setSearch] = useState("");
-  const [draftSearch, setDraftSearch] = useState("");
-  const [sort, setSort] = useState<SortValue>(defaultSort);
-  const [draftSort, setDraftSort] = useState<SortValue>(defaultSort);
+  const canDelete = useAppSelector((state) => state.auth.user?.role === "Admin");
+  const {
+    page,
+    search,
+    sortBy,
+    sortDir,
+    filters,
+    setPage,
+    applyFilters,
+    clearFilters,
+    listParams,
+  } = useListState<UnitFilters>({ pageSize, ...defaultSort, filters: defaultFilters });
+  const [draftPropertyId, setDraftPropertyId] = useState(
+    filters.propertyId ? String(filters.propertyId) : "",
+  );
+  const [draftSearch, setDraftSearch] = useState(search);
+  const [draftSort, setDraftSort] = useState<SortValue>({ sortBy, sortDir });
   const [filterOpen, setFilterOpen] = useState(false);
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [editing, setEditing] = useState<Unit | "new" | null>(null);
   const [form, setForm] = useState<UnitUpdate>(emptyForm);
   const [error, setError] = useState("");
 
-  const { data, isLoading, isError } = useListUnitsQuery({
-    page,
-    pageSize,
-    propertyId: propertyId ? Number(propertyId) : undefined,
-    search: search || undefined,
-    sortBy: sort.sortBy,
-    sortDir: sort.sortDir,
-  });
+  const { data, isLoading, isError } = useListUnitsQuery(listParams);
   const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
   const { data: propsData } = useListPropertiesQuery({ pageSize: 200 });
+  const { editId, clearEditParam } = useEditParam();
+  const { data: deepLinkUnit } = useGetUnitQuery(editId ?? 0, { skip: editId === null });
   const [createUnit, { isLoading: creating }] = useCreateUnitMutation();
   const [updateUnit, { isLoading: updating }] = useUpdateUnitMutation();
   const [deleteUnit] = useDeleteUnitMutation();
   const { dismiss, isDismissed } = useDismissedIds();
+  const { selected, toggle, selectAll, clear } = useSelection();
+  const downloadCsv = useDownloadCsv();
 
   const properties = propsData?.items ?? [];
   const units = (data?.items ?? []).filter((unit) => !isDismissed(unit.id));
   const leases = leasesData?.items ?? [];
   const unitsWithOccupancy = units.map((unit) => ({
     ...unit,
-    isOccupied: unit.isOccupied || leases.some((lease) => lease.unitId === unit.id && lease.isActive),
+    isOccupied:
+      unit.isOccupied || leases.some((lease) => lease.unitId === unit.id && lease.isActive),
   }));
 
   const openFilter = () => {
-    setDraftPropertyId(propertyId);
+    setDraftPropertyId(filters.propertyId ? String(filters.propertyId) : "");
     setDraftSearch(search);
-    setDraftSort(sort);
+    setDraftSort({ sortBy, sortDir });
     setFilterOpen(true);
   };
 
   const applyFilter = () => {
-    setPropertyId(draftPropertyId.trim());
-    setSearch(draftSearch.trim());
-    setSort(draftSort);
-    setPage(1);
+    applyFilters({
+      filters: { propertyId: draftPropertyId.trim() ? Number(draftPropertyId) : undefined },
+      search: draftSearch.trim(),
+      sortBy: draftSort.sortBy,
+      sortDir: draftSort.sortDir,
+    });
     setFilterOpen(false);
   };
 
@@ -149,10 +220,7 @@ export default function UnitsPage() {
     setDraftPropertyId("");
     setDraftSearch("");
     setDraftSort(defaultSort);
-    setPropertyId("");
-    setSearch("");
-    setSort(defaultSort);
-    setPage(1);
+    clearFilters();
     setFilterOpen(false);
   };
 
@@ -179,7 +247,10 @@ export default function UnitsPage() {
   const closeEditor = () => {
     setEditing(null);
     setError("");
+    clearEditParam();
   };
+
+  useDeepLinkEditor(editId, deepLinkUnit, openEdit);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -216,6 +287,30 @@ export default function UnitsPage() {
     }
   };
 
+  const deleteSelected = async () => {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    clear();
+    try {
+      await Promise.all(ids.map((id) => deleteUnit(id).unwrap()));
+      ids.forEach(dismiss);
+      dispatch(
+        toastAdded(`${ids.length} ${ids.length === 1 ? "unit" : "units"} deleted`, "success"),
+      );
+    } catch (err) {
+      dispatch(toastAdded(getErrorMessage(err, "Failed to delete units."), "error"));
+    }
+  };
+
+  const exportCsv = () => {
+    void downloadCsv("units", { ...listParams }, "units").catch((err) => {
+      dispatch(toastAdded(getErrorMessage(err, "Failed to export units CSV."), "error"));
+    });
+  };
+
+  const allSelected =
+    unitsWithOccupancy.length > 0 && unitsWithOccupancy.every((unit) => selected.has(unit.id));
+
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
       <PageToolbar
@@ -224,12 +319,34 @@ export default function UnitsPage() {
         onFilter={openFilter}
         addLabel="Unit"
         onAdd={openCreate}
+        actions={
+          <Button
+            type="button"
+            variant="secondary"
+            aria-label="Export units CSV"
+            onClick={exportCsv}
+          >
+            Export units CSV
+          </Button>
+        }
+      />
+
+      <BulkActionBar
+        selectedCount={selected.size}
+        allSelected={allSelected}
+        onToggleAll={() =>
+          allSelected ? clear() : selectAll(unitsWithOccupancy.map((unit) => unit.id))
+        }
+        onClear={clear}
+        onDelete={canDelete ? deleteSelected : undefined}
       />
 
       <div className="panel">
         <h2 className="panel-title">
           <span>Units List</span>
-          <span aria-hidden="true" className="sort-hint">Unit order</span>
+          <span aria-hidden="true" className="sort-hint text-slate-500">
+            Unit order
+          </span>
         </h2>
         {isLoading ? (
           <p className="state-loading">Loading…</p>
@@ -239,20 +356,29 @@ export default function UnitsPage() {
           <ul className="list">
             {unitsWithOccupancy.map((unit) => (
               <li key={unit.id} className="list-row">
-                <button
-                  type="button"
-                  aria-label={`Edit unit ${unit.unitNumber}`}
+                <input
+                  type="checkbox"
+                  aria-label={`Select unit ${unit.unitNumber}`}
+                  checked={selected.has(unit.id)}
+                  onChange={() => toggle(unit.id)}
+                  className="shrink-0"
+                />
+                <RowEditButton
+                  label={`Edit unit ${unit.unitNumber}`}
                   onClick={() => openEdit(unit)}
-                  className="list-row-start"
                 >
-                  <div className="row-title">Unit #{unit.id} — {unit.unitNumber} • Property #{unit.propertyId}</div>
-                  <div className="row-meta">
+                  <span className="row-title block">
+                    Unit #{unit.id} — {unit.unitNumber} • Property #{unit.propertyId}
+                  </span>
+                  <span className="row-meta block">
                     {unit.bedrooms} br / {unit.bathrooms} ba • ₹{unit.rent} • {unit.sizeSqFt} sqft •{" "}
-                    <span className={`status-badge ${unit.isOccupied ? "status-active" : "status-inactive"}`}>
+                    <span
+                      className={`status-badge ${unit.isOccupied ? "status-active" : "status-inactive"}`}
+                    >
                       {unit.isOccupied ? "Occupied" : "Vacant"}
                     </span>
-                  </div>
-                </button>
+                  </span>
+                </RowEditButton>
                 <RoleGate allow={["Admin"]}>
                   <button
                     aria-label={`Delete unit ${unit.unitNumber}`}
@@ -268,12 +394,24 @@ export default function UnitsPage() {
         )}
       </div>
 
-      <Pagination page={data?.page ?? page} pageSize={data?.pageSize ?? pageSize} total={data?.total ?? 0} onPageChange={setPage} />
+      <PaginationControls
+        page={page}
+        pageSize={pageSize}
+        total={data?.total ?? 0}
+        onPageChange={setPage}
+      />
 
       <Modal open={filterOpen} title="Filter units" onClose={() => setFilterOpen(false)}>
-        <form onSubmit={(event) => { event.preventDefault(); applyFilter(); }}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            applyFilter();
+          }}
+        >
           <div className="field">
-            <label htmlFor="units-filter-propertyId" className="field-label">Property ID</label>
+            <label htmlFor="units-filter-propertyId" className="field-label">
+              Property ID
+            </label>
             <input
               id="units-filter-propertyId"
               className="field-input"
@@ -285,7 +423,9 @@ export default function UnitsPage() {
             />
           </div>
           <div className="mt-3 field">
-            <label htmlFor="units-filter-search" className="field-label">Unit number</label>
+            <label htmlFor="units-filter-search" className="field-label">
+              Unit number
+            </label>
             <input
               id="units-filter-search"
               className="field-input"
@@ -298,8 +438,12 @@ export default function UnitsPage() {
             <SortFields options={sortOptions} value={draftSort} onChange={setDraftSort} />
           </div>
           <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={clearFilter}>Clear</Button>
-            <Button type="submit" aria-label="Apply property filter">Apply</Button>
+            <Button variant="secondary" type="button" onClick={clearFilter}>
+              Clear
+            </Button>
+            <Button type="submit" aria-label="Apply property filter">
+              Apply
+            </Button>
           </div>
         </form>
       </Modal>
@@ -320,15 +464,25 @@ export default function UnitsPage() {
         >
           <form onSubmit={submit}>
             <UnitFields form={form} setForm={setForm} properties={properties} />
-            {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+            {error && (
+              <p role="alert" className="mt-3 text-sm text-red-600">
+                {error}
+              </p>
+            )}
             <div className="form-actions">
-              <Button variant="secondary" type="button" onClick={closeEditor}>Cancel</Button>
+              <Button variant="secondary" type="button" onClick={closeEditor}>
+                Cancel
+              </Button>
               <Button
                 type="submit"
                 disabled={creating || updating}
                 aria-label={editing === "new" ? "Create Unit" : "Save Unit"}
               >
-                {creating || updating ? "Saving..." : editing === "new" ? "Create Unit" : "Save Changes"}
+                {creating || updating
+                  ? "Saving..."
+                  : editing === "new"
+                    ? "Create Unit"
+                    : "Save Changes"}
               </Button>
             </div>
           </form>

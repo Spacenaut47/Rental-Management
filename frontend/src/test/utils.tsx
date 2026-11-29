@@ -42,7 +42,7 @@ export function renderWithProviders(ui: ReactElement, options: Options = {}) {
   const result = render(
     <Provider store={store}>
       <MemoryRouter initialEntries={[options.route ?? "/"]}>{ui}</MemoryRouter>
-    </Provider>
+    </Provider>,
   );
 
   return { ...result, store, user };

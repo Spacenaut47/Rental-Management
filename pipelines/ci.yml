@@ -4,11 +4,6 @@ trigger:
       - main
       - master
 
-pr:
-  branches:
-    include:
-      - main
-
 variables:
   # Only define static/computed values here.
   # Secrets (AZURE_SP_PASSWORD, AZURE_STATIC_WEBAPP_API_TOKEN) must be set in Azure DevOps Variable Group / Pipeline UI.
@@ -45,6 +40,14 @@ stages:
               projects: 'backend/rental-management.sln'
 
           - task: DotNetCoreCLI@2
+            displayName: 'dotnet format --verify-no-changes'
+            inputs:
+              command: 'custom'
+              projects: 'backend/rental-management.sln'
+              custom: 'format'
+              arguments: '--verify-no-changes --no-restore'
+
+          - task: DotNetCoreCLI@2
             displayName: 'dotnet build'
             inputs:
               command: 'build'
@@ -57,7 +60,6 @@ stages:
               command: 'test'
               projects: 'backend/tests/**/*.csproj'
               arguments: '--configuration Release --no-build --verbosity normal --collect:"XPlat Code Coverage"'
-            continueOnError: true
 
           - task: DotNetCoreCLI@2
             displayName: 'dotnet publish'
@@ -82,10 +84,30 @@ stages:
               versionSpec: $(NODE_VERSION)
             displayName: 'Use Node'
 
+          - task: UseDotNet@2
+            displayName: 'Use .NET SDK'
+            inputs:
+              packageType: 'sdk'
+              version: $(DOTNET_VERSION)
+
           - task: Npm@1
             displayName: 'npm ci'
             inputs:
               command: 'ci'
+              workingDir: 'frontend'
+
+          - task: Npm@1
+            displayName: 'npm run format:check'
+            inputs:
+              command: 'custom'
+              customCommand: 'run format:check'
+              workingDir: 'frontend'
+
+          - task: Npm@1
+            displayName: 'npm run format:dotnet:check'
+            inputs:
+              command: 'custom'
+              customCommand: 'run format:dotnet:check'
               workingDir: 'frontend'
 
           - task: Npm@1
@@ -121,6 +143,27 @@ stages:
             inputs:
               command: 'custom'
               customCommand: 'run build:storybook'
+              workingDir: 'frontend'
+
+          - task: Npm@1
+            displayName: 'npm run check:api'
+            inputs:
+              command: 'custom'
+              customCommand: 'run check:api'
+              workingDir: 'frontend'
+
+          - task: Npm@1
+            displayName: 'npm run test:visual'
+            inputs:
+              command: 'custom'
+              customCommand: 'run test:visual'
+              workingDir: 'frontend'
+
+          - task: Npm@1
+            displayName: 'npm run test:e2e'
+            inputs:
+              command: 'custom'
+              customCommand: 'run test:e2e'
               workingDir: 'frontend'
 
           # Publish the built files directly (not the dist folder)

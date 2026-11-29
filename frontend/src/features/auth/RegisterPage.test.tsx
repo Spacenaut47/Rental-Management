@@ -19,7 +19,7 @@ function renderPage() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/" element={<h1>Dashboard</h1>} />
     </Routes>,
-    { route: "/register" }
+    { route: "/register" },
   );
 }
 

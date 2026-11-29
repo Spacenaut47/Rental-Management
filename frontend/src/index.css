@@ -56,11 +56,22 @@
   }
 
   .list-row {
-    @apply flex items-center justify-between gap-4 px-5 py-3 transition-colors;
+    @apply relative flex items-center justify-between gap-4 px-5 py-3 transition-colors;
   }
 
-  .list-row-start {
-    @apply min-w-0 flex-1 rounded-md text-left hover:opacity-80;
+  .list-row-edit {
+    @apply absolute inset-0 z-10 rounded-md focus-visible:ring-2 focus-visible:ring-brand/40;
+  }
+
+  .list-row-content {
+    @apply pointer-events-none min-w-0 flex-1;
+  }
+
+  .list-row > input,
+  .list-row > .row-action,
+  .list-row > .row-action-brand,
+  .list-row > .row-action-success {
+    @apply relative z-20;
   }
 
   .row-title {
@@ -92,7 +103,7 @@
   }
 
   .sort-hint {
-    @apply text-xs font-normal tracking-normal text-slate-400;
+    @apply text-xs font-normal tracking-normal text-slate-500;
   }
 
   .state-loading,

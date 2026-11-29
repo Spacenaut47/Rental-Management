@@ -24,6 +24,10 @@ export const unitsApi = baseApi.injectEndpoints({
         { type: "Unit" as const, id: "LIST" },
       ],
     }),
+    getUnit: b.query<Unit, number>({
+      query: (id) => ({ url: `/units/${id}` }),
+      providesTags: (_res, _err, id) => [{ type: "Unit" as const, id }],
+    }),
     createUnit: b.mutation<Unit, UnitCreate>({
       query: (body) => ({ url: "/units", method: "POST", body }),
       invalidatesTags: [{ type: "Unit", id: "LIST" }],
@@ -44,6 +48,7 @@ export const unitsApi = baseApi.injectEndpoints({
 
 export const {
   useListUnitsQuery,
+  useGetUnitQuery,
   useCreateUnitMutation,
   useUpdateUnitMutation,
   useDeleteUnitMutation,

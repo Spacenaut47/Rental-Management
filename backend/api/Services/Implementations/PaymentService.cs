@@ -56,6 +56,15 @@ public class PaymentService : IPaymentService
             p => p.Id);
     }
 
+    public async Task<PaymentReadDto?> GetByIdAsync(int id)
+    {
+        return await _uow.GetRepository<Payment>().Query()
+            .AsNoTracking()
+            .Where(p => p.Id == id)
+            .ProjectTo<PaymentReadDto>(_mapper.ConfigurationProvider)
+            .FirstOrDefaultAsync();
+    }
+
     public async Task<PaymentReadDto> CreateAsync(PaymentCreateDto dto, string actor)
     {
         var lease = await _uow.GetRepository<Lease>().Query().FirstOrDefaultAsync(l => l.Id == dto.LeaseId);

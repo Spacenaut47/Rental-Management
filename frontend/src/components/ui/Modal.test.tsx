@@ -8,7 +8,7 @@ describe("Modal", () => {
     render(
       <Modal open={false} title="Edit" onClose={vi.fn()}>
         <p>Content</p>
-      </Modal>
+      </Modal>,
     );
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -18,7 +18,7 @@ describe("Modal", () => {
     render(
       <Modal open title="Edit property" onClose={vi.fn()}>
         <input aria-label="Name" />
-      </Modal>
+      </Modal>,
     );
 
     expect(screen.getByRole("dialog", { name: "Edit property" })).toBeInTheDocument();
@@ -32,7 +32,7 @@ describe("Modal", () => {
       <Modal open title="Edit property" onClose={onClose}>
         <input aria-label="Name" />
         <input aria-label="City" />
-      </Modal>
+      </Modal>,
     );
 
     await user.click(screen.getByLabelText("City"));
@@ -41,7 +41,7 @@ describe("Modal", () => {
       <Modal open title="Edit property" onClose={() => onClose()}>
         <input aria-label="Name" />
         <input aria-label="City" />
-      </Modal>
+      </Modal>,
     );
 
     expect(screen.getByLabelText("City")).toHaveFocus();
@@ -54,7 +54,7 @@ describe("Modal", () => {
     render(
       <Modal open title="Edit property" onClose={onClose}>
         <p>Content</p>
-      </Modal>
+      </Modal>,
     );
 
     await user.keyboard("{Escape}");

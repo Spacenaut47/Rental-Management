@@ -17,7 +17,7 @@ describe("authSlice", () => {
   it("stores credentials in state and localStorage", () => {
     const state = authReducer(
       { token: null, user: null },
-      setCredentials({ token: "token-123", user })
+      setCredentials({ token: "token-123", user }),
     );
 
     expect(state).toEqual({ token: "token-123", user });
@@ -28,7 +28,7 @@ describe("authSlice", () => {
   it("clears state and localStorage on logout", () => {
     const signedIn = authReducer(
       { token: null, user: null },
-      setCredentials({ token: "token-123", user })
+      setCredentials({ token: "token-123", user }),
     );
 
     expect(authReducer(signedIn, logout())).toEqual({ token: null, user: null });

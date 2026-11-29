@@ -1,6 +1,6 @@
 export function newestFirst<T extends { id: number }>(
   items: readonly T[],
-  timestamp: (item: T) => string | undefined
+  timestamp: (item: T) => string | undefined,
 ): T[] {
   return [...items].sort((a, b) => {
     const aTime = timestamp(a);

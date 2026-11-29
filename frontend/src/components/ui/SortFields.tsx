@@ -40,7 +40,9 @@ export default function SortFields({ options, value, onChange }: SortFieldsProps
           id={dirId}
           className="field-input"
           value={value.sortDir}
-          onChange={(event) => onChange({ ...value, sortDir: event.target.value as SortValue["sortDir"] })}
+          onChange={(event) =>
+            onChange({ ...value, sortDir: event.target.value as SortValue["sortDir"] })
+          }
         >
           <option value="desc">Descending</option>
           <option value="asc">Ascending</option>

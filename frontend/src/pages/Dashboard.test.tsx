@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
 import Dashboard from "./Dashboard";
+import { stubApi } from "../test/apiStub";
 import { renderWithProviders } from "../test/utils";
 
 const quickLinks: Array<[string, string]> = [
@@ -12,34 +13,39 @@ const quickLinks: Array<[string, string]> = [
   ["Maintenance", "/maintenance"],
 ];
 
+const analytics = {
+  days: 30,
+  collected: 4500,
+  previousCollected: 4000,
+  changePercent: 12.5,
+  occupancyRate: 75,
+  leasesExpiringSoon: 2,
+  revenueTrend: [
+    { date: "2026-01-01", amount: 100 },
+    { date: "2026-01-02", amount: 250 },
+  ],
+  maintenanceByStatus: [{ status: "Open", count: 2 }],
+};
+
+function stubDashboard() {
+  return stubApi({
+    "/api/dashboard/summary": {
+      properties: 3,
+      tenants: 8,
+      units: 12,
+      occupiedUnits: 9,
+      activeLeases: 7,
+      openMaintenance: 2,
+      totalPayments: 4500,
+      monthlyRent: 1200,
+    },
+    "/api/dashboard/analytics": analytics,
+  });
+}
+
 describe("Dashboard", () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              properties: 3,
-              tenants: 8,
-              units: 12,
-              occupiedUnits: 9,
-              activeLeases: 7,
-              openMaintenance: 2,
-              totalPayments: 4500,
-              monthlyRent: 1200,
-            }),
-            { status: 200, headers: { "Content-Type": "application/json" } }
-          )
-      )
-    );
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   it("renders the welcome message", () => {
+    stubDashboard();
     renderWithProviders(<Dashboard />);
 
     expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
@@ -47,6 +53,7 @@ describe("Dashboard", () => {
   });
 
   it("links to every management section with an icon", () => {
+    stubDashboard();
     renderWithProviders(<Dashboard />);
 
     for (const [label, href] of quickLinks) {
@@ -54,5 +61,22 @@ describe("Dashboard", () => {
       expect(link).toHaveAttribute("href", href);
       expect(link.querySelector("svg")).toBeInTheDocument();
     }
+  });
+
+  it("renders analytics and reloads them when the period changes", async () => {
+    const fetchMock = stubDashboard();
+    const { user } = renderWithProviders(<Dashboard />);
+
+    expect(await screen.findByText("75.0%")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Daily rent collected" })).toBeInTheDocument();
+    expect(screen.getByText("Open")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Analytics period"), "90");
+    expect(await screen.findByText("75.0%")).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([input]) =>
+        (input instanceof Request ? input.url : String(input)).includes("days=90"),
+      ),
+    ).toBe(true);
   });
 });

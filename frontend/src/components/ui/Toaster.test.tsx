@@ -7,7 +7,9 @@ import Toaster from "./Toaster";
 describe("Toaster", () => {
   it("shows success toasts and dismisses them on request", async () => {
     const { store, user } = renderWithProviders(<Toaster />);
-    act(() => { store.dispatch(toastAdded("Property saved", "success")); });
+    act(() => {
+      store.dispatch(toastAdded("Property saved", "success"));
+    });
 
     expect(screen.getByRole("status")).toHaveTextContent("Property saved");
 
@@ -17,7 +19,9 @@ describe("Toaster", () => {
 
   it("exposes errors as alerts", () => {
     const { store } = renderWithProviders(<Toaster />);
-    act(() => { store.dispatch(toastAdded("Request failed", "error")); });
+    act(() => {
+      store.dispatch(toastAdded("Request failed", "error"));
+    });
 
     expect(screen.getByRole("alert")).toHaveTextContent("Request failed");
   });

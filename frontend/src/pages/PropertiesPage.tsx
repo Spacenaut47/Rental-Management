@@ -1,21 +1,29 @@
 import { useState } from "react";
 import {
   useListPropertiesQuery,
+  useGetPropertyQuery,
   useCreatePropertyMutation,
   useUpdatePropertyMutation,
   useDeletePropertyMutation,
 } from "../services/endpoints/propertiesApi";
 import type { Property, PropertyCreate } from "../types/property";
-import { useAppDispatch } from "../app/hooks";
+import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import RoleGate from "../features/auth/RoleGate";
 import { getErrorMessage } from "../lib/errors";
 import { useDismissedIds } from "../hooks/useDismissedIds";
+import useDownloadCsv from "../hooks/useDownloadCsv";
+import { useEditParam } from "../hooks/useEditParam";
+import { useDeepLinkEditor } from "../hooks/useDeepLinkEditor";
+import useListState from "../hooks/useListState";
+import { useSelection } from "../hooks/useSelection";
 import Button from "../components/ui/Button";
+import BulkActionBar from "../components/ui/BulkActionBar";
+import RowEditButton from "../components/ui/RowEditButton";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import Modal from "../components/ui/Modal";
 import PageToolbar from "../components/ui/PageToolbar";
-import Pagination from "../components/ui/Pagination";
+import PaginationControls from "./PaginationControls";
 import SortFields, { type SortValue } from "../components/ui/SortFields";
 
 const emptyForm: PropertyCreate = {
@@ -43,38 +51,92 @@ type FieldProps = {
 };
 
 function PropertyFields({ form, setForm }: FieldProps) {
-  const update = (key: keyof PropertyCreate, value: string) =>
-    setForm({ ...form, [key]: value });
+  const update = (key: keyof PropertyCreate, value: string) => setForm({ ...form, [key]: value });
 
   return (
     <div className="grid grid-cols-2 gap-3">
       <div className="col-span-2 field">
-        <label htmlFor="prop-name" className="field-label">Name</label>
-        <input id="prop-name" className="field-input" value={form.name} onChange={(e) => update("name", e.target.value)} required />
+        <label htmlFor="prop-name" className="field-label">
+          Name
+        </label>
+        <input
+          id="prop-name"
+          className="field-input"
+          value={form.name}
+          onChange={(e) => update("name", e.target.value)}
+          required
+        />
       </div>
       <div className="col-span-2 field">
-        <label htmlFor="prop-addr1" className="field-label">Address Line 1</label>
-        <input id="prop-addr1" className="field-input" value={form.addressLine1} onChange={(e) => update("addressLine1", e.target.value)} required />
+        <label htmlFor="prop-addr1" className="field-label">
+          Address Line 1
+        </label>
+        <input
+          id="prop-addr1"
+          className="field-input"
+          value={form.addressLine1}
+          onChange={(e) => update("addressLine1", e.target.value)}
+          required
+        />
       </div>
       <div className="field">
-        <label htmlFor="prop-city" className="field-label">City</label>
-        <input id="prop-city" className="field-input" value={form.city} onChange={(e) => update("city", e.target.value)} required />
+        <label htmlFor="prop-city" className="field-label">
+          City
+        </label>
+        <input
+          id="prop-city"
+          className="field-input"
+          value={form.city}
+          onChange={(e) => update("city", e.target.value)}
+          required
+        />
       </div>
       <div className="field">
-        <label htmlFor="prop-state" className="field-label">State</label>
-        <input id="prop-state" className="field-input" value={form.state} onChange={(e) => update("state", e.target.value)} required />
+        <label htmlFor="prop-state" className="field-label">
+          State
+        </label>
+        <input
+          id="prop-state"
+          className="field-input"
+          value={form.state}
+          onChange={(e) => update("state", e.target.value)}
+          required
+        />
       </div>
       <div className="field">
-        <label htmlFor="prop-zip" className="field-label">ZIP / Postal</label>
-        <input id="prop-zip" className="field-input" value={form.zip} onChange={(e) => update("zip", e.target.value)} required />
+        <label htmlFor="prop-zip" className="field-label">
+          ZIP / Postal
+        </label>
+        <input
+          id="prop-zip"
+          className="field-input"
+          value={form.zip}
+          onChange={(e) => update("zip", e.target.value)}
+          required
+        />
       </div>
       <div className="field">
-        <label htmlFor="prop-country" className="field-label">Country</label>
-        <input id="prop-country" className="field-input" value={form.country} onChange={(e) => update("country", e.target.value)} required />
+        <label htmlFor="prop-country" className="field-label">
+          Country
+        </label>
+        <input
+          id="prop-country"
+          className="field-input"
+          value={form.country}
+          onChange={(e) => update("country", e.target.value)}
+          required
+        />
       </div>
       <div className="col-span-2 field">
-        <label htmlFor="prop-desc" className="field-label">Description (optional)</label>
-        <textarea id="prop-desc" className="field-input" value={form.description ?? ""} onChange={(e) => update("description", e.target.value)} />
+        <label htmlFor="prop-desc" className="field-label">
+          Description (optional)
+        </label>
+        <textarea
+          id="prop-desc"
+          className="field-input"
+          value={form.description ?? ""}
+          onChange={(e) => update("description", e.target.value)}
+        />
       </div>
     </div>
   );
@@ -82,53 +144,53 @@ function PropertyFields({ form, setForm }: FieldProps) {
 
 export default function PropertiesPage() {
   const dispatch = useAppDispatch();
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [draftSearch, setDraftSearch] = useState("");
-  const [sort, setSort] = useState<SortValue>(defaultSort);
-  const [draftSort, setDraftSort] = useState<SortValue>(defaultSort);
+  const canDelete = useAppSelector((state) => state.auth.user?.role === "Admin");
+  const { page, search, sortBy, sortDir, setPage, applyFilters, clearFilters, listParams } =
+    useListState({
+      pageSize,
+      ...defaultSort,
+    });
+  const [draftSearch, setDraftSearch] = useState(search);
+  const [draftSort, setDraftSort] = useState<SortValue>({ sortBy, sortDir });
   const [filterOpen, setFilterOpen] = useState(false);
   const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [editing, setEditing] = useState<Property | "new" | null>(null);
+  const [form, setForm] = useState<PropertyCreate>(emptyForm);
+  const [error, setError] = useState("");
 
-  const { data, isLoading, isError } = useListPropertiesQuery({
-    page,
-    pageSize,
-    search: search || undefined,
-    sortBy: sort.sortBy,
-    sortDir: sort.sortDir,
-  });
+  const { data, isLoading, isError } = useListPropertiesQuery(listParams);
+  const { editId, clearEditParam } = useEditParam();
+  const { data: deepLinkProperty } = useGetPropertyQuery(editId ?? 0, { skip: editId === null });
   const [createProperty, { isLoading: creating }] = useCreatePropertyMutation();
   const [updateProperty, { isLoading: updating }] = useUpdatePropertyMutation();
   const [deleteProperty] = useDeletePropertyMutation();
   const { dismiss, isDismissed } = useDismissedIds();
+  const { selected, toggle, selectAll, clear } = useSelection();
+  const downloadCsv = useDownloadCsv();
 
   const properties = (data?.items ?? []).filter((property) => !isDismissed(property.id));
 
   const openFilter = () => {
     setDraftSearch(search);
-    setDraftSort(sort);
+    setDraftSort({ sortBy, sortDir });
     setFilterOpen(true);
   };
 
   const applyFilter = () => {
-    setSearch(draftSearch.trim());
-    setSort(draftSort);
-    setPage(1);
+    applyFilters({
+      search: draftSearch.trim(),
+      sortBy: draftSort.sortBy,
+      sortDir: draftSort.sortDir,
+    });
     setFilterOpen(false);
   };
 
   const clearFilter = () => {
     setDraftSearch("");
     setDraftSort(defaultSort);
-    setSearch("");
-    setSort(defaultSort);
-    setPage(1);
+    clearFilters();
     setFilterOpen(false);
   };
-
-  const [editing, setEditing] = useState<Property | "new" | null>(null);
-  const [form, setForm] = useState<PropertyCreate>(emptyForm);
-  const [error, setError] = useState("");
 
   const openCreate = () => {
     setForm(emptyForm);
@@ -146,7 +208,10 @@ export default function PropertiesPage() {
   const closeEditor = () => {
     setEditing(null);
     setError("");
+    clearEditParam();
   };
+
+  useDeepLinkEditor(editId, deepLinkProperty, openEdit);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -178,6 +243,33 @@ export default function PropertiesPage() {
     }
   };
 
+  const deleteSelected = async () => {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    clear();
+    try {
+      await Promise.all(ids.map((id) => deleteProperty(id).unwrap()));
+      ids.forEach(dismiss);
+      dispatch(
+        toastAdded(
+          `${ids.length} ${ids.length === 1 ? "property" : "properties"} deleted`,
+          "success",
+        ),
+      );
+    } catch (err) {
+      dispatch(toastAdded(getErrorMessage(err, "Failed to delete properties."), "error"));
+    }
+  };
+
+  const exportCsv = () => {
+    void downloadCsv("properties", { ...listParams }, "properties").catch((err) => {
+      dispatch(toastAdded(getErrorMessage(err, "Failed to export properties CSV."), "error"));
+    });
+  };
+
+  const allSelected =
+    properties.length > 0 && properties.every((property) => selected.has(property.id));
+
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
       <PageToolbar
@@ -186,13 +278,33 @@ export default function PropertiesPage() {
         onFilter={openFilter}
         addLabel="Property"
         onAdd={openCreate}
+        actions={
+          <Button
+            type="button"
+            variant="secondary"
+            aria-label="Export properties CSV"
+            onClick={exportCsv}
+          >
+            Export properties CSV
+          </Button>
+        }
+      />
+
+      <BulkActionBar
+        selectedCount={selected.size}
+        allSelected={allSelected}
+        onToggleAll={() =>
+          allSelected ? clear() : selectAll(properties.map((property) => property.id))
+        }
+        onClear={clear}
+        onDelete={canDelete ? deleteSelected : undefined}
       />
 
       <div className="panel">
         <h2 className="panel-title">
           <span>Properties List</span>
-          <span aria-hidden="true" className="sort-hint">
-            {sort.sortBy === "createdAt" && sort.sortDir === "desc" ? "Newest first" : "Custom order"}
+          <span aria-hidden="true" className="sort-hint text-slate-500">
+            {sortBy === "createdAt" && sortDir === "desc" ? "Newest first" : "Custom order"}
           </span>
         </h2>
         {isLoading ? (
@@ -203,17 +315,25 @@ export default function PropertiesPage() {
           <ul className="list">
             {properties.map((property) => (
               <li key={property.id} className="list-row">
-                <button
-                  type="button"
-                  aria-label={`Edit property ${property.name}`}
+                <input
+                  type="checkbox"
+                  aria-label={`Select property ${property.name}`}
+                  checked={selected.has(property.id)}
+                  onChange={() => toggle(property.id)}
+                  className="shrink-0"
+                />
+                <RowEditButton
+                  label={`Edit property ${property.name}`}
                   onClick={() => openEdit(property)}
-                  className="list-row-start"
                 >
-                  <div className="row-title">Property #{property.id} — {property.name}</div>
-                  <div className="row-meta">
-                    {property.addressLine1}, {property.city}, {property.state} {property.zip}, {property.country}
-                  </div>
-                </button>
+                  <span className="row-title block">
+                    Property #{property.id} — {property.name}
+                  </span>
+                  <span className="row-meta block">
+                    {property.addressLine1}, {property.city}, {property.state} {property.zip},{" "}
+                    {property.country}
+                  </span>
+                </RowEditButton>
                 <RoleGate allow={["Admin"]}>
                   <button
                     aria-label={`Delete property ${property.name}`}
@@ -229,12 +349,24 @@ export default function PropertiesPage() {
         )}
       </div>
 
-      <Pagination page={data?.page ?? page} pageSize={data?.pageSize ?? pageSize} total={data?.total ?? 0} onPageChange={setPage} />
+      <PaginationControls
+        page={page}
+        pageSize={pageSize}
+        total={data?.total ?? 0}
+        onPageChange={setPage}
+      />
 
       <Modal open={filterOpen} title="Filter properties" onClose={() => setFilterOpen(false)}>
-        <form onSubmit={(event) => { event.preventDefault(); applyFilter(); }}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            applyFilter();
+          }}
+        >
           <div className="field">
-            <label htmlFor="property-filter-search" className="field-label">Search</label>
+            <label htmlFor="property-filter-search" className="field-label">
+              Search
+            </label>
             <input
               id="property-filter-search"
               className="field-input"
@@ -247,8 +379,12 @@ export default function PropertiesPage() {
             <SortFields options={sortOptions} value={draftSort} onChange={setDraftSort} />
           </div>
           <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={clearFilter}>Clear</Button>
-            <Button type="submit" aria-label="Apply property filters">Apply</Button>
+            <Button variant="secondary" type="button" onClick={clearFilter}>
+              Clear
+            </Button>
+            <Button type="submit" aria-label="Apply property filters">
+              Apply
+            </Button>
           </div>
         </form>
       </Modal>
@@ -269,15 +405,25 @@ export default function PropertiesPage() {
         >
           <form onSubmit={submit}>
             <PropertyFields form={form} setForm={setForm} />
-            {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+            {error && (
+              <p role="alert" className="mt-3 text-sm text-red-600">
+                {error}
+              </p>
+            )}
             <div className="form-actions">
-              <Button variant="secondary" type="button" onClick={closeEditor}>Cancel</Button>
+              <Button variant="secondary" type="button" onClick={closeEditor}>
+                Cancel
+              </Button>
               <Button
                 type="submit"
                 disabled={creating || updating}
                 aria-label={editing === "new" ? "Create Property" : "Save Property"}
               >
-                {creating || updating ? "Saving..." : editing === "new" ? "Create Property" : "Save Changes"}
+                {creating || updating
+                  ? "Saving..."
+                  : editing === "new"
+                    ? "Create Property"
+                    : "Save Changes"}
               </Button>
             </div>
           </form>

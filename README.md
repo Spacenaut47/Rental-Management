@@ -62,15 +62,20 @@ SQLite requires no external server; `app.db` is created and migrated on startup.
 - **Frontend UI**  
   Responsive design with TailwindCSS, navigation via navbar and sidebar, protected routes, role-based gating of components, and small reusable UI pieces. Admin lists use page-specific filter dialogs, open add/edit dialogs from their toolbars and rows, and default to newest-first order.
 
+- **List state and bulk actions**: Filters, sorting, and pagination are stored in the URL. Rows support selection, bulk delete/status changes, and inline lease activation.
+- **Global search**: The command palette searches sections and records, then deep-links to the matching editor.
+- **Analytics and exports**: The dashboard shows occupancy, revenue trends, expiring leases, and maintenance status. Filtered lists can be exported as CSV.
+- **Quality gates**: Playwright covers accessibility and visual regression, and CI checks that committed API types match the backend OpenAPI document.
+
 ---
 
 ## Authentication & Roles
 
 The system defines four roles:
 
-- **Admin** – full access to all features, including viewing audit logs.  
-- **Manager** – can manage properties, units, tenants, leases, payments, and maintenance requests.  
-- **Staff** – can assist with maintenance and general operations.  
+- **Admin** – full access to all features, including viewing audit logs.
+- **Manager** – can manage properties, units, tenants, leases, payments, and maintenance requests.
+- **Staff** – can assist with maintenance and general operations.
 - **Tenant** – limited access to tenant-specific information.
 
 Policies enforce these roles at the API level, while the frontend also gates features with a `RoleGate` component.
@@ -79,42 +84,41 @@ Policies enforce these roles at the API level, while the frontend also gates fea
 
 ## API
 
-The backend exposes REST endpoints for authentication, properties, units, tenants, leases, payments, maintenance, and audit logs.  
-In development, the OpenAPI document is served at `/openapi/v1.json` and the Scalar API reference at `/scalar/v1`.
+The backend exposes REST endpoints for authentication, properties, units, tenants, leases, payments, maintenance, audit logs, global search, analytics, and CSV exports. In development, the OpenAPI document is served at `/openapi/v1.json` and the Scalar API reference at `/scalar/v1`.
 Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsController`) and supports standard CRUD operations.
 
 ---
 
 ## Database
 
-- Uses **SQLite** by default.  
-- EF Core manages the schema and relationships.  
-- On startup, the application seeds default data including an admin account and sample records.  
+- Uses **SQLite** by default.
+- EF Core manages the schema and relationships.
+- On startup, the application seeds default data including an admin account and sample records.
 - Entities include `User`, `Property`, `Unit`, `Tenant`, `Lease`, `Payment`, and `MaintenanceRequest`.
 
 ---
 
 ## Frontend
 
-- Built with **React** and **TypeScript**.  
-- Uses **Redux Toolkit** for state management and **RTK Query** for API calls.  
-- Features include login, register, protected routes, dashboards, and CRUD pages for all main entities.  
-- Role-based UI components hide or show features based on the logged-in user’s role.  
+- Built with **React** and **TypeScript**.
+- Uses **Redux Toolkit** for state management and **RTK Query** for API calls.
+- Features include login, register, protected routes, dashboards, and CRUD pages for all main entities.
+- Role-based UI components hide or show features based on the logged-in user’s role.
 - Styled with **TailwindCSS**, ensuring clean and accessible UI.
 
 ---
 
 ## Validation
 
-- **Backend** uses FluentValidation for DTOs, enforcing rules such as required fields, length checks, and email format.  
+- **Backend** uses FluentValidation for DTOs, enforcing rules such as required fields, length checks, and email format.
 - **Frontend** also performs client-side validation before sending data, helping reduce invalid requests.
 
 ---
 
 ## Error handling
 
-- Backend uses a global error handling middleware that converts exceptions into proper JSON error responses.  
-- Frontend interprets these responses and shows validation messages or error alerts.  
+- Backend uses a global error handling middleware that converts exceptions into proper JSON error responses.
+- Frontend interprets these responses and shows validation messages or error alerts.
 
 ---
 
@@ -135,6 +139,19 @@ Development seeds an administrator account: `admin` / `Admin@12345`.
 
 ---
 
+## Formatting
+
+```bash
+cd frontend
+npm run fix
+npm run format:check
+npm run format:dotnet:check
+```
+
+See `.github/CONTRIBUTING.md`, `.github/ACCESSIBILITY.md`, and `.github/SECURITY.md` for contribution, accessibility, and security policies.
+
+---
+
 ## Testing
 
 ```bash
@@ -145,6 +162,16 @@ dotnet test backend/rental-management.sln
 cd frontend
 npm run test:unit
 
+# Frontend unit tests with coverage thresholds
+npm run test:coverage
+
+# Verify committed API types match the running backend
+npm run check:api
+
+# Accessibility and visual regression checks
+npx playwright test tests/accessibility.spec.ts
+npm run test:visual
+
 # Frontend end-to-end tests (Playwright)
 npm run test:e2e
 ```
@@ -153,6 +180,6 @@ npm run test:e2e
 
 ## Notes
 
-- Backend and frontend are decoupled but live in the same repository.  
+- Backend and frontend are decoupled but live in the same repository.
 - The frontend communicates with the backend through the `/api` base URL.
-- JWT secret keys and configuration are set in the backend configuration files.  
+- JWT secret keys and configuration are set in the backend configuration files.

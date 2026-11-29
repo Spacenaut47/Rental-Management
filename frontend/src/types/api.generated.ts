@@ -23,6 +23,17 @@ export type AuthResponse = {
     role?: RoleType;
 };
 
+export type DashboardAnalyticsDto = {
+    days?: number | string;
+    collected?: number | string;
+    previousCollected?: number | string;
+    changePercent?: number | string;
+    occupancyRate?: number | string;
+    leasesExpiringSoon?: number | string;
+    revenueTrend?: Array<RevenuePointDto>;
+    maintenanceByStatus?: Array<StatusCountDto>;
+};
+
 export type DashboardSummaryDto = {
     properties?: number | string;
     tenants?: number | string;
@@ -32,6 +43,14 @@ export type DashboardSummaryDto = {
     openMaintenance?: number | string;
     totalPayments?: number | string;
     monthlyRent?: number | string;
+};
+
+export type GlobalSearchResultDto = {
+    entityType?: string;
+    id?: number | string;
+    title?: string;
+    subtitle?: string;
+    href?: string;
 };
 
 export type LeaseCreateDto = {
@@ -186,6 +205,14 @@ export type PaymentUpdateDto = {
     notes?: null | string;
 };
 
+export type ProblemDetails = {
+    type?: null | string;
+    title?: null | string;
+    status?: null | number | string;
+    detail?: null | string;
+    instance?: null | string;
+};
+
 export type PropertyCreateDto = {
     name: string;
     description?: null | string;
@@ -228,7 +255,17 @@ export type RegisterRequest = {
     password: string;
 };
 
+export type RevenuePointDto = {
+    date?: string;
+    amount?: number | string;
+};
+
 export type RoleType = number;
+
+export type StatusCountDto = {
+    status?: string;
+    count?: number | string;
+};
 
 export type TenantCreateDto = {
     firstName: string;
@@ -369,6 +406,96 @@ export type GetApiDashboardSummaryResponses = {
 };
 
 export type GetApiDashboardSummaryResponse = GetApiDashboardSummaryResponses[keyof GetApiDashboardSummaryResponses];
+
+export type GetApiDashboardAnalyticsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        days?: number | string;
+    };
+    url: '/api/Dashboard/analytics';
+};
+
+export type GetApiDashboardAnalyticsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+};
+
+export type GetApiDashboardAnalyticsError = GetApiDashboardAnalyticsErrors[keyof GetApiDashboardAnalyticsErrors];
+
+export type GetApiDashboardAnalyticsResponses = {
+    /**
+     * OK
+     */
+    200: DashboardAnalyticsDto;
+};
+
+export type GetApiDashboardAnalyticsResponse = GetApiDashboardAnalyticsResponses[keyof GetApiDashboardAnalyticsResponses];
+
+export type GetApiExportsAuditData = {
+    body?: never;
+    path?: never;
+    query?: {
+        Search?: string;
+        SortBy?: string;
+        SortDir?: string;
+        Page?: number | string;
+        PageSize?: number | string;
+        PropertyId?: number | string;
+        UnitId?: number | string;
+        TenantId?: number | string;
+        LeaseId?: number | string;
+        Active?: boolean;
+        Entity?: string;
+    };
+    url: '/api/Exports/audit';
+};
+
+export type GetApiExportsAuditResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type GetApiExportsByEntityData = {
+    body?: never;
+    path: {
+        entity: string;
+    };
+    query?: {
+        Search?: string;
+        SortBy?: string;
+        SortDir?: string;
+        Page?: number | string;
+        PageSize?: number | string;
+        PropertyId?: number | string;
+        UnitId?: number | string;
+        TenantId?: number | string;
+        LeaseId?: number | string;
+        Active?: boolean;
+        Entity?: string;
+    };
+    url: '/api/Exports/{entity}';
+};
+
+export type GetApiExportsByEntityErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+};
+
+export type GetApiExportsByEntityError = GetApiExportsByEntityErrors[keyof GetApiExportsByEntityErrors];
+
+export type GetApiExportsByEntityResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
 
 export type GetApiLeasesData = {
     body?: never;
@@ -598,22 +725,6 @@ export type GetApiPaymentsLeaseByLeaseIdTotalResponses = {
 
 export type GetApiPaymentsLeaseByLeaseIdTotalResponse = GetApiPaymentsLeaseByLeaseIdTotalResponses[keyof GetApiPaymentsLeaseByLeaseIdTotalResponses];
 
-export type PostApiPaymentsData = {
-    body: PaymentCreateDto;
-    path?: never;
-    query?: never;
-    url: '/api/Payments';
-};
-
-export type PostApiPaymentsResponses = {
-    /**
-     * OK
-     */
-    200: PaymentReadDto;
-};
-
-export type PostApiPaymentsResponse = PostApiPaymentsResponses[keyof PostApiPaymentsResponses];
-
 export type DeleteApiPaymentsByIdData = {
     body?: never;
     path: {
@@ -629,6 +740,24 @@ export type DeleteApiPaymentsByIdResponses = {
      */
     200: unknown;
 };
+
+export type GetApiPaymentsByIdData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/Payments/{id}';
+};
+
+export type GetApiPaymentsByIdResponses = {
+    /**
+     * OK
+     */
+    200: PaymentReadDto;
+};
+
+export type GetApiPaymentsByIdResponse = GetApiPaymentsByIdResponses[keyof GetApiPaymentsByIdResponses];
 
 export type PutApiPaymentsByIdData = {
     body: PaymentUpdateDto;
@@ -647,6 +776,22 @@ export type PutApiPaymentsByIdResponses = {
 };
 
 export type PutApiPaymentsByIdResponse = PutApiPaymentsByIdResponses[keyof PutApiPaymentsByIdResponses];
+
+export type PostApiPaymentsData = {
+    body: PaymentCreateDto;
+    path?: never;
+    query?: never;
+    url: '/api/Payments';
+};
+
+export type PostApiPaymentsResponses = {
+    /**
+     * OK
+     */
+    200: PaymentReadDto;
+};
+
+export type PostApiPaymentsResponse = PostApiPaymentsResponses[keyof PostApiPaymentsResponses];
 
 export type GetApiPropertiesData = {
     body?: never;
@@ -737,6 +882,24 @@ export type PutApiPropertiesByIdResponses = {
 };
 
 export type PutApiPropertiesByIdResponse = PutApiPropertiesByIdResponses[keyof PutApiPropertiesByIdResponses];
+
+export type GetApiSearchData = {
+    body?: never;
+    path?: never;
+    query?: {
+        query?: string;
+    };
+    url: '/api/Search';
+};
+
+export type GetApiSearchResponses = {
+    /**
+     * OK
+     */
+    200: Array<GlobalSearchResultDto>;
+};
+
+export type GetApiSearchResponse = GetApiSearchResponses[keyof GetApiSearchResponses];
 
 export type GetApiTenantsData = {
     body?: never;

@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "engines": {
     "node": ">=26.0.0"
@@ -12,18 +12,25 @@
     "vite": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "format:dotnet": "dotnet format ../backend/rental-management.sln",
+    "format:dotnet:check": "dotnet format ../backend/rental-management.sln --verify-no-changes --no-restore",
+    "fix": "npm run format && npm run format:dotnet && npm run lint -- --fix",
     "preview": "vite preview",
     "test": "vitest run",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",
     "test:e2e": "npx playwright install && playwright test",
+    "test:visual": "playwright test tests/visual.spec.ts",
     "test:ui": "playwright test --ui",
     "test:headed": "playwright test --headed",
+    "check:api": "node scripts/check-api.mjs",
     "generate:api": "node -e \"const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{execSync}=require('node:child_process');const out=fs.mkdtempSync(path.join(os.tmpdir(),'hey-api-'));try{execSync('npx openapi-ts --input http://127.0.0.1:5180/openapi/v1.json --output '+JSON.stringify(out)+' --silent',{stdio:'inherit'});fs.copyFileSync(path.join(out,'types.gen.ts'),'src/types/api.generated.ts')}finally{fs.rmSync(out,{recursive:true,force:true})}\"",
     "storybook": "storybook dev -p 6006",
     "build:storybook": "storybook build",
     "test:coverage": "vitest run --coverage",
-    "check": "npm run lint && npm run build && npm run test:unit && npm run build:storybook"
+    "check": "npm run format:check && npm run format:dotnet:check && npm run lint && npm run build && npm run test:unit && npm run build:storybook"
   },
   "description": "Modern React + TypeScript + Vite frontend for the Rental Management app",
   "keywords": [
@@ -44,6 +51,7 @@
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@hey-api/openapi-ts": "^0.99.0",
     "@playwright/test": "^1.65.1",
@@ -65,6 +73,7 @@
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.14.0",
     "jsdom": "^31.0.1",
+    "prettier": "^3.10.1",
     "storybook": "^10.6.9",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   useListPaymentsForLeaseQuery,
+  useGetPaymentQuery,
   useTotalPaidForLeaseQuery,
   useCreatePaymentMutation,
   useUpdatePaymentMutation,
@@ -8,17 +9,24 @@ import {
 } from "../services/endpoints/paymentsApi";
 import type { Payment, PaymentUpdate } from "../services/endpoints/paymentsApi";
 import { useListLeasesQuery } from "../services/endpoints/leasesApi";
-import { useAppDispatch } from "../app/hooks";
+import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import Button from "../components/ui/Button";
+import BulkActionBar from "../components/ui/BulkActionBar";
+import RowEditButton from "../components/ui/RowEditButton";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import Modal from "../components/ui/Modal";
 import PageToolbar from "../components/ui/PageToolbar";
-import Pagination from "../components/ui/Pagination";
+import PaginationControls from "./PaginationControls";
 import SortFields, { type SortValue } from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
 import { getErrorMessage } from "../lib/errors";
 import { useDismissedIds } from "../hooks/useDismissedIds";
+import useDownloadCsv from "../hooks/useDownloadCsv";
+import { useEditParam } from "../hooks/useEditParam";
+import { useDeepLinkEditor } from "../hooks/useDeepLinkEditor";
+import useListState from "../hooks/useListState";
+import { useSelection } from "../hooks/useSelection";
 
 const methods = ["Cash", "Card", "Bank Transfer", "Cheque", "Online Gateway"];
 
@@ -37,14 +45,10 @@ const sortOptions = [
 const defaultSort: SortValue = { sortBy: "paidOnUtc", sortDir: "desc" };
 const pageSize = 20;
 
-type PaymentFilters = {
-  leaseId: number;
-  search: string;
-  sortBy: string;
-  sortDir: "asc" | "desc";
-};
+type PaymentFilters = { leaseId?: number };
+const defaultFilters: PaymentFilters = { leaseId: 0 };
 
-const defaultFilters: PaymentFilters = { leaseId: 0, search: "", ...defaultSort };
+type PaymentDraft = { leaseId: number; search: string; sortBy: string; sortDir: "asc" | "desc" };
 
 function PaymentFields({
   form,
@@ -59,7 +63,9 @@ function PaymentFields({
   return (
     <div className="grid grid-cols-2 gap-3">
       <div className="field">
-        <label htmlFor="payment-amount" className="field-label">Amount (₹)</label>
+        <label htmlFor="payment-amount" className="field-label">
+          Amount (₹)
+        </label>
         <input
           id="payment-amount"
           className="field-input"
@@ -71,7 +77,9 @@ function PaymentFields({
         />
       </div>
       <div className="field">
-        <label htmlFor="payment-method" className="field-label">Method</label>
+        <label htmlFor="payment-method" className="field-label">
+          Method
+        </label>
         <select
           id="payment-method"
           className="field-input"
@@ -79,12 +87,16 @@ function PaymentFields({
           onChange={(e) => update("method", Number(e.target.value))}
         >
           {methods.map((name, index) => (
-            <option key={name} value={index + 1}>{name}</option>
+            <option key={name} value={index + 1}>
+              {name}
+            </option>
           ))}
         </select>
       </div>
       <div className="field">
-        <label htmlFor="payment-ref" className="field-label">Reference (optional)</label>
+        <label htmlFor="payment-ref" className="field-label">
+          Reference (optional)
+        </label>
         <input
           id="payment-ref"
           className="field-input"
@@ -94,7 +106,9 @@ function PaymentFields({
         />
       </div>
       <div className="field">
-        <label htmlFor="payment-notes" className="field-label">Notes (optional)</label>
+        <label htmlFor="payment-notes" className="field-label">
+          Notes (optional)
+        </label>
         <input
           id="payment-notes"
           className="field-input"
@@ -109,9 +123,24 @@ function PaymentFields({
 
 export default function PaymentsPage() {
   const dispatch = useAppDispatch();
-  const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState<PaymentFilters>(defaultFilters);
-  const [draft, setDraft] = useState<PaymentFilters>(defaultFilters);
+  const canDelete = useAppSelector((state) => state.auth.user?.role === "Admin");
+  const {
+    page,
+    search,
+    sortBy,
+    sortDir,
+    filters,
+    setPage,
+    applyFilters,
+    clearFilters,
+    listParams,
+  } = useListState<PaymentFilters>({ pageSize, ...defaultSort, filters: defaultFilters });
+  const [draft, setDraft] = useState<PaymentDraft>({
+    leaseId: filters.leaseId || 0,
+    search,
+    sortBy,
+    sortDir,
+  });
   const [filterOpen, setFilterOpen] = useState(false);
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [editing, setEditing] = useState<Payment | "new" | null>(null);
@@ -122,43 +151,44 @@ export default function PaymentsPage() {
   const leases = leasesData?.items ?? [];
   const selectedLeaseId = filters.leaseId || leases[0]?.id || 0;
   const { data, isLoading, isError } = useListPaymentsForLeaseQuery(
-    {
-      leaseId: selectedLeaseId,
-      page,
-      pageSize,
-      search: filters.search || undefined,
-      sortBy: filters.sortBy,
-      sortDir: filters.sortDir,
-    },
-    { skip: !selectedLeaseId }
+    { ...listParams, leaseId: selectedLeaseId },
+    { skip: !selectedLeaseId },
   );
   const { data: total } = useTotalPaidForLeaseQuery(selectedLeaseId, {
     skip: !selectedLeaseId,
   });
+  const { editId, clearEditParam } = useEditParam();
+  const { data: deepLinkPayment } = useGetPaymentQuery(editId ?? 0, { skip: editId === null });
   const [createPayment, { isLoading: creating }] = useCreatePaymentMutation();
   const [updatePayment, { isLoading: updating }] = useUpdatePaymentMutation();
   const [deletePayment] = useDeletePaymentMutation();
   const { dismiss, isDismissed } = useDismissedIds();
+  const { selected, toggle, selectAll, clear } = useSelection();
+  const downloadCsv = useDownloadCsv();
 
   const payments = (data?.items ?? []).filter((payment) => !isDismissed(payment.id));
 
-  const updateDraft = (patch: Partial<PaymentFilters>) => setDraft((current) => ({ ...current, ...patch }));
+  const updateDraft = (patch: Partial<PaymentDraft>) =>
+    setDraft((current) => ({ ...current, ...patch }));
 
   const openFilter = () => {
-    setDraft({ ...filters, leaseId: selectedLeaseId });
+    setDraft({ leaseId: selectedLeaseId, search, sortBy, sortDir });
     setFilterOpen(true);
   };
 
   const applyFilter = () => {
-    setFilters({ ...draft, search: draft.search.trim() });
-    setPage(1);
+    applyFilters({
+      filters: { leaseId: draft.leaseId },
+      search: draft.search.trim(),
+      sortBy: draft.sortBy,
+      sortDir: draft.sortDir,
+    });
     setFilterOpen(false);
   };
 
   const clearFilter = () => {
-    setDraft({ ...defaultFilters, leaseId: selectedLeaseId });
-    setFilters({ ...defaultFilters, leaseId: selectedLeaseId });
-    setPage(1);
+    setDraft({ leaseId: selectedLeaseId, search: "", ...defaultSort });
+    clearFilters({ filters: { leaseId: selectedLeaseId } });
     setFilterOpen(false);
   };
 
@@ -182,7 +212,12 @@ export default function PaymentsPage() {
   const closeEditor = () => {
     setEditing(null);
     setError("");
+    clearEditParam();
   };
+
+  useDeepLinkEditor(editId, deepLinkPayment, openEdit, (payment) => {
+    applyFilters({ filters: { leaseId: payment.leaseId } });
+  });
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -215,6 +250,36 @@ export default function PaymentsPage() {
     }
   };
 
+  const deleteSelected = async () => {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    clear();
+    try {
+      await Promise.all(
+        ids.map((id) => {
+          const leaseId = payments.find((payment) => payment.id === id)?.leaseId ?? selectedLeaseId;
+          return deletePayment({ id, leaseId }).unwrap();
+        }),
+      );
+      ids.forEach(dismiss);
+      dispatch(
+        toastAdded(`${ids.length} ${ids.length === 1 ? "payment" : "payments"} deleted`, "success"),
+      );
+    } catch (err) {
+      dispatch(toastAdded(getErrorMessage(err, "Failed to delete payments."), "error"));
+    }
+  };
+
+  const exportCsv = () => {
+    void downloadCsv("payments", { ...listParams, leaseId: selectedLeaseId }, "payments").catch(
+      (err) => {
+        dispatch(toastAdded(getErrorMessage(err, "Failed to export payments CSV."), "error"));
+      },
+    );
+  };
+
+  const allSelected = payments.length > 0 && payments.every((payment) => selected.has(payment.id));
+
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
       <PageToolbar
@@ -223,16 +288,38 @@ export default function PaymentsPage() {
         onFilter={openFilter}
         addLabel="Payment"
         onAdd={openCreate}
+        actions={
+          <Button
+            type="button"
+            variant="secondary"
+            aria-label="Export payments CSV"
+            onClick={exportCsv}
+          >
+            Export payments CSV
+          </Button>
+        }
+      />
+
+      <BulkActionBar
+        selectedCount={selected.size}
+        allSelected={allSelected}
+        onToggleAll={() =>
+          allSelected ? clear() : selectAll(payments.map((payment) => payment.id))
+        }
+        onClear={clear}
+        onDelete={canDelete ? deleteSelected : undefined}
       />
 
       <div className="panel">
         <h2 className="panel-title">
           <span>Payments for Lease #{selectedLeaseId}</span>
-          <span aria-hidden="true" className="sort-hint">
-            {filters.sortBy === "paidOnUtc" && filters.sortDir === "desc" ? "Newest first" : "Custom order"}
+          <span aria-hidden="true" className="sort-hint text-slate-500">
+            {sortBy === "paidOnUtc" && sortDir === "desc" ? "Newest first" : "Custom order"}
           </span>
         </h2>
-        <div className="border-b border-line px-5 py-3 text-sm text-slate-500">Total paid: ₹{total ?? 0}</div>
+        <div className="border-b border-line px-5 py-3 text-sm text-slate-500">
+          Total paid: ₹{total ?? 0}
+        </div>
         {isLoading ? (
           <p className="state-loading">Loading…</p>
         ) : isError ? (
@@ -241,19 +328,26 @@ export default function PaymentsPage() {
           <ul className="list">
             {payments.map((payment) => (
               <li key={payment.id} className="list-row">
-                <button
-                  type="button"
-                  aria-label={`Edit payment ${payment.id}`}
+                <input
+                  type="checkbox"
+                  aria-label={`Select payment ${payment.id}`}
+                  checked={selected.has(payment.id)}
+                  onChange={() => toggle(payment.id)}
+                  className="shrink-0"
+                />
+                <RowEditButton
+                  label={`Edit payment ${payment.id}`}
                   onClick={() => openEdit(payment)}
-                  className="list-row-start"
                 >
-                  <div className="row-title">
+                  <span className="row-title block">
                     Payment #{payment.id} — ₹{payment.amount} • {methodName(payment.method)}
-                  </div>
-                  <div className="row-meta">
-                    {new Date(payment.paidOnUtc).toLocaleString()} {payment.reference ? `• ${payment.reference}` : ""} {payment.notes ? `• ${payment.notes}` : ""}
-                  </div>
-                </button>
+                  </span>
+                  <span className="row-meta block">
+                    {new Date(payment.paidOnUtc).toLocaleString()}{" "}
+                    {payment.reference ? `• ${payment.reference}` : ""}{" "}
+                    {payment.notes ? `• ${payment.notes}` : ""}
+                  </span>
+                </RowEditButton>
                 <RoleGate allow={["Admin"]}>
                   <button
                     aria-label={`Delete payment ${payment.id}`}
@@ -269,13 +363,25 @@ export default function PaymentsPage() {
         )}
       </div>
 
-      <Pagination page={data?.page ?? page} pageSize={data?.pageSize ?? pageSize} total={data?.total ?? 0} onPageChange={setPage} />
+      <PaginationControls
+        page={page}
+        pageSize={pageSize}
+        total={data?.total ?? 0}
+        onPageChange={setPage}
+      />
 
       <Modal open={filterOpen} title="Filter payments" onClose={() => setFilterOpen(false)}>
-        <form onSubmit={(event) => { event.preventDefault(); applyFilter(); }}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            applyFilter();
+          }}
+        >
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2 field">
-              <label htmlFor="payments-leaseId" className="field-label">Lease</label>
+              <label htmlFor="payments-leaseId" className="field-label">
+                Lease
+              </label>
               <select
                 id="payments-leaseId"
                 className="field-input"
@@ -290,7 +396,9 @@ export default function PaymentsPage() {
               </select>
             </div>
             <div className="col-span-2 field">
-              <label htmlFor="payment-filter-search" className="field-label">Reference or notes</label>
+              <label htmlFor="payment-filter-search" className="field-label">
+                Reference or notes
+              </label>
               <input
                 id="payment-filter-search"
                 className="field-input"
@@ -308,8 +416,12 @@ export default function PaymentsPage() {
             />
           </div>
           <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={clearFilter}>Clear</Button>
-            <Button type="submit" aria-label="Load payments">Apply</Button>
+            <Button variant="secondary" type="button" onClick={clearFilter}>
+              Clear
+            </Button>
+            <Button type="submit" aria-label="Load payments">
+              Apply
+            </Button>
           </div>
         </form>
       </Modal>
@@ -329,17 +441,29 @@ export default function PaymentsPage() {
           onClose={closeEditor}
         >
           <form onSubmit={submit}>
-            <div className="border-b border-line px-5 py-3 text-sm text-slate-500">Lease #{selectedLeaseId}</div>
+            <div className="border-b border-line px-5 py-3 text-sm text-slate-500">
+              Lease #{selectedLeaseId}
+            </div>
             <PaymentFields form={form} setForm={setForm} />
-            {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+            {error && (
+              <p role="alert" className="mt-3 text-sm text-red-600">
+                {error}
+              </p>
+            )}
             <div className="form-actions">
-              <Button variant="secondary" type="button" onClick={closeEditor}>Cancel</Button>
+              <Button variant="secondary" type="button" onClick={closeEditor}>
+                Cancel
+              </Button>
               <Button
                 type="submit"
                 disabled={creating || updating || !selectedLeaseId}
                 aria-label={editing === "new" ? "Record Payment" : "Save Payment"}
               >
-                {creating || updating ? "Saving..." : editing === "new" ? "Record Payment" : "Save Changes"}
+                {creating || updating
+                  ? "Saving..."
+                  : editing === "new"
+                    ? "Record Payment"
+                    : "Save Changes"}
               </Button>
             </div>
           </form>

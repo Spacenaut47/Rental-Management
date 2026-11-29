@@ -21,18 +21,76 @@ export default function Router() {
   return (
     <div className="min-h-screen bg-canvas">
       <Navbar />
-      <div className={`mx-auto grid max-w-6xl grid-cols-1 ${authenticated ? "md:grid-cols-[16rem_1fr]" : ""}`}>
+      <div
+        className={`mx-auto grid max-w-6xl grid-cols-1 ${authenticated ? "md:grid-cols-[16rem_1fr]" : ""}`}
+      >
         {authenticated ? <Sidebar /> : null}
         <main>
           <Routes>
-            <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-            <Route path="/properties" element={<ProtectedRoute><PropertiesPage /></ProtectedRoute>} />
-            <Route path="/tenants" element={<ProtectedRoute><TenantsPage /></ProtectedRoute>} />
-            <Route path="/units" element={<ProtectedRoute><UnitsPage /></ProtectedRoute>} />
-            <Route path="/leases" element={<ProtectedRoute><LeasesPage /></ProtectedRoute>} />
-            <Route path="/payments" element={<ProtectedRoute><PaymentsPage /></ProtectedRoute>} />
-            <Route path="/maintenance" element={<ProtectedRoute><MaintenancePage /></ProtectedRoute>} />
-            <Route path="/admin/audit" element={<ProtectedRoute><AdminAuditPage /></ProtectedRoute>} />
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute>
+                  <Dashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/properties"
+              element={
+                <ProtectedRoute>
+                  <PropertiesPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/tenants"
+              element={
+                <ProtectedRoute>
+                  <TenantsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/units"
+              element={
+                <ProtectedRoute>
+                  <UnitsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/leases"
+              element={
+                <ProtectedRoute>
+                  <LeasesPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/payments"
+              element={
+                <ProtectedRoute>
+                  <PaymentsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/maintenance"
+              element={
+                <ProtectedRoute>
+                  <MaintenancePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/audit"
+              element={
+                <ProtectedRoute>
+                  <AdminAuditPage />
+                </ProtectedRoute>
+              }
+            />
 
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />

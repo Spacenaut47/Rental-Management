@@ -73,6 +73,35 @@ namespace backend.Tests.Controllers
         }
 
         [Fact]
+        public async Task GetById_ReturnsOk_WithPaymentIncludingLeaseId()
+        {
+            var payment = new PaymentReadDto
+            {
+                Id = 7,
+                LeaseId = 3,
+                Amount = 125.50m,
+                Reference = "REF-7"
+            };
+            _serviceMock.Setup(s => s.GetByIdAsync(7)).ReturnsAsync(payment);
+
+            var result = await CreateController().GetById(7);
+
+            var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
+            ok.Value.Should().BeSameAs(payment);
+            payment.LeaseId.Should().Be(3);
+        }
+
+        [Fact]
+        public async Task GetById_ReturnsNotFound_WhenMissing()
+        {
+            _serviceMock.Setup(s => s.GetByIdAsync(99)).ReturnsAsync((PaymentReadDto?)null);
+
+            var result = await CreateController().GetById(99);
+
+            result.Result.Should().BeOfType<NotFoundResult>();
+        }
+
+        [Fact]
         public async Task Create_ReturnsBadRequest_WhenValidationFails()
         {
             var dto = new PaymentCreateDto { LeaseId = 1, Amount = -1m };

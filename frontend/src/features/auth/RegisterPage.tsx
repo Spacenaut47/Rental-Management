@@ -30,10 +30,7 @@ export default function RegisterPage() {
     return issues;
   }, [form]);
 
-  const serverErrorText = useMemo(
-    () => getErrorMessage(error, "Registration failed."),
-    [error]
-  );
+  const serverErrorText = useMemo(() => getErrorMessage(error, "Registration failed."), [error]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,7 +46,7 @@ export default function RegisterPage() {
             email: res.email,
             role: normalizeRole(res.role),
           },
-        })
+        }),
       );
       navigate("/");
     } catch (err) {
@@ -63,13 +60,18 @@ export default function RegisterPage() {
       subtitle="Create an account to start managing rentals."
       footer={
         <>
-          Already registered? <Link to="/login" className="font-medium text-brand hover:underline">Sign in</Link>
+          Already registered?{" "}
+          <Link to="/login" className="font-medium text-brand hover:underline">
+            Sign in
+          </Link>
         </>
       }
     >
       <form onSubmit={submit} className="space-y-3">
         <div className="field">
-          <label htmlFor="register-username" className="field-label">Username</label>
+          <label htmlFor="register-username" className="field-label">
+            Username
+          </label>
           <input
             id="register-username"
             className="field-input"
@@ -82,7 +84,9 @@ export default function RegisterPage() {
         </div>
 
         <div className="field">
-          <label htmlFor="register-email" className="field-label">Email</label>
+          <label htmlFor="register-email" className="field-label">
+            Email
+          </label>
           <input
             id="register-email"
             className="field-input"
@@ -95,7 +99,9 @@ export default function RegisterPage() {
         </div>
 
         <div className="field">
-          <label htmlFor="register-password" className="field-label">Password</label>
+          <label htmlFor="register-password" className="field-label">
+            Password
+          </label>
           <input
             id="register-password"
             className="field-input"
@@ -105,7 +111,7 @@ export default function RegisterPage() {
             onChange={(e) => setForm({ ...form, password: e.target.value })}
             required
           />
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-500">
             Must include: 8+ chars, uppercase, lowercase, digit, special character.
           </p>
         </div>

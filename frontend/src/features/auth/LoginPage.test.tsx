@@ -18,7 +18,7 @@ function renderPage() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/" element={<h1>Dashboard</h1>} />
     </Routes>,
-    { route: "/login" }
+    { route: "/login" },
   );
 }
 
@@ -45,9 +45,7 @@ describe("LoginPage", () => {
     await user.clear(screen.getByPlaceholderText("Password"));
     await user.click(screen.getByRole("button", { name: "Sign In" }));
 
-    expect(
-      screen.getByText("Username/email and password are required.")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Username/email and password are required.")).toBeInTheDocument();
     expect(mocks.login).not.toHaveBeenCalled();
   });
 

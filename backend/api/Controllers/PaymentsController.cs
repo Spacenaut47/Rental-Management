@@ -37,6 +37,14 @@ public class PaymentsController : ControllerBase
     public async Task<ActionResult<decimal>> GetTotalPaid(int leaseId)
         => Ok(await _service.GetTotalPaidAsync(leaseId));
 
+    [HttpGet("{id:int}")]
+    [ProducesResponseType(typeof(PaymentReadDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PaymentReadDto>> GetById(int id)
+    {
+        var payment = await _service.GetByIdAsync(id);
+        return payment is null ? NotFound() : Ok(payment);
+    }
+
     [HttpPost]
     [Authorize(Policy = Policies.ManagerAndUp)]
     public async Task<ActionResult<PaymentReadDto>> Create(PaymentCreateDto dto)
