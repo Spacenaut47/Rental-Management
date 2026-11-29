@@ -1,3 +1,4 @@
+using backend.Dtos.Common;
 using backend.Dtos.Units;
 using backend.Security;
 using backend.Services.Interfaces;
@@ -23,8 +24,9 @@ public class UnitsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<UnitReadDto>>> GetAll([FromQuery] int? propertyId)
-        => Ok(await _service.GetAllAsync(propertyId));
+    [ProducesResponseType(typeof(PagedResult<UnitReadDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<UnitReadDto>>> GetAll([FromQuery] PagedQuery paging, [FromQuery] int? propertyId)
+        => Ok(await _service.GetAllAsync(paging, propertyId));
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<UnitReadDto>> GetById(int id)

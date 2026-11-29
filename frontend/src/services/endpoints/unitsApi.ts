@@ -1,4 +1,6 @@
 import { baseApi } from "../baseApi";
+import type { ListParams, PagedResult } from "../../types/paging";
+import { queryString } from "../../types/paging";
 
 export interface Unit {
   id: number;
@@ -15,21 +17,12 @@ export type UnitUpdate = UnitCreate & { isOccupied: boolean };
 
 export const unitsApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
-    listUnits: b.query<Unit[], { propertyId?: number } | void>({
-      query: (args) => {
-        const qs =
-          args && "propertyId" in args && args.propertyId
-            ? `?propertyId=${args.propertyId}`
-            : "";
-        return { url: `/units${qs}` };
-      },
-      providesTags: (result) =>
-        result
-          ? [
-              ...result.map((u) => ({ type: "Unit" as const, id: u.id })),
-              { type: "Unit" as const, id: "LIST" },
-            ]
-          : [{ type: "Unit", id: "LIST" }],
+    listUnits: b.query<PagedResult<Unit>, (ListParams & { propertyId?: number }) | void>({
+      query: (params) => ({ url: `/units${queryString({ ...(params || {}) })}` }),
+      providesTags: (result) => [
+        ...(result?.items ?? []).map((u) => ({ type: "Unit" as const, id: u.id })),
+        { type: "Unit" as const, id: "LIST" },
+      ],
     }),
     createUnit: b.mutation<Unit, UnitCreate>({
       query: (body) => ({ url: "/units", method: "POST", body }),

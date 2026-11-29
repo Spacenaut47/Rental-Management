@@ -1,3 +1,4 @@
+using backend.Dtos.Common;
 using backend.Dtos.Payments;
 using backend.Security;
 using backend.Services.Interfaces;
@@ -28,8 +29,9 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpGet("lease/{leaseId:int}")]
-    public async Task<ActionResult<IEnumerable<PaymentReadDto>>> GetForLease(int leaseId)
-        => Ok(await _service.GetForLeaseAsync(leaseId));
+    [ProducesResponseType(typeof(PagedResult<PaymentReadDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<PaymentReadDto>>> GetForLease([FromQuery] PagedQuery paging, int leaseId)
+        => Ok(await _service.GetForLeaseAsync(paging, leaseId));
 
     [HttpGet("lease/{leaseId:int}/total")]
     public async Task<ActionResult<decimal>> GetTotalPaid(int leaseId)

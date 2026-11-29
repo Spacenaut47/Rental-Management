@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using backend.Controllers;
+using backend.Dtos.Common;
 using backend.Dtos.Maintenance;
 using backend.Services.Interfaces;
 using Xunit;
@@ -33,16 +34,22 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task Get_ReturnsOk_WithItems()
         {
+            var paging = new PagedQuery();
             var items = new List<MaintenanceReadDto> { new() { Id = 1, PropertyId = 1, Title = "T1" } };
-            _serviceMock.Setup(s => s.GetAsync(null, null, null)).ReturnsAsync(items);
+            _serviceMock.Setup(s => s.GetAsync(paging, null, null, null))
+                .ReturnsAsync(new PagedResult<MaintenanceReadDto> { Items = items, Total = items.Count });
 
             var controller = CreateController();
 
-            var result = await controller.Get(null, null, null);
+            var result = await controller.Get(paging, null, null, null);
 
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
-            ok!.Value.Should().BeEquivalentTo(items);
+            ok!.Value.Should().BeEquivalentTo(new PagedResult<MaintenanceReadDto>
+            {
+                Items = items,
+                Total = items.Count
+            });
         }
 
         [Fact]

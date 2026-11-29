@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import {
-  acceptDialogs,
   apiLogin,
   authHeaders,
+  confirmDelete,
   createProperty,
   uiLogin,
   unique,
@@ -36,10 +36,10 @@ test.describe('Properties', () => {
   test('deletes a property from the UI after confirmation', async ({ page, request }) => {
     const token = await apiLogin(request);
     const property = await createProperty(request, token);
-    acceptDialogs(page);
     await uiLogin(page);
     await page.goto('/properties');
     await page.getByRole('button', { name: `Delete property ${property.name}` }).click();
+    await confirmDelete(page);
     await expect(page.locator('li', { hasText: property.name })).toHaveCount(0);
   });
 
@@ -49,7 +49,8 @@ test.describe('Properties', () => {
 
     const list = await request.get('/api/properties', { headers: authHeaders(token) });
     expect(list.status()).toBe(200);
-    expect(await list.json()).toEqual(expect.arrayContaining([expect.objectContaining({ id: property.id })]));
+    const body = await list.json();
+    expect(body.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: property.id })]));
 
     const detail = await request.get(`/api/properties/${property.id}`, { headers: authHeaders(token) });
     expect(detail.status()).toBe(200);

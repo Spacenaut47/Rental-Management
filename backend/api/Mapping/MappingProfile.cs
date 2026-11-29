@@ -1,5 +1,6 @@
 using AutoMapper;
 using backend.Domain.Entities;
+using backend.Dtos.Audit;
 using backend.Dtos.Properties;
 using backend.Dtos.Units;
 using backend.Dtos.Tenants;
@@ -46,5 +47,8 @@ public class MappingProfile : Profile
         CreateMap<MaintenanceRequest, MaintenanceReadDto>();
         CreateMap<MaintenanceCreateDto, MaintenanceRequest>();
         CreateMap<MaintenanceUpdateDto, MaintenanceRequest>();
+
+        // Audit
+        CreateMap<AuditLog, AuditLogReadDto>();
     }
 }

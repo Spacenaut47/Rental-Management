@@ -8,12 +8,16 @@ import {
 import type { Unit, UnitUpdate } from "../services/endpoints/unitsApi";
 import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
 import { useListLeasesQuery } from "../services/endpoints/leasesApi";
+import { useAppDispatch } from "../app/hooks";
+import { toastAdded } from "../features/toasts/toastSlice";
 import Button from "../components/ui/Button";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
 import Modal from "../components/ui/Modal";
 import PageToolbar from "../components/ui/PageToolbar";
+import Pagination from "../components/ui/Pagination";
+import SortFields, { type SortValue } from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
 import { getErrorMessage } from "../lib/errors";
-import { newestFirst } from "../lib/sort";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 
 const emptyForm: UnitUpdate = {
@@ -25,6 +29,15 @@ const emptyForm: UnitUpdate = {
   sizeSqFt: 0,
   isOccupied: false,
 };
+
+const sortOptions = [
+  { value: "id", label: "Created" },
+  { value: "unitNumber", label: "Unit number" },
+  { value: "rent", label: "Rent" },
+] as const;
+
+const defaultSort: SortValue = { sortBy: "id", sortDir: "desc" };
+const pageSize = 20;
 
 function UnitFields({
   form,
@@ -80,37 +93,67 @@ function UnitFields({
 }
 
 export default function UnitsPage() {
+  const dispatch = useAppDispatch();
+  const [page, setPage] = useState(1);
   const [propertyId, setPropertyId] = useState<string>("");
-  const [filterDraft, setFilterDraft] = useState("");
+  const [draftPropertyId, setDraftPropertyId] = useState("");
+  const [search, setSearch] = useState("");
+  const [draftSearch, setDraftSearch] = useState("");
+  const [sort, setSort] = useState<SortValue>(defaultSort);
+  const [draftSort, setDraftSort] = useState<SortValue>(defaultSort);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [confirmId, setConfirmId] = useState<number | null>(null);
   const [editing, setEditing] = useState<Unit | "new" | null>(null);
   const [form, setForm] = useState<UnitUpdate>(emptyForm);
   const [error, setError] = useState("");
 
-  const { data, isLoading, isError } = useListUnitsQuery(
-    propertyId ? { propertyId: Number(propertyId) } : undefined
-  );
-  const { data: leasesData } = useListLeasesQuery(undefined);
-  const { data: propsData } = useListPropertiesQuery();
+  const { data, isLoading, isError } = useListUnitsQuery({
+    page,
+    pageSize,
+    propertyId: propertyId ? Number(propertyId) : undefined,
+    search: search || undefined,
+    sortBy: sort.sortBy,
+    sortDir: sort.sortDir,
+  });
+  const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
+  const { data: propsData } = useListPropertiesQuery({ pageSize: 200 });
   const [createUnit, { isLoading: creating }] = useCreateUnitMutation();
   const [updateUnit, { isLoading: updating }] = useUpdateUnitMutation();
   const [deleteUnit] = useDeleteUnitMutation();
   const { dismiss, isDismissed } = useDismissedIds();
 
-  const properties = propsData ?? [];
-  const units = newestFirst(
-    (data ?? []).filter((unit) => !isDismissed(unit.id)),
-    () => undefined
-  );
-  const leases = leasesData ?? [];
+  const properties = propsData?.items ?? [];
+  const units = (data?.items ?? []).filter((unit) => !isDismissed(unit.id));
+  const leases = leasesData?.items ?? [];
   const unitsWithOccupancy = units.map((unit) => ({
     ...unit,
-    isOccupied: unit.isOccupied || leases.some((l) => l.unitId === unit.id && l.isActive),
+    isOccupied: unit.isOccupied || leases.some((lease) => lease.unitId === unit.id && lease.isActive),
   }));
 
   const openFilter = () => {
-    setFilterDraft(propertyId);
+    setDraftPropertyId(propertyId);
+    setDraftSearch(search);
+    setDraftSort(sort);
     setFilterOpen(true);
+  };
+
+  const applyFilter = () => {
+    setPropertyId(draftPropertyId.trim());
+    setSearch(draftSearch.trim());
+    setSort(draftSort);
+    setPage(1);
+    setFilterOpen(false);
+  };
+
+  const clearFilter = () => {
+    setDraftPropertyId("");
+    setDraftSearch("");
+    setDraftSort(defaultSort);
+    setPropertyId("");
+    setSearch("");
+    setSort(defaultSort);
+    setPage(1);
+    setFilterOpen(false);
   };
 
   const openCreate = () => {
@@ -140,10 +183,7 @@ export default function UnitsPage() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    const body = {
-      ...form,
-      propertyId: form.propertyId || properties[0]?.id || 0,
-    };
+    const body = { ...form, propertyId: form.propertyId || properties[0]?.id || 0 };
     if (!body.propertyId) {
       setError("Create a property before adding a unit.");
       return;
@@ -152,8 +192,10 @@ export default function UnitsPage() {
     try {
       if (editing === "new") {
         await createUnit(body).unwrap();
+        dispatch(toastAdded("Unit created", "success"));
       } else if (editing) {
         await updateUnit({ id: editing.id, body }).unwrap();
+        dispatch(toastAdded("Unit saved", "success"));
       }
       closeEditor();
     } catch (err) {
@@ -161,13 +203,16 @@ export default function UnitsPage() {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm("Delete unit?")) return;
+  const confirmDelete = async () => {
+    const id = confirmId;
+    setConfirmId(null);
+    if (id === null) return;
     try {
       await deleteUnit(id).unwrap();
       dismiss(id);
+      dispatch(toastAdded("Unit deleted", "success"));
     } catch (err) {
-      alert(getErrorMessage(err, "Failed to delete unit."));
+      dispatch(toastAdded(getErrorMessage(err, "Failed to delete unit."), "error"));
     }
   };
 
@@ -211,7 +256,7 @@ export default function UnitsPage() {
                 <RoleGate allow={["Admin"]}>
                   <button
                     aria-label={`Delete unit ${unit.unitNumber}`}
-                    onClick={() => handleDelete(unit.id)}
+                    onClick={() => setConfirmId(unit.id)}
                     className="row-action"
                   >
                     Delete
@@ -223,14 +268,10 @@ export default function UnitsPage() {
         )}
       </div>
 
+      <Pagination page={data?.page ?? page} pageSize={data?.pageSize ?? pageSize} total={data?.total ?? 0} onPageChange={setPage} />
+
       <Modal open={filterOpen} title="Filter units" onClose={() => setFilterOpen(false)}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            setPropertyId(filterDraft);
-            setFilterOpen(false);
-          }}
-        >
+        <form onSubmit={(event) => { event.preventDefault(); applyFilter(); }}>
           <div className="field">
             <label htmlFor="units-filter-propertyId" className="field-label">Property ID</label>
             <input
@@ -239,16 +280,37 @@ export default function UnitsPage() {
               type="number"
               min={1}
               placeholder="e.g., 1"
-              value={filterDraft}
-              onChange={(e) => setFilterDraft(e.target.value)}
+              value={draftPropertyId}
+              onChange={(event) => setDraftPropertyId(event.target.value)}
             />
           </div>
+          <div className="mt-3 field">
+            <label htmlFor="units-filter-search" className="field-label">Unit number</label>
+            <input
+              id="units-filter-search"
+              className="field-input"
+              placeholder="e.g., 2A"
+              value={draftSearch}
+              onChange={(event) => setDraftSearch(event.target.value)}
+            />
+          </div>
+          <div className="mt-3">
+            <SortFields options={sortOptions} value={draftSort} onChange={setDraftSort} />
+          </div>
           <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={() => { setFilterDraft(""); setPropertyId(""); setFilterOpen(false); }}>Clear</Button>
+            <Button variant="secondary" type="button" onClick={clearFilter}>Clear</Button>
             <Button type="submit" aria-label="Apply property filter">Apply</Button>
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={confirmId !== null}
+        title="Delete unit"
+        message="This unit will be permanently removed. This action cannot be undone."
+        onConfirm={confirmDelete}
+        onCancel={() => setConfirmId(null)}
+      />
 
       <RoleGate allow={["Admin", "Manager"]}>
         <Modal

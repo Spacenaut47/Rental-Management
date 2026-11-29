@@ -1,4 +1,6 @@
 import { baseApi } from "../baseApi";
+import type { ListParams, PagedResult } from "../../types/paging";
+import { queryString } from "../../types/paging";
 
 export type AuditItem = {
   id: number;
@@ -10,28 +12,14 @@ export type AuditItem = {
   atUtc: string;
 };
 
-export type AuditResponse = {
-  total: number;
-  page: number;
-  pageSize: number;
-  items: AuditItem[];
-};
-
 export const adminApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    listAudit: build.query<
-      AuditResponse,
-      { page: number; pageSize: number; entity?: string }
-    >({
-      query: ({ page, pageSize, entity }) => {
-        const params = new URLSearchParams({
-          page: String(page),
-          pageSize: String(pageSize),
-        });
-        if (entity) params.set("entity", entity);
-        return { url: `/admin/audit?${params.toString()}` };
-      },
-      providesTags: ["Audit"],
+    listAudit: build.query<PagedResult<AuditItem>, ListParams & { entity?: string }>({
+      query: (params) => ({ url: `/admin/audit${queryString({ ...params })}` }),
+      providesTags: (result) => [
+        ...(result?.items ?? []).map((entry) => ({ type: "Audit" as const, id: entry.id })),
+        { type: "Audit" as const, id: "LIST" },
+      ],
     }),
   }),
 });

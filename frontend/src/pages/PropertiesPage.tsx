@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   useListPropertiesQuery,
   useCreatePropertyMutation,
@@ -6,13 +6,17 @@ import {
   useDeletePropertyMutation,
 } from "../services/endpoints/propertiesApi";
 import type { Property, PropertyCreate } from "../types/property";
+import { useAppDispatch } from "../app/hooks";
+import { toastAdded } from "../features/toasts/toastSlice";
 import RoleGate from "../features/auth/RoleGate";
 import { getErrorMessage } from "../lib/errors";
-import { newestFirst } from "../lib/sort";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 import Button from "../components/ui/Button";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
 import Modal from "../components/ui/Modal";
 import PageToolbar from "../components/ui/PageToolbar";
+import Pagination from "../components/ui/Pagination";
+import SortFields, { type SortValue } from "../components/ui/SortFields";
 
 const emptyForm: PropertyCreate = {
   name: "",
@@ -23,6 +27,15 @@ const emptyForm: PropertyCreate = {
   country: "",
   description: "",
 };
+
+const sortOptions = [
+  { value: "createdAt", label: "Created" },
+  { value: "name", label: "Name" },
+  { value: "city", label: "City" },
+] as const;
+
+const defaultSort: SortValue = { sortBy: "createdAt", sortDir: "desc" };
+const pageSize = 20;
 
 type FieldProps = {
   form: PropertyCreate;
@@ -68,35 +81,54 @@ function PropertyFields({ form, setForm }: FieldProps) {
 }
 
 export default function PropertiesPage() {
-  const { data, isLoading, isError } = useListPropertiesQuery();
+  const dispatch = useAppDispatch();
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [draftSearch, setDraftSearch] = useState("");
+  const [sort, setSort] = useState<SortValue>(defaultSort);
+  const [draftSort, setDraftSort] = useState<SortValue>(defaultSort);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [confirmId, setConfirmId] = useState<number | null>(null);
+
+  const { data, isLoading, isError } = useListPropertiesQuery({
+    page,
+    pageSize,
+    search: search || undefined,
+    sortBy: sort.sortBy,
+    sortDir: sort.sortDir,
+  });
   const [createProperty, { isLoading: creating }] = useCreatePropertyMutation();
   const [updateProperty, { isLoading: updating }] = useUpdatePropertyMutation();
   const [deleteProperty] = useDeletePropertyMutation();
   const { dismiss, isDismissed } = useDismissedIds();
 
-  const [search, setSearch] = useState("");
-  const [draftSearch, setDraftSearch] = useState("");
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [editing, setEditing] = useState<Property | "new" | null>(null);
-  const [form, setForm] = useState<PropertyCreate>(emptyForm);
-  const [error, setError] = useState("");
-
-  const properties = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    const visible = (data ?? []).filter((p) => !isDismissed(p.id));
-    const matches = !term
-      ? visible
-      : visible.filter((p) =>
-          [p.name, p.city, p.state, p.country, p.addressLine1]
-            .some((value) => value?.toLowerCase().includes(term))
-        );
-    return newestFirst(matches, (p) => p.createdAt);
-  }, [data, search, isDismissed]);
+  const properties = (data?.items ?? []).filter((property) => !isDismissed(property.id));
 
   const openFilter = () => {
     setDraftSearch(search);
+    setDraftSort(sort);
     setFilterOpen(true);
   };
+
+  const applyFilter = () => {
+    setSearch(draftSearch.trim());
+    setSort(draftSort);
+    setPage(1);
+    setFilterOpen(false);
+  };
+
+  const clearFilter = () => {
+    setDraftSearch("");
+    setDraftSort(defaultSort);
+    setSearch("");
+    setSort(defaultSort);
+    setPage(1);
+    setFilterOpen(false);
+  };
+
+  const [editing, setEditing] = useState<Property | "new" | null>(null);
+  const [form, setForm] = useState<PropertyCreate>(emptyForm);
+  const [error, setError] = useState("");
 
   const openCreate = () => {
     setForm(emptyForm);
@@ -122,8 +154,10 @@ export default function PropertiesPage() {
     try {
       if (editing === "new") {
         await createProperty(form).unwrap();
+        dispatch(toastAdded("Property created", "success"));
       } else if (editing) {
         await updateProperty({ id: editing.id, body: form }).unwrap();
+        dispatch(toastAdded("Property saved", "success"));
       }
       closeEditor();
     } catch (err) {
@@ -131,13 +165,16 @@ export default function PropertiesPage() {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm("Delete property?")) return;
+  const confirmDelete = async () => {
+    const id = confirmId;
+    setConfirmId(null);
+    if (id === null) return;
     try {
       await deleteProperty(id).unwrap();
       dismiss(id);
+      dispatch(toastAdded("Property deleted", "success"));
     } catch (err) {
-      alert(getErrorMessage(err, "Failed to delete property."));
+      dispatch(toastAdded(getErrorMessage(err, "Failed to delete property."), "error"));
     }
   };
 
@@ -154,7 +191,9 @@ export default function PropertiesPage() {
       <div className="panel">
         <h2 className="panel-title">
           <span>Properties List</span>
-          <span aria-hidden="true" className="sort-hint">Newest first</span>
+          <span aria-hidden="true" className="sort-hint">
+            {sort.sortBy === "createdAt" && sort.sortDir === "desc" ? "Newest first" : "Custom order"}
+          </span>
         </h2>
         {isLoading ? (
           <p className="state-loading">Loading…</p>
@@ -162,23 +201,23 @@ export default function PropertiesPage() {
           <p className="state-error">Failed to load properties.</p>
         ) : (
           <ul className="list">
-            {properties.map((p) => (
-              <li key={p.id} className="list-row">
+            {properties.map((property) => (
+              <li key={property.id} className="list-row">
                 <button
                   type="button"
-                  aria-label={`Edit property ${p.name}`}
-                  onClick={() => openEdit(p)}
+                  aria-label={`Edit property ${property.name}`}
+                  onClick={() => openEdit(property)}
                   className="list-row-start"
                 >
-                  <div className="row-title">Property #{p.id} — {p.name}</div>
+                  <div className="row-title">Property #{property.id} — {property.name}</div>
                   <div className="row-meta">
-                    {p.addressLine1}, {p.city}, {p.state} {p.zip}, {p.country}
+                    {property.addressLine1}, {property.city}, {property.state} {property.zip}, {property.country}
                   </div>
                 </button>
                 <RoleGate allow={["Admin"]}>
                   <button
-                    aria-label={`Delete property ${p.name}`}
-                    onClick={() => handleDelete(p.id)}
+                    aria-label={`Delete property ${property.name}`}
+                    onClick={() => setConfirmId(property.id)}
                     className="row-action"
                   >
                     Delete
@@ -190,14 +229,10 @@ export default function PropertiesPage() {
         )}
       </div>
 
+      <Pagination page={data?.page ?? page} pageSize={data?.pageSize ?? pageSize} total={data?.total ?? 0} onPageChange={setPage} />
+
       <Modal open={filterOpen} title="Filter properties" onClose={() => setFilterOpen(false)}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            setSearch(draftSearch);
-            setFilterOpen(false);
-          }}
-        >
+        <form onSubmit={(event) => { event.preventDefault(); applyFilter(); }}>
           <div className="field">
             <label htmlFor="property-filter-search" className="field-label">Search</label>
             <input
@@ -205,15 +240,26 @@ export default function PropertiesPage() {
               className="field-input"
               placeholder="Name, city, state or address"
               value={draftSearch}
-              onChange={(e) => setDraftSearch(e.target.value)}
+              onChange={(event) => setDraftSearch(event.target.value)}
             />
           </div>
+          <div className="mt-3">
+            <SortFields options={sortOptions} value={draftSort} onChange={setDraftSort} />
+          </div>
           <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={() => { setDraftSearch(""); setSearch(""); setFilterOpen(false); }}>Clear</Button>
+            <Button variant="secondary" type="button" onClick={clearFilter}>Clear</Button>
             <Button type="submit" aria-label="Apply property filters">Apply</Button>
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={confirmId !== null}
+        title="Delete property"
+        message="This property will be permanently removed. This action cannot be undone."
+        onConfirm={confirmDelete}
+        onCancel={() => setConfirmId(null)}
+      />
 
       <RoleGate allow={["Admin", "Manager"]}>
         <Modal

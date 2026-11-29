@@ -1,4 +1,6 @@
 import { baseApi } from "../baseApi";
+import type { ListParams, PagedResult } from "../../types/paging";
+import { queryString } from "../../types/paging";
 
 export interface Tenant {
   id: number;
@@ -18,19 +20,12 @@ export interface TenantCreate {
 
 export const tenantsApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
-    listTenants: b.query<Tenant[], { search?: string } | void>({
-      query: (args) => {
-        const search = args && "search" in args ? args.search : undefined;
-        const qs = search ? `?search=${encodeURIComponent(search)}` : "";
-        return { url: `/tenants${qs}` };
-      },
-      providesTags: (result) =>
-        result
-          ? [
-              ...result.map((t) => ({ type: "Tenant" as const, id: t.id })),
-              { type: "Tenant" as const, id: "LIST" },
-            ]
-          : [{ type: "Tenant", id: "LIST" }],
+    listTenants: b.query<PagedResult<Tenant>, ListParams | void>({
+      query: (params) => ({ url: `/tenants${queryString({ ...(params || {}) })}` }),
+      providesTags: (result) => [
+        ...(result?.items ?? []).map((t) => ({ type: "Tenant" as const, id: t.id })),
+        { type: "Tenant" as const, id: "LIST" },
+      ],
     }),
     createTenant: b.mutation<Tenant, TenantCreate>({
       query: (body) => ({ url: "/tenants", method: "POST", body }),

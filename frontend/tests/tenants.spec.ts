@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import {
-  acceptDialogs,
   apiLogin,
   authHeaders,
+  confirmDelete,
   createLease,
   createProperty,
   createTenant,
@@ -39,12 +39,12 @@ test.describe('Tenants', () => {
   test('deletes a tenant from the UI after confirmation', async ({ page, request }) => {
     const token = await apiLogin(request);
     const tenant = await createTenant(request, token);
-    acceptDialogs(page);
     await uiLogin(page);
     await page.goto('/tenants');
     await page.locator('li', { hasText: tenant.email })
       .getByRole('button', { name: `Delete tenant ${tenant.firstName} ${tenant.lastName}` })
       .click();
+    await confirmDelete(page);
     await expect(page.locator('li', { hasText: tenant.email })).toHaveCount(0);
   });
 
@@ -65,7 +65,8 @@ test.describe('Tenants', () => {
     expect((await update.json()).email).toBe(updatedEmail);
 
     const list = await request.get('/api/tenants?search=Updated', { headers: authHeaders(token) });
-    expect(await list.json()).toEqual(expect.arrayContaining([expect.objectContaining({ id: tenant.id })]));
+    const body = await list.json();
+    expect(body.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: tenant.id })]));
 
     expect((await request.delete(`/api/tenants/${tenant.id}`, { headers: authHeaders(token) })).status()).toBe(204);
     expect((await request.get(`/api/tenants/${tenant.id}`, { headers: authHeaders(token) })).status()).toBe(404);

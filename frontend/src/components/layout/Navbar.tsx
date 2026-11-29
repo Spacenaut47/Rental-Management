@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Building2, LogIn, LogOut, UserPlus } from "lucide-react";
 import Button from "../ui/Button";
+import CommandPalette from "./CommandPalette";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { logout } from "../../features/auth/authSlice";
 
@@ -25,6 +26,7 @@ export default function Navbar() {
           </Link>
           {user ? (
             <>
+              <CommandPalette />
               <span className="hidden text-slate-500 sm:inline">Hi, {user.username} ({user.role})</span>
               <Button variant="secondary" onClick={() => dispatch(logout())}>
                 <LogOut className="h-4 w-4" aria-hidden="true" />

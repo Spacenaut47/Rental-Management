@@ -3,6 +3,7 @@ using FluentAssertions;
 using Moq;
 using backend.Data;
 using backend.Domain.Entities;
+using backend.Dtos.Common;
 using backend.Dtos.Maintenance;
 using backend.Repositories.Ef;
 using backend.Repositories.Interfaces;
@@ -100,9 +101,9 @@ namespace backend.Tests.Services
             var mapper = CreateRealMapper();
             var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);
 
-            var results = await service.GetAsync(propertyId: 1);
+            var results = await service.GetAsync(new PagedQuery(), propertyId: 1);
 
-            results.Should().ContainSingle(r => r.Title == "Leak");
+            results.Items.Should().ContainSingle(r => r.Title == "Leak");
         }
 
         [Fact]

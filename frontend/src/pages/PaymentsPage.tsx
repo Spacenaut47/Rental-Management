@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   useListPaymentsForLeaseQuery,
   useTotalPaidForLeaseQuery,
@@ -8,12 +8,16 @@ import {
 } from "../services/endpoints/paymentsApi";
 import type { Payment, PaymentUpdate } from "../services/endpoints/paymentsApi";
 import { useListLeasesQuery } from "../services/endpoints/leasesApi";
+import { useAppDispatch } from "../app/hooks";
+import { toastAdded } from "../features/toasts/toastSlice";
 import Button from "../components/ui/Button";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
 import Modal from "../components/ui/Modal";
 import PageToolbar from "../components/ui/PageToolbar";
+import Pagination from "../components/ui/Pagination";
+import SortFields, { type SortValue } from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
 import { getErrorMessage } from "../lib/errors";
-import { newestFirst } from "../lib/sort";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 
 const methods = ["Cash", "Card", "Bank Transfer", "Cheque", "Online Gateway"];
@@ -23,6 +27,24 @@ function methodName(method: number) {
 }
 
 const emptyForm: PaymentUpdate = { amount: 1200, method: 3, reference: "", notes: "" };
+
+const sortOptions = [
+  { value: "paidOnUtc", label: "Payment date" },
+  { value: "amount", label: "Amount" },
+  { value: "id", label: "Created" },
+] as const;
+
+const defaultSort: SortValue = { sortBy: "paidOnUtc", sortDir: "desc" };
+const pageSize = 20;
+
+type PaymentFilters = {
+  leaseId: number;
+  search: string;
+  sortBy: string;
+  sortDir: "asc" | "desc";
+};
+
+const defaultFilters: PaymentFilters = { leaseId: 0, search: "", ...defaultSort };
 
 function PaymentFields({
   form,
@@ -86,20 +108,30 @@ function PaymentFields({
 }
 
 export default function PaymentsPage() {
-  const [leaseId, setLeaseId] = useState(0);
-  const [search, setSearch] = useState("");
-  const [filterDraft, setFilterDraft] = useState({ leaseId: 0, search: "" });
+  const dispatch = useAppDispatch();
+  const [page, setPage] = useState(1);
+  const [filters, setFilters] = useState<PaymentFilters>(defaultFilters);
+  const [draft, setDraft] = useState<PaymentFilters>(defaultFilters);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [confirmId, setConfirmId] = useState<number | null>(null);
   const [editing, setEditing] = useState<Payment | "new" | null>(null);
   const [form, setForm] = useState<PaymentUpdate>(emptyForm);
   const [error, setError] = useState("");
 
-  const { data: leasesData } = useListLeasesQuery(undefined);
-  const leases = leasesData ?? [];
-  const selectedLeaseId = leaseId || leases[0]?.id || 0;
-  const { data, isLoading, isError } = useListPaymentsForLeaseQuery(selectedLeaseId, {
-    skip: !selectedLeaseId,
-  });
+  const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
+  const leases = leasesData?.items ?? [];
+  const selectedLeaseId = filters.leaseId || leases[0]?.id || 0;
+  const { data, isLoading, isError } = useListPaymentsForLeaseQuery(
+    {
+      leaseId: selectedLeaseId,
+      page,
+      pageSize,
+      search: filters.search || undefined,
+      sortBy: filters.sortBy,
+      sortDir: filters.sortDir,
+    },
+    { skip: !selectedLeaseId }
+  );
   const { data: total } = useTotalPaidForLeaseQuery(selectedLeaseId, {
     skip: !selectedLeaseId,
   });
@@ -108,21 +140,26 @@ export default function PaymentsPage() {
   const [deletePayment] = useDeletePaymentMutation();
   const { dismiss, isDismissed } = useDismissedIds();
 
-  const payments = useMemo(() => {
-    const visible = (data ?? []).filter((payment) => !isDismissed(payment.id));
-    const term = search.trim().toLowerCase();
-    const matches = !term
-      ? visible
-      : visible.filter((p) =>
-          [p.reference, p.notes, methodName(p.method)]
-            .some((value) => value?.toLowerCase().includes(term))
-        );
-    return newestFirst(matches, (payment) => payment.paidOnUtc);
-  }, [data, search, isDismissed]);
+  const payments = (data?.items ?? []).filter((payment) => !isDismissed(payment.id));
+
+  const updateDraft = (patch: Partial<PaymentFilters>) => setDraft((current) => ({ ...current, ...patch }));
 
   const openFilter = () => {
-    setFilterDraft({ leaseId: selectedLeaseId, search });
+    setDraft({ ...filters, leaseId: selectedLeaseId });
     setFilterOpen(true);
+  };
+
+  const applyFilter = () => {
+    setFilters({ ...draft, search: draft.search.trim() });
+    setPage(1);
+    setFilterOpen(false);
+  };
+
+  const clearFilter = () => {
+    setDraft({ ...defaultFilters, leaseId: selectedLeaseId });
+    setFilters({ ...defaultFilters, leaseId: selectedLeaseId });
+    setPage(1);
+    setFilterOpen(false);
   };
 
   const openCreate = () => {
@@ -154,12 +191,10 @@ export default function PaymentsPage() {
     try {
       if (editing === "new") {
         await createPayment({ leaseId: selectedLeaseId, ...form }).unwrap();
+        dispatch(toastAdded("Payment recorded", "success"));
       } else if (editing) {
-        await updatePayment({
-          id: editing.id,
-          leaseId: selectedLeaseId,
-          body: form,
-        }).unwrap();
+        await updatePayment({ id: editing.id, leaseId: selectedLeaseId, body: form }).unwrap();
+        dispatch(toastAdded("Payment saved", "success"));
       }
       closeEditor();
     } catch (err) {
@@ -167,13 +202,16 @@ export default function PaymentsPage() {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm("Delete payment?")) return;
+  const confirmDelete = async () => {
+    const id = confirmId;
+    setConfirmId(null);
+    if (id === null) return;
     try {
       await deletePayment({ id, leaseId: selectedLeaseId }).unwrap();
       dismiss(id);
+      dispatch(toastAdded("Payment deleted", "success"));
     } catch (err) {
-      alert(getErrorMessage(err, "Failed to delete payment."));
+      dispatch(toastAdded(getErrorMessage(err, "Failed to delete payment."), "error"));
     }
   };
 
@@ -190,7 +228,9 @@ export default function PaymentsPage() {
       <div className="panel">
         <h2 className="panel-title">
           <span>Payments for Lease #{selectedLeaseId}</span>
-          <span aria-hidden="true" className="sort-hint">Newest first</span>
+          <span aria-hidden="true" className="sort-hint">
+            {filters.sortBy === "paidOnUtc" && filters.sortDir === "desc" ? "Newest first" : "Custom order"}
+          </span>
         </h2>
         <div className="border-b border-line px-5 py-3 text-sm text-slate-500">Total paid: ₹{total ?? 0}</div>
         {isLoading ? (
@@ -217,7 +257,7 @@ export default function PaymentsPage() {
                 <RoleGate allow={["Admin"]}>
                   <button
                     aria-label={`Delete payment ${payment.id}`}
-                    onClick={() => handleDelete(payment.id)}
+                    onClick={() => setConfirmId(payment.id)}
                     className="row-action"
                   >
                     Delete
@@ -229,23 +269,18 @@ export default function PaymentsPage() {
         )}
       </div>
 
+      <Pagination page={data?.page ?? page} pageSize={data?.pageSize ?? pageSize} total={data?.total ?? 0} onPageChange={setPage} />
+
       <Modal open={filterOpen} title="Filter payments" onClose={() => setFilterOpen(false)}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            setLeaseId(filterDraft.leaseId);
-            setSearch(filterDraft.search);
-            setFilterOpen(false);
-          }}
-        >
+        <form onSubmit={(event) => { event.preventDefault(); applyFilter(); }}>
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2 field">
               <label htmlFor="payments-leaseId" className="field-label">Lease</label>
               <select
                 id="payments-leaseId"
                 className="field-input"
-                value={filterDraft.leaseId || leases[0]?.id || 0}
-                onChange={(e) => setFilterDraft({ ...filterDraft, leaseId: Number(e.target.value) })}
+                value={draft.leaseId || leases[0]?.id || 0}
+                onChange={(event) => updateDraft({ leaseId: Number(event.target.value) })}
               >
                 {leases.map((lease) => (
                   <option key={lease.id} value={lease.id}>
@@ -260,17 +295,32 @@ export default function PaymentsPage() {
                 id="payment-filter-search"
                 className="field-input"
                 placeholder="e.g., CARD-TEST"
-                value={filterDraft.search}
-                onChange={(e) => setFilterDraft({ ...filterDraft, search: e.target.value })}
+                value={draft.search}
+                onChange={(event) => updateDraft({ search: event.target.value })}
               />
             </div>
           </div>
+          <div className="mt-3">
+            <SortFields
+              options={sortOptions}
+              value={{ sortBy: draft.sortBy, sortDir: draft.sortDir }}
+              onChange={(value) => updateDraft(value)}
+            />
+          </div>
           <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={() => { setFilterDraft({ leaseId, search: "" }); setSearch(""); setFilterOpen(false); }}>Clear</Button>
+            <Button variant="secondary" type="button" onClick={clearFilter}>Clear</Button>
             <Button type="submit" aria-label="Load payments">Apply</Button>
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={confirmId !== null}
+        title="Delete payment"
+        message="This payment will be permanently removed. This action cannot be undone."
+        onConfirm={confirmDelete}
+        onCancel={() => setConfirmId(null)}
+      />
 
       <RoleGate allow={["Admin", "Manager"]}>
         <Modal

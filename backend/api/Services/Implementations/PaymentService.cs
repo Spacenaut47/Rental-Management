@@ -1,8 +1,11 @@
+using System.Linq.Expressions;
 using AutoMapper;
 using AutoMapper.QueryableExtensions;
 using backend.Domain.Entities;
+using backend.Dtos.Common;
 using backend.Dtos.Payments;
 using backend.Repositories.Interfaces;
+using backend.Services.Common;
 using backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,6 +13,13 @@ namespace backend.Services.Implementations;
 
 public class PaymentService : IPaymentService
 {
+    private static readonly Dictionary<string, Expression<Func<Payment, object>>> SortMap = new()
+    {
+        ["amount"] = p => p.Amount,
+        ["paidOnUtc"] = p => p.PaidOnUtc,
+        ["id"] = p => p.Id
+    };
+
     private readonly IUnitOfWork _uow;
     private readonly IMapper _mapper;
     private readonly IAuditLogService _audit;
@@ -21,16 +31,29 @@ public class PaymentService : IPaymentService
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
     }
 
-    public async Task<IEnumerable<PaymentReadDto>> GetForLeaseAsync(int leaseId)
+    public async Task<PagedResult<PaymentReadDto>> GetForLeaseAsync(PagedQuery paging, int leaseId)
     {
         await EnsureLeaseExistsAsync(leaseId);
+        paging.Normalize();
 
-        var q = _uow.GetRepository<Payment>().Query()
+        var query = _uow.GetRepository<Payment>().Query()
             .AsNoTracking()
-            .Where(p => p.LeaseId == leaseId)
-            .OrderByDescending(p => p.PaidOnUtc);
+            .Where(p => p.LeaseId == leaseId);
 
-        return await q.ProjectTo<PaymentReadDto>(_mapper.ConfigurationProvider).ToListAsync();
+        if (paging.Search is not null)
+        {
+            var search = paging.Search;
+            query = query.Where(p =>
+                p.Reference != null && p.Reference.Contains(search) ||
+                p.Notes != null && p.Notes.Contains(search));
+        }
+
+        return await query.ToPagedResultAsync<Payment, PaymentReadDto>(
+            paging,
+            _mapper.ConfigurationProvider,
+            SortMap,
+            p => p.PaidOnUtc,
+            p => p.Id);
     }
 
     public async Task<PaymentReadDto> CreateAsync(PaymentCreateDto dto, string actor)

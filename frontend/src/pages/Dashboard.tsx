@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import {
   Building2,
+  CircleDollarSign,
   DoorOpen,
   FileText,
   Users,
@@ -9,10 +10,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import StatCard from "../components/ui/StatCard";
-import { useListLeasesQuery } from "../services/endpoints/leasesApi";
-import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
-import { useListTenantsQuery } from "../services/endpoints/tenantsApi";
-import { useListUnitsQuery } from "../services/endpoints/unitsApi";
+import { useGetDashboardSummaryQuery } from "../services/endpoints/dashboardApi";
 
 type QuickLink = {
   to: string;
@@ -30,36 +28,47 @@ const quickLinks: QuickLink[] = [
   { to: "/maintenance", label: "Maintenance", description: "Requests and resolutions", icon: Wrench },
 ];
 
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+
 export default function Dashboard() {
-  const { data: properties } = useListPropertiesQuery();
-  const { data: tenants } = useListTenantsQuery();
-  const { data: units } = useListUnitsQuery();
-  const { data: leases } = useListLeasesQuery();
+  const { data: summary } = useGetDashboardSummaryQuery();
 
   const stats = [
     {
       label: "Properties",
-      value: properties?.length,
-      hint: properties ? "Managed locations" : "Loading…",
+      value: summary?.properties,
+      hint: summary ? "Managed locations" : "Loading…",
       icon: Building2,
     },
     {
       label: "Tenants",
-      value: tenants?.length,
-      hint: tenants ? "Registered people" : "Loading…",
+      value: summary?.tenants,
+      hint: summary ? "Registered people" : "Loading…",
       icon: Users,
     },
     {
       label: "Occupied units",
-      value: units?.filter((unit) => unit.isOccupied).length,
-      hint: units ? `${units.length} total units` : "Loading…",
+      value: summary?.occupiedUnits,
+      hint: summary ? `${summary.units} total units` : "Loading…",
       icon: DoorOpen,
     },
     {
       label: "Active leases",
-      value: leases?.filter((lease) => lease.isActive).length,
-      hint: leases ? "Current agreements" : "Loading…",
+      value: summary?.activeLeases,
+      hint: summary ? "Current agreements" : "Loading…",
       icon: FileText,
+    },
+    {
+      label: "Open maintenance",
+      value: summary?.openMaintenance,
+      hint: summary ? "Requests still open" : "Loading…",
+      icon: Wrench,
+    },
+    {
+      label: "Payments received",
+      value: summary ? Number(summary.totalPayments) : undefined,
+      hint: summary ? `${money.format(Number(summary.monthlyRent))} monthly rent` : "Loading…",
+      icon: CircleDollarSign,
     },
   ];
 

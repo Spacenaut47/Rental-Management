@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using backend.Controllers;
+using backend.Dtos.Common;
 using backend.Dtos.Payments;
 using backend.Services.Interfaces;
 using Xunit;
@@ -37,18 +38,24 @@ namespace backend.Tests.Controllers
         public async Task GetForLease_ReturnsOk_WithPayments()
         {
             // Arrange
+            var paging = new PagedQuery();
             var payments = new List<PaymentReadDto> { new() { Id = 1, LeaseId = 1, Amount = 100m } };
-            _serviceMock.Setup(s => s.GetForLeaseAsync(1)).ReturnsAsync(payments);
+            _serviceMock.Setup(s => s.GetForLeaseAsync(paging, 1))
+                .ReturnsAsync(new PagedResult<PaymentReadDto> { Items = payments, Total = payments.Count });
 
             var controller = CreateController();
 
             // Act
-            var result = await controller.GetForLease(1);
+            var result = await controller.GetForLease(paging, 1);
 
             // Assert
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
-            ok!.Value.Should().BeEquivalentTo(payments);
+            ok!.Value.Should().BeEquivalentTo(new PagedResult<PaymentReadDto>
+            {
+                Items = payments,
+                Total = payments.Count
+            });
         }
 
         [Fact]

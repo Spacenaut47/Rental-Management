@@ -1,32 +1,7 @@
 import { NavLink } from "react-router-dom";
-import {
-  Building2,
-  DoorOpen,
-  FileText,
-  ScrollText,
-  Users,
-  Wallet,
-  Wrench,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import type { NavItem } from "../../lib/navigation";
+import { adminLinks, workspaceLinks } from "../../lib/navigation";
 import { useAppSelector } from "../../app/hooks";
-
-type NavItem = {
-  to: string;
-  label: string;
-  icon: LucideIcon;
-};
-
-const workspaceLinks: NavItem[] = [
-  { to: "/properties", label: "Properties", icon: Building2 },
-  { to: "/tenants", label: "Tenants", icon: Users },
-  { to: "/units", label: "Units", icon: DoorOpen },
-  { to: "/leases", label: "Leases", icon: FileText },
-  { to: "/payments", label: "Payments", icon: Wallet },
-  { to: "/maintenance", label: "Maintenance", icon: Wrench },
-];
-
-const adminLinks: NavItem[] = [{ to: "/admin/audit", label: "Audit", icon: ScrollText }];
 
 function NavItems({ items }: { items: NavItem[] }) {
   return (
@@ -60,7 +35,6 @@ function NavItems({ items }: { items: NavItem[] }) {
 
 export default function Sidebar() {
   const role = useAppSelector((s) => s.auth.user?.role);
-  const showAdmin = role === "Admin";
 
   return (
     <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-64 shrink-0 overflow-y-auto border-r border-line bg-surface md:block">
@@ -68,7 +42,7 @@ export default function Sidebar() {
         <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Workspace</p>
       </div>
       <NavItems items={workspaceLinks} />
-      {showAdmin ? (
+      {role === "Admin" ? (
         <>
           <div className="border-t border-line px-5 py-3">
             <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Administration</p>

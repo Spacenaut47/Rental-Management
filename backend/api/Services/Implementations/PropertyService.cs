@@ -1,8 +1,11 @@
+using System.Linq.Expressions;
 using AutoMapper;
 using AutoMapper.QueryableExtensions;
 using backend.Domain.Entities;
+using backend.Dtos.Common;
 using backend.Dtos.Properties;
 using backend.Repositories.Interfaces;
+using backend.Services.Common;
 using backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,6 +13,13 @@ namespace backend.Services.Implementations;
 
 public class PropertyService : IPropertyService
 {
+    private static readonly Dictionary<string, Expression<Func<Property, object>>> SortMap = new()
+    {
+        ["name"] = p => p.Name,
+        ["city"] = p => p.City,
+        ["createdAt"] = p => p.CreatedAt
+    };
+
     private readonly IUnitOfWork _uow;
     private readonly IMapper _mapper;
 
@@ -19,14 +29,27 @@ public class PropertyService : IPropertyService
         _mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
     }
 
-    public async Task<IEnumerable<PropertyReadDto>> GetAllAsync()
+    public async Task<PagedResult<PropertyReadDto>> GetAllAsync(PagedQuery paging)
     {
-        return await _uow.Properties
-            .Query()
-            .AsNoTracking()
-            .OrderByDescending(p => p.CreatedAt)
-            .ProjectTo<PropertyReadDto>(_mapper.ConfigurationProvider)
-            .ToListAsync();
+        paging.Normalize();
+        var query = _uow.Properties.Query().AsNoTracking();
+        if (paging.Search is not null)
+        {
+            var search = paging.Search;
+            query = query.Where(p =>
+                p.Name.Contains(search) ||
+                p.AddressLine1.Contains(search) ||
+                p.City.Contains(search) ||
+                p.State.Contains(search) ||
+                p.Country.Contains(search));
+        }
+
+        return await query.ToPagedResultAsync<Property, PropertyReadDto>(
+            paging,
+            _mapper.ConfigurationProvider,
+            SortMap,
+            p => p.CreatedAt,
+            p => p.Id);
     }
 
     public async Task<PropertyReadDto?> GetByIdAsync(int id)

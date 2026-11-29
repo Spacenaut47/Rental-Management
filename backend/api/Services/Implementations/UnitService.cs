@@ -1,8 +1,11 @@
+using System.Linq.Expressions;
 using AutoMapper;
 using AutoMapper.QueryableExtensions;
 using backend.Domain.Entities;
+using backend.Dtos.Common;
 using backend.Dtos.Units;
 using backend.Repositories.Interfaces;
+using backend.Services.Common;
 using backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,6 +13,13 @@ namespace backend.Services.Implementations;
 
 public class UnitService : IUnitService
 {
+    private static readonly Dictionary<string, Expression<Func<Unit, object>>> SortMap = new()
+    {
+        ["unitNumber"] = u => u.UnitNumber,
+        ["rent"] = u => u.Rent,
+        ["id"] = u => u.Id
+    };
+
     private readonly IUnitOfWork _uow;
     private readonly IMapper _mapper;
     private readonly IAuditLogService _audit;
@@ -21,15 +31,23 @@ public class UnitService : IUnitService
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
     }
 
-    public async Task<IEnumerable<UnitReadDto>> GetAllAsync(int? propertyId = null)
+    public async Task<PagedResult<UnitReadDto>> GetAllAsync(PagedQuery paging, int? propertyId = null)
     {
+        paging.Normalize();
         var query = _uow.Units.Query().AsNoTracking();
-        if (propertyId.HasValue)
-            query = query.Where(u => u.PropertyId == propertyId.Value);
-        return await query
-            .OrderByDescending(u => u.Id)
-            .ProjectTo<UnitReadDto>(_mapper.ConfigurationProvider)
-            .ToListAsync();
+        if (propertyId.HasValue) query = query.Where(u => u.PropertyId == propertyId.Value);
+        if (paging.Search is not null)
+        {
+            var search = paging.Search;
+            query = query.Where(u => u.UnitNumber.Contains(search));
+        }
+
+        return await query.ToPagedResultAsync<Unit, UnitReadDto>(
+            paging,
+            _mapper.ConfigurationProvider,
+            SortMap,
+            u => u.Id,
+            u => u.Id);
     }
 
     public async Task<UnitReadDto?> GetByIdAsync(int id)

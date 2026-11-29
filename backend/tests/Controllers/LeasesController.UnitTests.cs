@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using backend.Controllers;
+using backend.Dtos.Common;
 using backend.Dtos.Leases;
 using backend.Services.Interfaces;
 using Xunit;
@@ -38,16 +39,22 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task GetAll_ReturnsOk_WithLeases()
         {
+            var paging = new PagedQuery();
             var leases = new List<LeaseReadDto> { new() { Id = 1, UnitId = 1, TenantId = 1 } };
-            _serviceMock.Setup(s => s.GetAllAsync(null, null, null)).ReturnsAsync(leases);
+            _serviceMock.Setup(s => s.GetAllAsync(paging, null, null, null))
+                .ReturnsAsync(new PagedResult<LeaseReadDto> { Items = leases, Total = leases.Count });
 
             var controller = CreateController();
 
-            var result = await controller.GetAll(null, null, null);
+            var result = await controller.GetAll(paging, null, null, null);
 
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
-            ok!.Value.Should().BeEquivalentTo(leases);
+            ok!.Value.Should().BeEquivalentTo(new PagedResult<LeaseReadDto>
+            {
+                Items = leases,
+                Total = leases.Count
+            });
         }
 
         [Fact]

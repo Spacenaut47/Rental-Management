@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using backend.Controllers;
+using backend.Dtos.Common;
 using backend.Dtos.Units;
 using backend.Services.Interfaces;
 using Xunit;
@@ -39,16 +40,25 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task GetAll_ReturnsOk_WithUnits()
         {
+            var paging = new PagedQuery();
             var units = new List<UnitReadDto> { new() { Id = 1, UnitNumber = "101" } };
-            _serviceMock.Setup(s => s.GetAllAsync(null)).ReturnsAsync(units);
+            _serviceMock.Setup(s => s.GetAllAsync(paging, null)).ReturnsAsync(new PagedResult<UnitReadDto>
+            {
+                Items = units,
+                Total = units.Count
+            });
 
             var controller = CreateController();
 
-            var result = await controller.GetAll(null);
+            var result = await controller.GetAll(paging, null);
 
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
-            ok!.Value.Should().BeEquivalentTo(units);
+            ok!.Value.Should().BeEquivalentTo(new PagedResult<UnitReadDto>
+            {
+                Items = units,
+                Total = units.Count
+            });
         }
 
         [Fact]

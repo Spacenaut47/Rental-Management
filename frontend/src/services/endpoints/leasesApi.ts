@@ -1,4 +1,6 @@
 import { baseApi } from "../baseApi";
+import type { ListParams, PagedResult } from "../../types/paging";
+import { queryString } from "../../types/paging";
 
 export interface Lease {
   id: number;
@@ -20,22 +22,15 @@ export type LeaseUpdate = LeaseCreate;
 
 export const leasesApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
-    listLeases: b.query<Lease[], { unitId?: number; tenantId?: number; active?: boolean } | void>({
-      query: (args) => {
-        const p = new URLSearchParams();
-        if (args?.unitId) p.set("unitId", String(args.unitId));
-        if (args?.tenantId) p.set("tenantId", String(args.tenantId));
-        if (typeof args?.active === "boolean") p.set("active", String(args.active));
-        const qs = p.toString() ? `?${p.toString()}` : "";
-        return { url: `/leases${qs}` };
-      },
-      providesTags: (result) =>
-        result
-          ? [
-              ...result.map((l) => ({ type: "Lease" as const, id: l.id })),
-              { type: "Lease" as const, id: "LIST" },
-            ]
-          : [{ type: "Lease", id: "LIST" }],
+    listLeases: b.query<
+      PagedResult<Lease>,
+      (ListParams & { unitId?: number; tenantId?: number; active?: boolean }) | void
+    >({
+      query: (params) => ({ url: `/leases${queryString({ ...(params || {}) })}` }),
+      providesTags: (result) => [
+        ...(result?.items ?? []).map((l) => ({ type: "Lease" as const, id: l.id })),
+        { type: "Lease" as const, id: "LIST" },
+      ],
     }),
     createLease: b.mutation<Lease, LeaseCreate>({
       query: (body) => ({ url: "/leases", method: "POST", body }),

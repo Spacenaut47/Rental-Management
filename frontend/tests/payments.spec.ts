@@ -58,7 +58,8 @@ test.describe('Payments', () => {
     expect(payment.leaseId).toBe(lease.id);
 
     const list = await request.get(`/api/payments/lease/${lease.id}`, { headers: authHeaders(token) });
-    expect(await list.json()).toEqual(expect.arrayContaining([expect.objectContaining({ id: payment.id })]));
+    const body = await list.json();
+    expect(body.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: payment.id })]));
 
     const total = await request.get(`/api/payments/lease/${lease.id}/total`, { headers: authHeaders(token) });
     expect(await total.json()).toBe(450.25);
@@ -87,7 +88,7 @@ test.describe('Payments', () => {
 
     expect((await request.delete(`/api/payments/${payment.id}`, { headers: authHeaders(token) })).status()).toBe(204);
     const remaining = await request.get(`/api/payments/lease/${lease.id}`, { headers: authHeaders(token) });
-    expect(await remaining.json()).toEqual([]);
+    expect((await remaining.json()).items).toEqual([]);
   });
 
   test('rejects invalid payment updates and missing ids', async ({ request }) => {

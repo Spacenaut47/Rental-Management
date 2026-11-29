@@ -1,3 +1,4 @@
+using backend.Dtos.Common;
 using backend.Dtos.Maintenance;
 using backend.Security;
 using backend.Services.Interfaces;
@@ -28,8 +29,13 @@ public class MaintenanceController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<MaintenanceReadDto>>> Get([FromQuery] int? propertyId, [FromQuery] int? unitId, [FromQuery] int? tenantId)
-        => Ok(await _service.GetAsync(propertyId, unitId, tenantId));
+    [ProducesResponseType(typeof(PagedResult<MaintenanceReadDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<MaintenanceReadDto>>> Get(
+        [FromQuery] PagedQuery paging,
+        [FromQuery] int? propertyId,
+        [FromQuery] int? unitId,
+        [FromQuery] int? tenantId)
+        => Ok(await _service.GetAsync(paging, propertyId, unitId, tenantId));
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<MaintenanceReadDto>> GetById(int id)

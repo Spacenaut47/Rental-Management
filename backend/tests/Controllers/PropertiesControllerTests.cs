@@ -5,6 +5,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using backend.Controllers;
+using backend.Dtos.Common;
 using backend.Dtos.Properties;
 using backend.Services.Interfaces;
 using Xunit;
@@ -24,21 +25,27 @@ public class PropertiesControllerTests
     public async Task GetAll_ReturnsOk_WithList()
     {
         // Arrange
-        var mock = new Mock<IPropertyService>();
-        mock.Setup(s => s.GetAllAsync()).ReturnsAsync(new List<PropertyReadDto>
+        var paging = new PagedQuery();
+        var properties = new List<PropertyReadDto>
         {
             new PropertyReadDto { Id = 1, Name = "P1", AddressLine1 = "A1", City = "C", State = "S", Zip = "Z", Country = "X" }
+        };
+        var mock = new Mock<IPropertyService>();
+        mock.Setup(s => s.GetAllAsync(paging)).ReturnsAsync(new PagedResult<PropertyReadDto>
+        {
+            Items = properties,
+            Total = properties.Count
         });
 
         var controller = CreateController(mock.Object);
 
         // Act
-        var result = await controller.GetAll();
+        var result = await controller.GetAll(paging);
 
         // Assert
         var ok = result.Result as OkObjectResult;
         ok.Should().NotBeNull();
-        ((IEnumerable<PropertyReadDto>)ok!.Value!).Should().HaveCount(1);
+        ((PagedResult<PropertyReadDto>)ok!.Value!).Items.Should().HaveCount(1);
     }
 
     [Fact]

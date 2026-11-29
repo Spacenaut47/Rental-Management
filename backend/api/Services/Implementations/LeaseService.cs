@@ -1,8 +1,11 @@
+using System.Linq.Expressions;
 using AutoMapper;
 using AutoMapper.QueryableExtensions;
 using backend.Domain.Entities;
+using backend.Dtos.Common;
 using backend.Dtos.Leases;
 using backend.Repositories.Interfaces;
+using backend.Services.Common;
 using backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,6 +13,14 @@ namespace backend.Services.Implementations;
 
 public class LeaseService : ILeaseService
 {
+    private static readonly Dictionary<string, Expression<Func<Lease, object>>> SortMap = new()
+    {
+        ["startDateUtc"] = l => l.StartDateUtc,
+        ["endDateUtc"] = l => l.EndDateUtc,
+        ["monthlyRent"] = l => l.MonthlyRent,
+        ["createdAtUtc"] = l => l.CreatedAtUtc
+    };
+
     private readonly IUnitOfWork _uow;
     private readonly IMapper _mapper;
     private readonly IAuditLogService _audit;
@@ -21,22 +32,41 @@ public class LeaseService : ILeaseService
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
     }
 
-    public async Task<IEnumerable<LeaseReadDto>> GetAllAsync(int? unitId = null, int? tenantId = null, bool? active = null)
+    public async Task<PagedResult<LeaseReadDto>> GetAllAsync(
+        PagedQuery paging,
+        int? unitId = null,
+        int? tenantId = null,
+        bool? active = null)
     {
-        var q = _uow.GetRepository<Lease>().Query().AsNoTracking();
-        if (unitId.HasValue) q = q.Where(l => l.UnitId == unitId.Value);
-        if (tenantId.HasValue) q = q.Where(l => l.TenantId == tenantId.Value);
-        q = q.OrderByDescending(l => l.CreatedAtUtc);
+        paging.Normalize();
+        var query = _uow.GetRepository<Lease>().Query().AsNoTracking();
+        if (unitId.HasValue) query = query.Where(l => l.UnitId == unitId.Value);
+        if (tenantId.HasValue) query = query.Where(l => l.TenantId == tenantId.Value);
 
         if (active.HasValue)
         {
             var now = DateTime.UtcNow;
-            q = active.Value
-                ? q.Where(l => l.IsActive && l.StartDateUtc <= now && now < l.EndDateUtc)
-                : q.Where(l => !l.IsActive || l.StartDateUtc > now || now >= l.EndDateUtc);
+            query = active.Value
+                ? query.Where(l => l.IsActive && l.StartDateUtc <= now && now < l.EndDateUtc)
+                : query.Where(l => !l.IsActive || l.StartDateUtc > now || now >= l.EndDateUtc);
         }
 
-        return await q.ProjectTo<LeaseReadDto>(_mapper.ConfigurationProvider).ToListAsync();
+        if (paging.Search is not null)
+        {
+            var search = paging.Search;
+            query = query.Where(l =>
+                l.Tenant!.FirstName.Contains(search) ||
+                l.Tenant!.LastName.Contains(search) ||
+                l.Tenant!.Email.Contains(search) ||
+                l.Unit!.UnitNumber.Contains(search));
+        }
+
+        return await query.ToPagedResultAsync<Lease, LeaseReadDto>(
+            paging,
+            _mapper.ConfigurationProvider,
+            SortMap,
+            l => l.CreatedAtUtc,
+            l => l.Id);
     }
 
     public async Task<LeaseReadDto?> GetByIdAsync(int id)

@@ -1,4 +1,6 @@
 import { baseApi } from "../baseApi";
+import type { ListParams, PagedResult } from "../../types/paging";
+import { queryString } from "../../types/paging";
 
 export interface Payment {
   id: number;
@@ -26,15 +28,14 @@ export type PaymentMutation = { id: number; leaseId: number; body: PaymentUpdate
 
 export const paymentsApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
-    listPaymentsForLease: b.query<Payment[], number>({
-      query: (leaseId) => ({ url: `/payments/lease/${leaseId}` }),
-      providesTags: (result, _err, leaseId) =>
-        result
-          ? [
-              ...result.map((p) => ({ type: "Payment" as const, id: p.id })),
-              { type: "Payment" as const, id: `LEASE-${leaseId}` },
-            ]
-          : [{ type: "Payment", id: `LEASE-${leaseId}` }],
+    listPaymentsForLease: b.query<PagedResult<Payment>, { leaseId: number } & ListParams>({
+      query: ({ leaseId, ...params }) => ({
+        url: `/payments/lease/${leaseId}${queryString(params)}`,
+      }),
+      providesTags: (result, _err, { leaseId }) => [
+        ...(result?.items ?? []).map((p) => ({ type: "Payment" as const, id: p.id })),
+        { type: "Payment" as const, id: `LEASE-${leaseId}` },
+      ],
     }),
     totalPaidForLease: b.query<number, number>({
       query: (leaseId) => ({ url: `/payments/lease/${leaseId}/total` }),

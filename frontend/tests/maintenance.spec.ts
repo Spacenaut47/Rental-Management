@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import {
-  acceptDialogs,
   apiLogin,
   authHeaders,
+  confirmDelete,
   createMaintenance,
   createProperty,
   createUnit,
@@ -58,11 +58,11 @@ test.describe('Maintenance', () => {
     const token = await apiLogin(request);
     const property = await createProperty(request, token);
     const requestItem = await createMaintenance(request, token, property.id);
-    acceptDialogs(page);
 
     await uiLogin(page);
     await page.goto('/maintenance');
     await page.getByRole('button', { name: `Delete request ${requestItem.id}` }).click();
+    await confirmDelete(page);
     await expect(page.locator('li', { hasText: requestItem.title })).toHaveCount(0);
   });
 
@@ -84,7 +84,8 @@ test.describe('Maintenance', () => {
     expect((await update.json()).status).toBe(4);
 
     const filtered = await request.get(`/api/maintenance?unitId=${unit.id}`, { headers: authHeaders(token) });
-    expect(await filtered.json()).toEqual(expect.arrayContaining([expect.objectContaining({ id: requestItem.id })]));
+    const body = await filtered.json();
+    expect(body.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: requestItem.id })]));
 
     expect((await request.delete(`/api/maintenance/${requestItem.id}`, { headers: authHeaders(token) })).status()).toBe(204);
     expect((await request.get(`/api/maintenance/${requestItem.id}`, { headers: authHeaders(token) })).status()).toBe(404);

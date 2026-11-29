@@ -1,4 +1,6 @@
 import { baseApi } from "../baseApi";
+import type { ListParams, PagedResult } from "../../types/paging";
+import { queryString } from "../../types/paging";
 
 export interface MaintenanceItem {
   id: number;
@@ -29,22 +31,15 @@ export interface MaintenanceUpdate {
 
 export const maintenanceApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
-    listMaintenance: b.query<MaintenanceItem[], { propertyId?: number; unitId?: number; tenantId?: number } | void>({
-      query: (args) => {
-        const p = new URLSearchParams();
-        if (args?.propertyId) p.set("propertyId", String(args.propertyId));
-        if (args?.unitId) p.set("unitId", String(args.unitId));
-        if (args?.tenantId) p.set("tenantId", String(args.tenantId));
-        const qs = p.toString() ? `?${p.toString()}` : "";
-        return { url: `/maintenance${qs}` };
-      },
-      providesTags: (result) =>
-        result
-          ? [
-              ...result.map((m) => ({ type: "Maintenance" as const, id: m.id })),
-              { type: "Maintenance" as const, id: "LIST" },
-            ]
-          : [{ type: "Maintenance", id: "LIST" }],
+    listMaintenance: b.query<
+      PagedResult<MaintenanceItem>,
+      (ListParams & { propertyId?: number; unitId?: number }) | void
+    >({
+      query: (params) => ({ url: `/maintenance${queryString({ ...(params || {}) })}` }),
+      providesTags: (result) => [
+        ...(result?.items ?? []).map((m) => ({ type: "Maintenance" as const, id: m.id })),
+        { type: "Maintenance" as const, id: "LIST" },
+      ],
     }),
     createMaintenance: b.mutation<MaintenanceItem, MaintenanceCreate>({
       query: (body) => ({ url: "/maintenance", method: "POST", body }),

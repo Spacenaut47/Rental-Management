@@ -8,12 +8,16 @@ import {
 import type { Lease, LeaseCreate } from "../services/endpoints/leasesApi";
 import { useListUnitsQuery } from "../services/endpoints/unitsApi";
 import { useListTenantsQuery } from "../services/endpoints/tenantsApi";
+import { useAppDispatch } from "../app/hooks";
+import { toastAdded } from "../features/toasts/toastSlice";
 import Button from "../components/ui/Button";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
 import Modal from "../components/ui/Modal";
 import PageToolbar from "../components/ui/PageToolbar";
+import Pagination from "../components/ui/Pagination";
+import SortFields from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
 import { getErrorMessage } from "../lib/errors";
-import { newestFirst } from "../lib/sort";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 
 const emptyForm: LeaseCreate = {
@@ -25,7 +29,24 @@ const emptyForm: LeaseCreate = {
   securityDeposit: 1200,
 };
 
-type LeaseFilters = { unitId?: number; tenantId?: number; active?: boolean };
+type LeaseFilters = {
+  unitId?: number;
+  tenantId?: number;
+  active?: boolean;
+  search?: string;
+  sortBy: string;
+  sortDir: "asc" | "desc";
+};
+
+const sortOptions = [
+  { value: "createdAtUtc", label: "Created" },
+  { value: "startDateUtc", label: "Start date" },
+  { value: "endDateUtc", label: "End date" },
+  { value: "monthlyRent", label: "Monthly rent" },
+] as const;
+
+const defaultFilters: LeaseFilters = { sortBy: "createdAtUtc", sortDir: "desc" };
+const pageSize = 20;
 
 function LeaseFields({
   form,
@@ -52,8 +73,8 @@ function LeaseFields({
             value={form.unitId || units[0]?.id || 0}
             onChange={(e) => update("unitId", Number(e.target.value))}
           >
-            {units.map((u) => (
-              <option key={u.id} value={u.id}>Unit #{u.id} — {u.unitNumber} (Property #{u.propertyId})</option>
+            {units.map((unit) => (
+              <option key={unit.id} value={unit.id}>Unit #{unit.id} — {unit.unitNumber} (Property #{unit.propertyId})</option>
             ))}
           </select>
         </div>
@@ -65,8 +86,8 @@ function LeaseFields({
             value={form.tenantId || tenants[0]?.id || 0}
             onChange={(e) => update("tenantId", Number(e.target.value))}
           >
-            {tenants.map((t) => (
-              <option key={t.id} value={t.id}>Tenant #{t.id} — {t.firstName} {t.lastName}</option>
+            {tenants.map((tenant) => (
+              <option key={tenant.id} value={tenant.id}>Tenant #{tenant.id} — {tenant.firstName} {tenant.lastName}</option>
             ))}
           </select>
         </div>
@@ -94,39 +115,50 @@ function LeaseFields({
 }
 
 export default function LeasesPage() {
-  const [filters, setFilters] = useState<LeaseFilters>({});
-  const [filterDraft, setFilterDraft] = useState<LeaseFilters>({});
+  const dispatch = useAppDispatch();
+  const [page, setPage] = useState(1);
+  const [filters, setFilters] = useState<LeaseFilters>(defaultFilters);
+  const [draft, setDraft] = useState<LeaseFilters>(defaultFilters);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [confirmId, setConfirmId] = useState<number | null>(null);
   const [editing, setEditing] = useState<Lease | "new" | null>(null);
   const [form, setForm] = useState<LeaseCreate>(emptyForm);
   const [error, setError] = useState("");
 
-  const { data, isLoading, isError } = useListLeasesQuery(filters);
-  const { data: unitsData } = useListUnitsQuery(undefined);
-  const { data: tenantsData } = useListTenantsQuery(undefined);
+  const { data, isLoading, isError } = useListLeasesQuery({ ...filters, page, pageSize });
+  const { data: unitsData } = useListUnitsQuery({ pageSize: 200 });
+  const { data: tenantsData } = useListTenantsQuery({ pageSize: 200 });
   const [createLease, { isLoading: creating }] = useCreateLeaseMutation();
   const [updateLease, { isLoading: updating }] = useUpdateLeaseMutation();
   const [deleteLease] = useDeleteLeaseMutation();
   const { dismiss, isDismissed } = useDismissedIds();
 
-  const units = unitsData ?? [];
-  const tenants = tenantsData ?? [];
-  const leases = newestFirst(
-    (data ?? []).filter((lease) => !isDismissed(lease.id)),
-    (lease) => lease.createdAtUtc
-  );
+  const units = unitsData?.items ?? [];
+  const tenants = tenantsData?.items ?? [];
+  const leases = (data?.items ?? []).filter((lease) => !isDismissed(lease.id));
+
+  const updateDraft = (patch: Partial<LeaseFilters>) => setDraft((current) => ({ ...current, ...patch }));
 
   const openFilter = () => {
-    setFilterDraft(filters);
+    setDraft(filters);
     setFilterOpen(true);
   };
 
+  const applyFilter = () => {
+    setFilters({ ...draft, search: draft.search?.trim() || undefined });
+    setPage(1);
+    setFilterOpen(false);
+  };
+
+  const clearFilter = () => {
+    setDraft(defaultFilters);
+    setFilters(defaultFilters);
+    setPage(1);
+    setFilterOpen(false);
+  };
+
   const openCreate = () => {
-    setForm({
-      ...emptyForm,
-      unitId: units[0]?.id ?? 0,
-      tenantId: tenants[0]?.id ?? 0,
-    });
+    setForm({ ...emptyForm, unitId: units[0]?.id ?? 0, tenantId: tenants[0]?.id ?? 0 });
     setError("");
     setEditing("new");
   };
@@ -164,8 +196,10 @@ export default function LeasesPage() {
     try {
       if (editing === "new") {
         await createLease(body).unwrap();
+        dispatch(toastAdded("Lease created", "success"));
       } else if (editing) {
         await updateLease({ id: editing.id, body }).unwrap();
+        dispatch(toastAdded("Lease saved", "success"));
       }
       closeEditor();
     } catch (err) {
@@ -173,18 +207,21 @@ export default function LeasesPage() {
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm("Delete lease?")) return;
+  const confirmDelete = async () => {
+    const id = confirmId;
+    setConfirmId(null);
+    if (id === null) return;
     try {
       await deleteLease(id).unwrap();
       dismiss(id);
+      dispatch(toastAdded("Lease deleted", "success"));
     } catch (err) {
-      alert(getErrorMessage(err, "Failed to delete lease."));
+      dispatch(toastAdded(getErrorMessage(err, "Failed to delete lease."), "error"));
     }
   };
 
   const tenantName = (tenantId: number) => {
-    const tenant = tenants.find((t) => t.id === tenantId);
+    const tenant = tenants.find((item) => item.id === tenantId);
     return tenant ? `${tenant.firstName} ${tenant.lastName}` : `#${tenantId}`;
   };
 
@@ -228,7 +265,7 @@ export default function LeasesPage() {
                 <RoleGate allow={["Admin"]}>
                   <button
                     aria-label={`Delete lease ${lease.id}`}
-                    onClick={() => handleDelete(lease.id)}
+                    onClick={() => setConfirmId(lease.id)}
                     className="row-action"
                   >
                     Delete
@@ -240,38 +277,53 @@ export default function LeasesPage() {
         )}
       </div>
 
+      <Pagination page={data?.page ?? page} pageSize={data?.pageSize ?? pageSize} total={data?.total ?? 0} onPageChange={setPage} />
+
       <Modal open={filterOpen} title="Filter leases" onClose={() => setFilterOpen(false)}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            setFilters(filterDraft);
-            setFilterOpen(false);
-          }}
-        >
+        <form onSubmit={(event) => { event.preventDefault(); applyFilter(); }}>
           <div className="grid grid-cols-2 gap-3">
             <div className="field">
               <label htmlFor="lease-filter-unit" className="field-label">Unit ID</label>
-              <input id="lease-filter-unit" className="field-input" type="number" min={1} placeholder="e.g., 1" value={filterDraft.unitId ?? ""} onChange={(e) => setFilterDraft({ ...filterDraft, unitId: e.target.value ? Number(e.target.value) : undefined })} />
+              <input id="lease-filter-unit" className="field-input" type="number" min={1} placeholder="e.g., 1" value={draft.unitId ?? ""} onChange={(event) => updateDraft({ unitId: event.target.value ? Number(event.target.value) : undefined })} />
             </div>
             <div className="field">
               <label htmlFor="lease-filter-tenant" className="field-label">Tenant ID</label>
-              <input id="lease-filter-tenant" className="field-input" type="number" min={1} placeholder="e.g., 1" value={filterDraft.tenantId ?? ""} onChange={(e) => setFilterDraft({ ...filterDraft, tenantId: e.target.value ? Number(e.target.value) : undefined })} />
+              <input id="lease-filter-tenant" className="field-input" type="number" min={1} placeholder="e.g., 1" value={draft.tenantId ?? ""} onChange={(event) => updateDraft({ tenantId: event.target.value ? Number(event.target.value) : undefined })} />
             </div>
             <div className="col-span-2 field">
               <label htmlFor="lease-filter-active" className="field-label">Status</label>
-              <select id="lease-filter-active" className="field-input" value={filterDraft.active === undefined ? "" : String(filterDraft.active)} onChange={(e) => setFilterDraft({ ...filterDraft, active: e.target.value === "" ? undefined : e.target.value === "true" })}>
+              <select id="lease-filter-active" className="field-input" value={draft.active === undefined ? "" : String(draft.active)} onChange={(event) => updateDraft({ active: event.target.value === "" ? undefined : event.target.value === "true" })}>
                 <option value="">Any</option>
                 <option value="true">Active</option>
                 <option value="false">Inactive</option>
               </select>
             </div>
+            <div className="col-span-2 field">
+              <label htmlFor="lease-filter-search" className="field-label">Search</label>
+              <input id="lease-filter-search" className="field-input" placeholder="Tenant name, email or unit" value={draft.search ?? ""} onChange={(event) => updateDraft({ search: event.target.value })} />
+            </div>
+          </div>
+          <div className="mt-3">
+            <SortFields
+              options={sortOptions}
+              value={{ sortBy: draft.sortBy, sortDir: draft.sortDir }}
+              onChange={(value) => updateDraft(value)}
+            />
           </div>
           <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={() => { setFilterDraft({}); setFilters({}); setFilterOpen(false); }}>Clear</Button>
+            <Button variant="secondary" type="button" onClick={clearFilter}>Clear</Button>
             <Button type="submit" aria-label="Apply lease filters">Apply</Button>
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={confirmId !== null}
+        title="Delete lease"
+        message="This lease will be permanently removed. This action cannot be undone."
+        onConfirm={confirmDelete}
+        onCancel={() => setConfirmId(null)}
+      />
 
       <RoleGate allow={["Admin", "Manager"]}>
         <Modal

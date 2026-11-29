@@ -16,7 +16,22 @@ describe("Dashboard", () => {
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } }))
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              properties: 3,
+              tenants: 8,
+              units: 12,
+              occupiedUnits: 9,
+              activeLeases: 7,
+              openMaintenance: 2,
+              totalPayments: 4500,
+              monthlyRent: 1200,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+      )
     );
   });
 

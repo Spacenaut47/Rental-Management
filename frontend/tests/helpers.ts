@@ -106,6 +106,22 @@ export function acceptDialogs(page: Page) {
   page.on('dialog', (dialog) => void dialog.accept());
 }
 
+export async function confirmDelete(page: Page) {
+  await page.getByRole('button', { name: 'Confirm delete' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+export async function expectToast(page: Page, text: string | RegExp) {
+  const toast = page.getByRole('status').filter({ hasText: text })
+    .or(page.getByRole('alert').filter({ hasText: text }));
+  await expect(toast).toBeVisible();
+}
+
+export async function openCommandPalette(page: Page) {
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
+}
+
 export async function expectRow(page: Page, text: string | RegExp) {
   const row = page.locator('li', { hasText: text }).first();
   await expect(row).toBeVisible();

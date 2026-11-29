@@ -1,17 +1,16 @@
 import { baseApi } from "../baseApi";
 import type { Property, PropertyCreate } from "../../types/property";
+import type { ListParams, PagedResult } from "../../types/paging";
+import { queryString } from "../../types/paging";
 
 export const propertiesApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    listProperties: build.query<Property[], void>({
-      query: () => ({ url: "/properties" }),
-      providesTags: (result) =>
-        result
-          ? [
-              ...result.map((p) => ({ type: "Property" as const, id: p.id })),
-              { type: "Property" as const, id: "LIST" },
-            ]
-          : [{ type: "Property", id: "LIST" }],
+    listProperties: build.query<PagedResult<Property>, ListParams | void>({
+      query: (params) => ({ url: `/properties${queryString({ ...(params || {}) })}` }),
+      providesTags: (result) => [
+        ...(result?.items ?? []).map((p) => ({ type: "Property" as const, id: p.id })),
+        { type: "Property" as const, id: "LIST" },
+      ],
     }),
     getProperty: build.query<Property, number>({
       query: (id) => ({ url: `/properties/${id}` }),

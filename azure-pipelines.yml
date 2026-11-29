@@ -95,6 +95,34 @@ stages:
               customCommand: 'run build'
               workingDir: 'frontend'
 
+          - task: Npm@1
+            displayName: 'npm run lint'
+            inputs:
+              command: 'custom'
+              customCommand: 'run lint'
+              workingDir: 'frontend'
+
+          - task: Npm@1
+            displayName: 'npm run test:unit'
+            inputs:
+              command: 'custom'
+              customCommand: 'run test:unit'
+              workingDir: 'frontend'
+
+          - task: Npm@1
+            displayName: 'npm run test:coverage'
+            inputs:
+              command: 'custom'
+              customCommand: 'run test:coverage'
+              workingDir: 'frontend'
+
+          - task: Npm@1
+            displayName: 'npm run build:storybook'
+            inputs:
+              command: 'custom'
+              customCommand: 'run build:storybook'
+              workingDir: 'frontend'
+
           # Publish the built files directly (not the dist folder)
           - publish: frontend/dist
             artifact: frontend_artifact

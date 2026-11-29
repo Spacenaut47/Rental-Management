@@ -1,9 +1,9 @@
+using backend.Dtos.Audit;
+using backend.Dtos.Common;
 using backend.Security;
-using backend.Repositories.Interfaces;
-using backend.Domain.Entities;
+using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace backend.Controllers;
 
@@ -12,30 +12,15 @@ namespace backend.Controllers;
 [Authorize(Policy = Policies.AdminOnly)]
 public class AdminController : ControllerBase
 {
-    private readonly IUnitOfWork _unitOfWork;
+    private readonly IAuditLogService _service;
 
-    public AdminController(IUnitOfWork unitOfWork)
-    {
-        _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
-    }
+    public AdminController(IAuditLogService service)
+        => _service = service ?? throw new ArgumentNullException(nameof(service));
 
     [HttpGet("audit")]
-    public async Task<IActionResult> GetAudit([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string? entity = null)
-    {
-        page = Math.Max(1, page);
-        pageSize = Math.Clamp(pageSize, 1, 200);
-
-        var auditRepo = _unitOfWork.GetRepository<AuditLog>();
-        var q = auditRepo.Query().AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(entity)) q = q.Where(a => a.EntityName == entity);
-
-        var total = await q.CountAsync();
-        var items = await q
-            .OrderByDescending(a => a.AtUtc)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync();
-
-        return Ok(new { total, page, pageSize, items });
-    }
+    [ProducesResponseType(typeof(PagedResult<AuditLogReadDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<AuditLogReadDto>>> GetAudit(
+        [FromQuery] PagedQuery paging,
+        [FromQuery] string? entity)
+        => Ok(await _service.GetPagedAsync(paging, entity));
 }

@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import {
-  acceptDialogs,
   apiLogin,
   authHeaders,
+  confirmDelete,
   createLease,
   createProperty,
   createTenant,
@@ -50,11 +50,11 @@ test.describe('Units and leases', () => {
     const token = await apiLogin(request);
     const property = await createProperty(request, token);
     const unit = await createUnit(request, token, property.id);
-    acceptDialogs(page);
 
     await uiLogin(page);
     await page.goto('/units');
     await page.getByRole('button', { name: `Delete unit ${unit.unitNumber}` }).click();
+    await confirmDelete(page);
     await expect(page.locator('li', { hasText: unit.unitNumber })).toHaveCount(0);
   });
 
@@ -81,12 +81,12 @@ test.describe('Units and leases', () => {
     const unit = await createUnit(request, token, property.id);
     const tenant = await createTenant(request, token);
     const lease = await createLease(request, token, unit.id, tenant.id);
-    acceptDialogs(page);
 
     await uiLogin(page);
     await page.goto('/leases');
     const row = page.locator('li', { hasText: `Unit #${unit.id}` });
     await row.getByRole('button', { name: `Delete lease ${lease.id}` }).click();
+    await confirmDelete(page);
     await expect(row).toHaveCount(0);
   });
 
@@ -101,7 +101,8 @@ test.describe('Units and leases', () => {
       headers: authHeaders(token),
     });
     expect(response.status()).toBe(200);
-    expect(await response.json()).toEqual(expect.arrayContaining([expect.objectContaining({ id: lease.id })]));
+    const body = await response.json();
+    expect(body.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: lease.id })]));
   });
 
   test('updates and deletes a lease through the API', async ({ request }) => {
@@ -224,10 +225,12 @@ test.describe('Units and leases', () => {
     });
 
     const active = await request.get(`/api/leases?unitId=${unit.id}&active=true`, { headers: authHeaders(token) });
-    expect(await active.json()).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: lease.id })]));
+    const activeBody = await active.json();
+    expect(activeBody.items).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: lease.id })]));
 
     const inactive = await request.get(`/api/leases?unitId=${unit.id}&active=false`, { headers: authHeaders(token) });
-    expect(await inactive.json()).toEqual(expect.arrayContaining([expect.objectContaining({ id: lease.id })]));
+    const inactiveBody = await inactive.json();
+    expect(inactiveBody.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: lease.id })]));
   });
 
   test('requires staff access for units and leases', async ({ request }) => {

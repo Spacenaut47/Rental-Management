@@ -1,8 +1,11 @@
+using System.Linq.Expressions;
 using AutoMapper;
 using AutoMapper.QueryableExtensions;
 using backend.Domain.Entities;
+using backend.Dtos.Common;
 using backend.Dtos.Tenants;
 using backend.Repositories.Interfaces;
+using backend.Services.Common;
 using backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,6 +13,14 @@ namespace backend.Services.Implementations;
 
 public class TenantService : ITenantService
 {
+    private static readonly Dictionary<string, Expression<Func<Tenant, object>>> SortMap = new()
+    {
+        ["firstName"] = t => t.FirstName,
+        ["lastName"] = t => t.LastName,
+        ["email"] = t => t.Email,
+        ["createdAt"] = t => t.CreatedAt
+    };
+
     private readonly IUnitOfWork _uow;
     private readonly IMapper _mapper;
     private readonly IAuditLogService _audit;
@@ -21,19 +32,26 @@ public class TenantService : ITenantService
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
     }
 
-    public async Task<IEnumerable<TenantReadDto>> GetAllAsync(string? search = null)
+    public async Task<PagedResult<TenantReadDto>> GetAllAsync(PagedQuery paging)
     {
-        var q = _uow.GetRepository<Tenant>().Query().AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(search))
+        paging.Normalize();
+        var query = _uow.GetRepository<Tenant>().Query().AsNoTracking();
+        if (paging.Search is not null)
         {
-            var s = search.Trim();
-            var normalized = s.ToUpperInvariant();
-            q = q.Where(t => t.FirstName.Contains(s) || t.LastName.Contains(s) || t.NormalizedEmail.Contains(normalized));
+            var search = paging.Search;
+            var normalized = search.ToUpperInvariant();
+            query = query.Where(t =>
+                t.FirstName.Contains(search) ||
+                t.LastName.Contains(search) ||
+                t.NormalizedEmail.Contains(normalized));
         }
-        return await q
-            .OrderByDescending(t => t.CreatedAt)
-            .ProjectTo<TenantReadDto>(_mapper.ConfigurationProvider)
-            .ToListAsync();
+
+        return await query.ToPagedResultAsync<Tenant, TenantReadDto>(
+            paging,
+            _mapper.ConfigurationProvider,
+            SortMap,
+            t => t.CreatedAt,
+            t => t.Id);
     }
 
     public async Task<TenantReadDto?> GetByIdAsync(int id)

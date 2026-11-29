@@ -1,9 +1,12 @@
+using System.Linq.Expressions;
 using AutoMapper;
 using AutoMapper.QueryableExtensions;
 using backend.Domain.Entities;
 using backend.Domain.Enums;
+using backend.Dtos.Common;
 using backend.Dtos.Maintenance;
 using backend.Repositories.Interfaces;
+using backend.Services.Common;
 using backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,6 +14,14 @@ namespace backend.Services.Implementations;
 
 public class MaintenanceService : IMaintenanceService
 {
+    private static readonly Dictionary<string, Expression<Func<MaintenanceRequest, object>>> SortMap = new()
+    {
+        ["title"] = m => m.Title,
+        ["priority"] = m => m.Priority,
+        ["status"] = m => m.Status,
+        ["createdAtUtc"] = m => m.CreatedAtUtc
+    };
+
     private readonly IUnitOfWork _uow;
     private readonly IMapper _mapper;
     private readonly IAuditLogService _audit;
@@ -22,17 +33,32 @@ public class MaintenanceService : IMaintenanceService
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
     }
 
-    public async Task<IEnumerable<MaintenanceReadDto>> GetAsync(int? propertyId = null, int? unitId = null, int? tenantId = null)
+    public async Task<PagedResult<MaintenanceReadDto>> GetAsync(
+        PagedQuery paging,
+        int? propertyId = null,
+        int? unitId = null,
+        int? tenantId = null)
     {
-        var q = _uow.GetRepository<MaintenanceRequest>().Query().AsNoTracking();
-        if (propertyId.HasValue) q = q.Where(m => m.PropertyId == propertyId.Value);
-        if (unitId.HasValue) q = q.Where(m => m.UnitId == unitId.Value);
-        if (tenantId.HasValue) q = q.Where(m => m.TenantId == tenantId.Value);
+        paging.Normalize();
+        var query = _uow.GetRepository<MaintenanceRequest>().Query().AsNoTracking();
+        if (propertyId.HasValue) query = query.Where(m => m.PropertyId == propertyId.Value);
+        if (unitId.HasValue) query = query.Where(m => m.UnitId == unitId.Value);
+        if (tenantId.HasValue) query = query.Where(m => m.TenantId == tenantId.Value);
 
-        return await q
-            .OrderByDescending(m => m.CreatedAtUtc)
-            .ProjectTo<MaintenanceReadDto>(_mapper.ConfigurationProvider)
-            .ToListAsync();
+        if (paging.Search is not null)
+        {
+            var search = paging.Search;
+            query = query.Where(m =>
+                m.Title.Contains(search) ||
+                m.Description != null && m.Description.Contains(search));
+        }
+
+        return await query.ToPagedResultAsync<MaintenanceRequest, MaintenanceReadDto>(
+            paging,
+            _mapper.ConfigurationProvider,
+            SortMap,
+            m => m.CreatedAtUtc,
+            m => m.Id);
     }
 
     public async Task<MaintenanceReadDto?> GetByIdAsync(int id)

@@ -1,3 +1,4 @@
+using backend.Dtos.Common;
 using backend.Dtos.Leases;
 using backend.Security;
 using backend.Services.Interfaces;
@@ -23,8 +24,13 @@ public class LeasesController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<LeaseReadDto>>> GetAll([FromQuery] int? unitId, [FromQuery] int? tenantId, [FromQuery] bool? active)
-        => Ok(await _service.GetAllAsync(unitId, tenantId, active));
+    [ProducesResponseType(typeof(PagedResult<LeaseReadDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<LeaseReadDto>>> GetAll(
+        [FromQuery] PagedQuery paging,
+        [FromQuery] int? unitId,
+        [FromQuery] int? tenantId,
+        [FromQuery] bool? active)
+        => Ok(await _service.GetAllAsync(paging, unitId, tenantId, active));
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<LeaseReadDto>> GetById(int id)
