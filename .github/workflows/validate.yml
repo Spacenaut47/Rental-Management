@@ -10,8 +10,11 @@ jobs:
   backend:
     name: Backend
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -39,18 +42,43 @@ jobs:
       - name: Publish
         run: dotnet publish backend/api/backend.csproj --configuration Release --output backend-publish
 
+      - name: Smoke test published API
+        working-directory: backend-publish
+        run: |
+          ASPNETCORE_ENVIRONMENT=Development \
+          ConnectionStrings__DefaultConnection="Data Source=backend-smoke.db;" \
+            dotnet backend.dll --urls http://127.0.0.1:5181 > backend-smoke.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for _ in {1..60}; do
+            if curl --fail --silent --show-error http://127.0.0.1:5181/openapi/v1.json > /dev/null; then
+              exit 0
+            fi
+            if ! kill -0 "$pid" 2>/dev/null; then
+              cat backend-smoke.log
+              exit 1
+            fi
+            sleep 1
+          done
+          cat backend-smoke.log
+          exit 1
+
       - name: Upload backend artifact
         uses: actions/upload-artifact@v7
         with:
           name: backend-artifact
           path: backend-publish
           retention-days: 7
+          if-no-files-found: error
 
   frontend:
     name: Frontend
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -73,6 +101,13 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-playwright-
+
       - name: Format check
         working-directory: frontend
         run: npm run format:check
@@ -89,11 +124,7 @@ jobs:
         working-directory: frontend
         run: npm run build
 
-      - name: Unit tests
-        working-directory: frontend
-        run: npm run test:unit
-
-      - name: Coverage
+      - name: Unit tests and coverage
         working-directory: frontend
         run: npm run test:coverage
 
@@ -123,10 +154,12 @@ jobs:
       - name: Visual regression
         if: steps.snapshots.outputs.available == 'true'
         working-directory: frontend
+        timeout-minutes: 10
         run: npm run test:visual
 
       - name: E2E tests
         working-directory: frontend
+        timeout-minutes: 25
         env:
           SNAPSHOTS_AVAILABLE: ${{ steps.snapshots.outputs.available }}
         run: |
@@ -136,9 +169,44 @@ jobs:
             npm run test:e2e -- --grep-invert "Visual regression"
           fi
 
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-artifacts
+          path: |
+            frontend/test-results
+            frontend/playwright-report
+          retention-days: 7
+          if-no-files-found: warn
+
       - name: Upload frontend artifact
         uses: actions/upload-artifact@v7
         with:
           name: frontend-artifact
           path: frontend/dist
           retention-days: 7
+          if-no-files-found: error
+
+  yaml:
+    name: YAML
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+
+      - name: Install linters
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          python -m pip install --quiet yamllint
+
+      - name: Lint YAML
+        run: |
+          ./actionlint -color
+          yamllint -f github .github .yamllint.yml
