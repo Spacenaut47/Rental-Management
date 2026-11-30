@@ -75,12 +75,8 @@ builder.Services.AddAuthorization(options =>
 });
 builder.Services.AddRateLimiter(options =>
 {
-    options.AddFixedWindowLimiter("login", limiter =>
-    {
-        limiter.PermitLimit = 5;
-        limiter.QueueLimit = 0;
-        limiter.Window = TimeSpan.FromMinutes(1);
-    });
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login", LoginRateLimitPolicy.GetPartition);
 });
 
 // 6) CORS

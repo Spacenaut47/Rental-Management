@@ -28,10 +28,10 @@ public class UnitOfWork : IUnitOfWork
 
     public Task<int> SaveChangesAsync() => _db.SaveChangesAsync();
 
-    public Task<IDbContextTransaction> BeginTransactionAsync(
+    public async Task<IDbContextTransaction?> BeginTransactionAsync(
         IsolationLevel isolationLevel = IsolationLevel.Serializable,
         CancellationToken cancellationToken = default)
-        => _db.Database.BeginTransactionAsync(isolationLevel, cancellationToken);
+        => await _db.Database.BeginTransactionAsync(isolationLevel, cancellationToken);
 
     public ValueTask DisposeAsync() => _db.DisposeAsync();
 }

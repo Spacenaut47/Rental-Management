@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using AutoMapper;
 using FluentAssertions;
@@ -10,6 +12,7 @@ using backend.Repositories.Interfaces;
 using backend.Services.Implementations;
 using backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace backend.Tests.Services
@@ -130,6 +133,112 @@ namespace backend.Tests.Services
 
             await act.Should().ThrowAsync<InvalidOperationException>()
                 .WithMessage("Unit already has an active overlapping lease.");
+        }
+
+        [Fact]
+        public async Task CreateAsync_ConcurrentRequests_DoNotCreateOverlappingLeases()
+        {
+            var cancellationToken = TestContext.Current.CancellationToken;
+            var databasePath = Path.Combine(Path.GetTempPath(), $"lease-concurrency-{Guid.NewGuid():N}.db");
+            var connectionString = $"Data Source={databasePath};Default Timeout=30";
+            try
+            {
+                var options = new DbContextOptionsBuilder<backend.Data.AppDbContext>()
+                    .UseSqlite(connectionString)
+                    .Options;
+
+                await using (var setup = new backend.Data.AppDbContext(options))
+                {
+                    await setup.Database.EnsureCreatedAsync(cancellationToken);
+                    setup.Properties.Add(new Property
+                    {
+                        Id = 1,
+                        Name = "Property",
+                        AddressLine1 = "1 Main St",
+                        City = "City",
+                        State = "ST",
+                        Zip = "00000",
+                        Country = "US"
+                    });
+                    setup.Units.Add(new Unit
+                    {
+                        Id = 1,
+                        PropertyId = 1,
+                        UnitNumber = "101",
+                        Bedrooms = 1,
+                        Bathrooms = 1,
+                        Rent = 100,
+                        SizeSqFt = 500
+                    });
+                    setup.Tenants.Add(new Tenant
+                    {
+                        Id = 1,
+                        FirstName = "Test",
+                        LastName = "Tenant",
+                        Email = "tenant@test.com"
+                    });
+                    await setup.SaveChangesAsync(cancellationToken);
+                }
+
+                var dto = new LeaseCreateDto
+                {
+                    UnitId = 1,
+                    TenantId = 1,
+                    StartDateUtc = DateTime.UtcNow,
+                    EndDateUtc = DateTime.UtcNow.AddMonths(6)
+                };
+                var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var requests = Enumerable.Range(0, 2).Select(async _ =>
+                {
+                    await start.Task;
+                    await using var db = new backend.Data.AppDbContext(options);
+                    var mapper = new Mock<IMapper>();
+                    mapper.Setup(m => m.Map<Lease>(It.IsAny<LeaseCreateDto>()))
+                        .Returns((LeaseCreateDto input) => new Lease
+                        {
+                            UnitId = input.UnitId,
+                            TenantId = input.TenantId,
+                            StartDateUtc = input.StartDateUtc,
+                            EndDateUtc = input.EndDateUtc,
+                            MonthlyRent = input.MonthlyRent,
+                            SecurityDeposit = input.SecurityDeposit
+                        });
+                    mapper.Setup(m => m.Map<LeaseReadDto>(It.IsAny<Lease>()))
+                        .Returns((Lease lease) => new LeaseReadDto { Id = lease.Id, UnitId = lease.UnitId, TenantId = lease.TenantId });
+                    var audit = new Mock<IAuditLogService>();
+                    audit.Setup(a => a.WriteAsync(
+                            It.IsAny<string>(),
+                            It.IsAny<string>(),
+                            It.IsAny<string>(),
+                            It.IsAny<int?>(),
+                            It.IsAny<string?>()))
+                        .Returns(Task.CompletedTask);
+                    var service = new LeaseService(new UnitOfWork(db), mapper.Object, audit.Object);
+
+                    try
+                    {
+                        await service.CreateAsync(dto, Actor);
+                        return true;
+                    }
+                    catch (InvalidOperationException exception)
+                        when (exception.Message == "Unit already has an active overlapping lease.")
+                    {
+                        return false;
+                    }
+                }).ToArray();
+
+                start.SetResult();
+                var created = await Task.WhenAll(requests);
+
+                created.Count(succeeded => succeeded).Should().Be(1);
+                await using var verification = new backend.Data.AppDbContext(options);
+                (await verification.Leases.CountAsync(cancellationToken)).Should().Be(1);
+            }
+            finally
+            {
+                SqliteConnection.ClearAllPools();
+                File.Delete(databasePath);
+            }
         }
 
         [Fact]

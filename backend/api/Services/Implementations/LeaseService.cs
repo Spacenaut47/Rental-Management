@@ -80,6 +80,8 @@ public class LeaseService : ILeaseService
         if (dto.StartDateUtc >= dto.EndDateUtc)
             throw new ArgumentException("Start date must be before end date.");
 
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var unitExists = await _uow.GetRepository<Unit>().Query().AnyAsync(u => u.Id == dto.UnitId);
         if (!unitExists) throw new ArgumentException("Unit does not exist.");
 
@@ -96,7 +98,6 @@ public class LeaseService : ILeaseService
         var entity = _mapper.Map<Lease>(dto);
         entity.IsActive = true;
 
-        await using var transaction = await _uow.BeginTransactionAsync();
         await _uow.GetRepository<Lease>().AddAsync(entity);
         await _uow.SaveChangesAsync();
         await _audit.WriteAsync(actor, "Created", nameof(Lease), entity.Id, $"Lease for Unit {entity.UnitId} to Tenant {entity.TenantId}");
@@ -108,6 +109,8 @@ public class LeaseService : ILeaseService
 
     public async Task<LeaseReadDto?> UpdateAsync(int id, LeaseUpdateDto dto, string actor)
     {
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var repo = _uow.GetRepository<Lease>();
         var existing = await repo.GetByIdAsync(id);
         if (existing is null) return null;
@@ -125,19 +128,21 @@ public class LeaseService : ILeaseService
         var tenantExists = await _uow.GetRepository<Tenant>().Query().AnyAsync(t => t.Id == dto.TenantId);
         if (!tenantExists) throw new ArgumentException("Tenant does not exist.");
 
-        var overlap = await repo.Query().AnyAsync(l =>
-            l.Id != id &&
-            l.UnitId == dto.UnitId &&
-            l.IsActive &&
-            l.StartDateUtc < dto.EndDateUtc &&
-            dto.StartDateUtc < l.EndDateUtc);
-        if (overlap) throw new InvalidOperationException("Unit already has an active overlapping lease.");
+        if (dto.IsActive)
+        {
+            var overlap = await repo.Query().AnyAsync(l =>
+                l.Id != id &&
+                l.UnitId == dto.UnitId &&
+                l.IsActive &&
+                l.StartDateUtc < dto.EndDateUtc &&
+                dto.StartDateUtc < l.EndDateUtc);
+            if (overlap) throw new InvalidOperationException("Unit already has an active overlapping lease.");
+        }
 
         _mapper.Map(dto, existing);
         existing.IsActive = dto.IsActive;
         existing.UpdatedAtUtc = DateTime.UtcNow;
 
-        await using var transaction = await _uow.BeginTransactionAsync();
         repo.Update(existing);
         await _uow.SaveChangesAsync();
 
