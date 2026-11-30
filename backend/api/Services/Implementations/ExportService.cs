@@ -250,6 +250,8 @@ public class ExportService : IExportService
     private static string Escape(object? value)
     {
         var text = Format(value);
+        if (text.Length > 0 && "=+-@".Contains(text[0]))
+            text = "'" + text;
         return text.IndexOfAny([',', '"', '\r', '\n']) >= 0
             ? "\"" + text.Replace("\"", "\"\"") + "\""
             : text;

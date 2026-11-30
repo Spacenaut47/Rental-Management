@@ -70,6 +70,36 @@ public class ExportServiceUnitTests
         await act.Should().ThrowAsync<ArgumentException>();
     }
 
+    [Fact]
+    public async Task ExportAsync_NeutralizesSpreadsheetFormulaPrefixes()
+    {
+        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>()))
+            .ReturnsAsync(new PagedResult<PropertyReadDto>
+            {
+                Items =
+                [
+                    new PropertyReadDto
+                    {
+                        Id = 1,
+                        Name = "=HYPERLINK(\"https://example.test\")",
+                        AddressLine1 = "1 Main St",
+                        City = "City",
+                        State = "ST",
+                        Zip = "00000",
+                        Country = "US"
+                    }
+                ],
+                Total = 1
+            });
+
+        var result = await CreateService().ExportAsync(
+            "properties",
+            new ExportQuery(),
+            CancellationToken.None);
+
+        result.Content.Should().Contain("'=HYPERLINK");
+    }
+
     private ExportService CreateService()
         => new(_uow.Object, _properties.Object, _tenants.Object, _units.Object, _leases.Object,
             _payments.Object, _maintenance.Object, _audit.Object);

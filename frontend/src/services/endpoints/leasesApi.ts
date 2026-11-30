@@ -20,7 +20,7 @@ export interface LeaseCreate extends Omit<
   startDateUtc: string; // ISO
   endDateUtc: string; // ISO
 }
-export type LeaseUpdate = LeaseCreate;
+export type LeaseUpdate = LeaseCreate & { isActive: boolean };
 
 export const leasesApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
