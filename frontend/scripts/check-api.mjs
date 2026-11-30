@@ -103,10 +103,11 @@ async function main() {
       throw new Error(`Generation did not produce ${generatedPath}.`);
     }
 
-    const generated = readFileSync(generatedPath);
-    const checkedIn = readFileSync(checkedInPath);
+    const normalize = (value) => value.toString().replaceAll("\r\n", "\n");
+    const generated = normalize(readFileSync(generatedPath));
+    const checkedIn = normalize(readFileSync(checkedInPath));
 
-    if (!generated.equals(checkedIn)) {
+    if (generated !== checkedIn) {
       console.error(
         `API drift detected: generated types differ from ${checkedInPath}. Run "npm run generate:api" and commit the result.`,
       );

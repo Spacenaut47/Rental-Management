@@ -16,7 +16,6 @@
     <PackageVersion Include="Scalar.AspNetCore" Version="3.2.1" />
 
     <!-- Tests -->
-    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="FluentAssertions" Version="8.11.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.15" />
     <PackageVersion Include="Moq" Version="4.21.0" />

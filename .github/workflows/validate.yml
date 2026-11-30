@@ -34,7 +34,7 @@ jobs:
         run: dotnet build backend/rental-management.sln --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test backend/tests/backend.Tests.csproj --configuration Release --no-build --verbosity normal --collect:"XPlat Code Coverage"
+        run: dotnet test backend/tests/backend.Tests.csproj --configuration Release --no-build --verbosity normal
 
       - name: Publish
         run: dotnet publish backend/api/backend.csproj --configuration Release --output backend-publish
