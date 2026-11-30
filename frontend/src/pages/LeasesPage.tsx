@@ -289,7 +289,10 @@ export default function LeasesPage() {
         await createLease(body).unwrap();
         dispatch(toastAdded("Lease created", "success"));
       } else if (editing) {
-        await updateLease({ id: editing.id, body }).unwrap();
+        await updateLease({
+          id: editing.id,
+          body: { ...body, isActive: editing.isActive },
+        }).unwrap();
         dispatch(toastAdded("Lease saved", "success"));
       }
       closeEditor();

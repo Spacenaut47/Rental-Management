@@ -12,6 +12,7 @@ using backend.Services.Implementations;
 using backend.Services.Interfaces;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
@@ -72,6 +73,15 @@ builder.Services.AddAuthorization(options =>
 {
     Policies.AddRolePolicies(options);
 });
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddFixedWindowLimiter("login", limiter =>
+    {
+        limiter.PermitLimit = 5;
+        limiter.QueueLimit = 0;
+        limiter.Window = TimeSpan.FromMinutes(1);
+    });
+});
 
 // 6) CORS
 const string FrontendCors = "FrontendCors";
@@ -130,6 +140,7 @@ app.UseHttpsRedirection();
 
 app.UseCors(FrontendCors);
 
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
