@@ -1,4 +1,5 @@
 using System.Text;
+using System.Net;
 using AutoMapper;
 using backend.Data;
 using backend.Data.Seed;
@@ -12,6 +13,7 @@ using backend.Services.Implementations;
 using backend.Services.Interfaces;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -78,6 +80,19 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy("login", LoginRateLimitPolicy.GetPartition);
 });
+var knownForwardingProxies = builder.Configuration
+    .GetSection("ForwardedHeaders:KnownProxies")
+    .Get<string[]>() ?? [];
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    foreach (var proxy in knownForwardingProxies)
+    {
+        if (!IPAddress.TryParse(proxy, out var address))
+            throw new InvalidOperationException($"Invalid forwarded proxy IP address '{proxy}'.");
+        options.KnownProxies.Add(address);
+    }
+});
 
 // 6) CORS
 const string FrontendCors = "FrontendCors";
@@ -124,6 +139,7 @@ builder.Services.AddScoped<IExportService, ExportService>();
 var app = builder.Build();
 
 // Middleware
+app.UseForwardedHeaders();
 app.UseMiddleware<ErrorHandlingMiddleware>();
 
 if (app.Environment.IsDevelopment())

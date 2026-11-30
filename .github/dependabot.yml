@@ -36,3 +36,25 @@ updates:
       - ci
     commit-message:
       prefix: "ci(deps)"
+
+  - package-ecosystem: docker
+    directory: /backend/api
+    target-branch: main
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+      - docker
+    commit-message:
+      prefix: "chore(docker)"
+
+  - package-ecosystem: docker
+    directory: /frontend
+    target-branch: main
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+      - docker
+    commit-message:
+      prefix: "chore(docker)"
