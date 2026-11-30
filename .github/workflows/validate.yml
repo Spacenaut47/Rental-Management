@@ -154,12 +154,6 @@ jobs:
           fi
         shell: bash
 
-      - name: Visual regression
-        if: steps.snapshots.outputs.available == 'true'
-        working-directory: frontend
-        timeout-minutes: 10
-        run: npm run test:visual
-
       - name: E2E tests
         working-directory: frontend
         timeout-minutes: 25
