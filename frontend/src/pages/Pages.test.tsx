@@ -391,6 +391,7 @@ describe("list URL state and bulk actions", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select property Alpha Property" }));
     await user.click(screen.getByRole("checkbox", { name: "Select property Beta Property" }));
     await user.click(screen.getByRole("button", { name: "Delete selected" }));
+    await user.click(screen.getByRole("button", { name: "Confirm delete" }));
 
     await waitFor(() => {
       const deletes = fetchMock.mock.calls.filter(

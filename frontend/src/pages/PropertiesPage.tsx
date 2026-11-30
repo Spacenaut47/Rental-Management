@@ -153,7 +153,9 @@ export default function PropertiesPage() {
   const [draftSearch, setDraftSearch] = useState(search);
   const [draftSort, setDraftSort] = useState<SortValue>({ sortBy, sortDir });
   const [filterOpen, setFilterOpen] = useState(false);
-  const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<
+    { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
+  >(null);
   const [editing, setEditing] = useState<Property | "new" | null>(null);
   const [form, setForm] = useState<PropertyCreate>(emptyForm);
   const [error, setError] = useState("");
@@ -231,33 +233,39 @@ export default function PropertiesPage() {
   };
 
   const confirmDelete = async () => {
-    const id = confirmId;
-    setConfirmId(null);
-    if (id === null) return;
-    try {
-      await deleteProperty(id).unwrap();
-      dismiss(id);
-      dispatch(toastAdded("Property deleted", "success"));
-    } catch (err) {
-      dispatch(toastAdded(getErrorMessage(err, "Failed to delete property."), "error"));
-    }
-  };
+    const target = pendingDelete;
+    setPendingDelete(null);
+    if (!target) return;
 
-  const deleteSelected = async () => {
-    const ids = Array.from(selected);
-    if (ids.length === 0) return;
-    clear();
     try {
-      await Promise.all(ids.map((id) => deleteProperty(id).unwrap()));
-      ids.forEach(dismiss);
+      if (target.kind === "single") {
+        await deleteProperty(target.id).unwrap();
+        dismiss(target.id);
+        dispatch(toastAdded("Property deleted", "success"));
+        return;
+      }
+
+      clear();
+      await Promise.all(target.ids.map((id) => deleteProperty(id).unwrap()));
+      target.ids.forEach(dismiss);
       dispatch(
         toastAdded(
-          `${ids.length} ${ids.length === 1 ? "property" : "properties"} deleted`,
+          `${target.ids.length} ${target.ids.length === 1 ? "property" : "properties"} deleted`,
           "success",
         ),
       );
     } catch (err) {
-      dispatch(toastAdded(getErrorMessage(err, "Failed to delete properties."), "error"));
+      dispatch(
+        toastAdded(
+          getErrorMessage(
+            err,
+            target.kind === "single"
+              ? "Failed to delete property."
+              : "Failed to delete properties.",
+          ),
+          "error",
+        ),
+      );
     }
   };
 
@@ -269,6 +277,9 @@ export default function PropertiesPage() {
 
   const allSelected =
     properties.length > 0 && properties.every((property) => selected.has(property.id));
+  const pendingCount =
+    pendingDelete?.kind === "bulk" ? pendingDelete.ids.length : pendingDelete ? 1 : 0;
+  const pendingLabel = pendingCount === 1 ? "property" : "properties";
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
@@ -297,7 +308,11 @@ export default function PropertiesPage() {
           allSelected ? clear() : selectAll(properties.map((property) => property.id))
         }
         onClear={clear}
-        onDelete={canDelete ? deleteSelected : undefined}
+        onDelete={
+          canDelete
+            ? () => setPendingDelete({ kind: "bulk", ids: Array.from(selected) })
+            : undefined
+        }
       />
 
       <div className="panel">
@@ -337,7 +352,7 @@ export default function PropertiesPage() {
                 <RoleGate allow={["Admin"]}>
                   <button
                     aria-label={`Delete property ${property.name}`}
-                    onClick={() => setConfirmId(property.id)}
+                    onClick={() => setPendingDelete({ kind: "single", id: property.id })}
                     className="row-action"
                   >
                     Delete
@@ -390,11 +405,11 @@ export default function PropertiesPage() {
       </Modal>
 
       <ConfirmDialog
-        open={confirmId !== null}
-        title="Delete property"
-        message="This property will be permanently removed. This action cannot be undone."
+        open={pendingDelete !== null}
+        title={`Delete ${pendingLabel}`}
+        message={`${pendingCount} ${pendingLabel} will be permanently removed. This action cannot be undone.`}
         onConfirm={confirmDelete}
-        onCancel={() => setConfirmId(null)}
+        onCancel={() => setPendingDelete(null)}
       />
 
       <RoleGate allow={["Admin", "Manager"]}>
