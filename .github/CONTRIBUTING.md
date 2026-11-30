@@ -52,6 +52,10 @@ npm run check:api
 
 Do not edit the generated file by hand.
 
+## Continuous integration
+
+GitHub Actions validates pushes to `main` and pull requests against `main`. Visual snapshots are platform-specific; regenerate them on Linux before enabling visual regression in CI.
+
 ## Pull requests
 
 - Keep changes focused and include tests for behavior changes.

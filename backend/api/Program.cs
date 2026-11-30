@@ -32,7 +32,7 @@ if (!builder.Environment.IsDevelopment() && jwtOptions.Key.Contains("REPLACE_WIT
 // 1) Configuration
 builder.Services.AddSingleton(jwtOptions);
 
-// 2) DbContext (SQL Server / Azure SQL)
+// 2) DbContext (SQLite)
 builder.Services.AddDbContext<AppDbContext>(opt =>
 {
     opt.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=app.db;");

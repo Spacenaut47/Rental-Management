@@ -1,0 +1,144 @@
+name: Validate
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('backend/Directory.Packages.props', 'backend/**/*.csproj') }}
+          restore-keys: ${{ runner.os }}-nuget-
+
+      - name: Restore
+        run: dotnet restore backend/rental-management.sln
+
+      - name: Format check
+        run: dotnet format backend/rental-management.sln --verify-no-changes --no-restore
+
+      - name: Build
+        run: dotnet build backend/rental-management.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test backend/tests/backend.Tests.csproj --configuration Release --no-build --verbosity normal --collect:"XPlat Code Coverage"
+
+      - name: Publish
+        run: dotnet publish backend/api/backend.csproj --configuration Release --output backend-publish
+
+      - name: Upload backend artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-artifact
+          path: backend-publish
+          retention-days: 7
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('backend/Directory.Packages.props', 'backend/**/*.csproj') }}
+          restore-keys: ${{ runner.os }}-nuget-
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Format check
+        working-directory: frontend
+        run: npm run format:check
+
+      - name: .NET format check
+        working-directory: frontend
+        run: npm run format:dotnet:check
+
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+      - name: Unit tests
+        working-directory: frontend
+        run: npm run test:unit
+
+      - name: Coverage
+        working-directory: frontend
+        run: npm run test:coverage
+
+      - name: Storybook
+        working-directory: frontend
+        run: npm run build:storybook
+
+      - name: API drift
+        working-directory: frontend
+        run: npm run check:api
+
+      - name: Playwright dependencies
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Detect visual snapshots
+        id: snapshots
+        working-directory: frontend
+        run: |
+          if compgen -G "tests/visual.spec.ts-snapshots/*-chromium-linux.png" >/dev/null; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Linux visual snapshots are missing; visual tests are skipped until they are committed."
+          fi
+
+      - name: Visual regression
+        if: steps.snapshots.outputs.available == 'true'
+        working-directory: frontend
+        run: npm run test:visual
+
+      - name: E2E tests
+        working-directory: frontend
+        env:
+          SNAPSHOTS_AVAILABLE: ${{ steps.snapshots.outputs.available }}
+        run: |
+          if [ "$SNAPSHOTS_AVAILABLE" = "true" ]; then
+            npm run test:e2e
+          else
+            npm run test:e2e -- --grep-invert "Visual regression"
+          fi
+
+      - name: Upload frontend artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-artifact
+          path: frontend/dist
+          retention-days: 7
