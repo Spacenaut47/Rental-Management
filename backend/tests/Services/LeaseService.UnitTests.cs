@@ -152,6 +152,55 @@ namespace backend.Tests.Services
         }
 
         [Fact]
+        public async Task UpdateAsync_PersistsIsActive()
+        {
+            var existing = new Lease
+            {
+                Id = 12,
+                UnitId = 1,
+                TenantId = 1,
+                StartDateUtc = DateTime.UtcNow,
+                EndDateUtc = DateTime.UtcNow.AddMonths(6),
+                IsActive = true
+            };
+            var dto = new LeaseUpdateDto
+            {
+                UnitId = 1,
+                TenantId = 1,
+                StartDateUtc = existing.StartDateUtc,
+                EndDateUtc = existing.EndDateUtc,
+                IsActive = false
+            };
+
+            var db = CreateInMemoryContext(nameof(UpdateAsync_PersistsIsActive));
+            db.Units.Add(new Unit { Id = 1, PropertyId = 1, UnitNumber = "101", Bedrooms = 1, Bathrooms = 1, Rent = 100, SizeSqFt = 500 });
+            db.Tenants.Add(new Tenant { Id = 1, FirstName = "Test", LastName = "Tenant", Email = "tenant@test.com" });
+            db.Leases.Add(existing);
+            db.SaveChanges();
+
+            _uowMock.Setup(u => u.GetRepository<Lease>())
+                .Returns(new GenericRepository<Lease>(db));
+            _uowMock.Setup(u => u.GetRepository<Unit>())
+                .Returns(new GenericRepository<Unit>(db));
+            _uowMock.Setup(u => u.GetRepository<Tenant>())
+                .Returns(new GenericRepository<Tenant>(db));
+            _uowMock.Setup(u => u.GetRepository<Payment>())
+                .Returns(new GenericRepository<Payment>(db));
+            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _mapperMock.Setup(m => m.Map(dto, existing)).Returns(existing);
+            _mapperMock.Setup(m => m.Map<LeaseReadDto>(existing))
+                .Returns(new LeaseReadDto { Id = 12, UnitId = 1, TenantId = 1, IsActive = false });
+
+            var service = new LeaseService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
+
+            var result = await service.UpdateAsync(existing.Id, dto, Actor);
+
+            existing.IsActive.Should().BeFalse();
+            result.Should().NotBeNull();
+            result!.IsActive.Should().BeFalse();
+        }
+
+        [Fact]
         public async Task DeleteAsync_Removes_WhenFound()
         {
             var existing = new Lease { Id = 50, UnitId = 1, TenantId = 1 };

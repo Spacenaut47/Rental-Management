@@ -96,10 +96,12 @@ public class LeaseService : ILeaseService
         var entity = _mapper.Map<Lease>(dto);
         entity.IsActive = true;
 
+        await using var transaction = await _uow.BeginTransactionAsync();
         await _uow.GetRepository<Lease>().AddAsync(entity);
         await _uow.SaveChangesAsync();
-
         await _audit.WriteAsync(actor, "Created", nameof(Lease), entity.Id, $"Lease for Unit {entity.UnitId} to Tenant {entity.TenantId}");
+        if (transaction is not null)
+            await transaction.CommitAsync();
 
         return _mapper.Map<LeaseReadDto>(entity);
     }
@@ -132,13 +134,16 @@ public class LeaseService : ILeaseService
         if (overlap) throw new InvalidOperationException("Unit already has an active overlapping lease.");
 
         _mapper.Map(dto, existing);
-        existing.IsActive = true;
+        existing.IsActive = dto.IsActive;
         existing.UpdatedAtUtc = DateTime.UtcNow;
 
+        await using var transaction = await _uow.BeginTransactionAsync();
         repo.Update(existing);
         await _uow.SaveChangesAsync();
 
         await _audit.WriteAsync(actor, "Updated", nameof(Lease), existing.Id, $"Lease {existing.Id} updated");
+        if (transaction is not null)
+            await transaction.CommitAsync();
 
         return _mapper.Map<LeaseReadDto>(existing);
     }

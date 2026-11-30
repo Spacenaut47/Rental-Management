@@ -1,10 +1,10 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY Directory.Packages.props ./
-COPY backend/backend.csproj backend/
-RUN dotnet restore backend/backend.csproj
-COPY . .
-RUN dotnet publish backend/backend.csproj -c Release -o /app/publish
+COPY backend/Directory.Packages.props backend/Directory.Packages.props
+COPY backend/api/backend.csproj backend/api/backend.csproj
+RUN dotnet restore backend/api/backend.csproj
+COPY backend/api backend/api
+RUN dotnet publish backend/api/backend.csproj -c Release -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
