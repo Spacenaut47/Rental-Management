@@ -134,6 +134,13 @@ export default function Dashboard() {
   ];
 
   const change = analytics?.changePercent ?? 0;
+  const revenueChange = analytics
+    ? analytics.previousCollected === 0
+      ? analytics.collected === 0
+        ? "No revenue in either period"
+        : "New revenue vs previous period"
+      : `${change >= 0 ? "+" : ""}${change.toFixed(1)}% vs previous period`
+    : null;
   const statuses = analytics?.maintenanceByStatus ?? [];
   const maxStatus = statuses.reduce((highest, item) => Math.max(highest, item.count), 0) || 1;
 
@@ -156,12 +163,14 @@ export default function Dashboard() {
       </section>
 
       <section aria-label="Revenue analytics" className="panel mt-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line p-5">
           <div>
-            <h2 className="panel-title">Revenue analytics</h2>
+            <h2 className="text-sm font-semibold tracking-wide text-slate-700">
+              Revenue analytics
+            </h2>
             <p className="mt-1 text-sm text-slate-500">
               {analytics
-                ? `${preciseMoney.format(analytics.collected)} collected · ${change >= 0 ? "+" : ""}${change.toFixed(1)}% vs previous period`
+                ? `${preciseMoney.format(analytics.collected)} collected · ${revenueChange}`
                 : "Loading analytics…"}
             </p>
           </div>
@@ -184,7 +193,7 @@ export default function Dashboard() {
         </div>
         {analytics && analytics.revenueTrend.length > 0 ? (
           <>
-            <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+            <dl className="mt-4 grid gap-3 px-5 sm:grid-cols-3">
               <div>
                 <dt className="text-xs uppercase tracking-widest text-slate-500">Occupancy</dt>
                 <dd className="text-lg font-semibold text-slate-900">
@@ -208,7 +217,9 @@ export default function Dashboard() {
                 </dd>
               </div>
             </dl>
-            <RevenueChart points={analytics.revenueTrend.map((point) => Number(point.amount))} />
+            <div className="px-5 pb-5">
+              <RevenueChart points={analytics.revenueTrend.map((point) => Number(point.amount))} />
+            </div>
           </>
         ) : (
           <p className="state-loading">Loading revenue trend…</p>
@@ -218,7 +229,7 @@ export default function Dashboard() {
       <section aria-label="Maintenance status" className="panel mt-6">
         <h2 className="panel-title">Maintenance status</h2>
         {statuses.length > 0 ? (
-          <ul className="mt-4 space-y-3">
+          <ul className="space-y-3 p-5">
             {statuses.map((status) => (
               <li key={status.status}>
                 <div className="flex items-center justify-between text-sm">
