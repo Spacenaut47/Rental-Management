@@ -18,7 +18,9 @@ npm ci
 
 The repository also includes a devcontainer for GitHub Codespaces and VS Code. Opening it installs .NET 10, Node.js 26, and project dependencies.
 
-The development seed administrator is `admin` / `Admin@12345`. Never use those credentials outside local development.
+Local development creates a seeded administrator for testing. Its credentials
+are intentionally not repeated in documentation; never use development
+credentials in a shared or production environment.
 
 ## Development
 
@@ -37,14 +39,13 @@ Run the relevant checks before opening a pull request:
 npm run check
 npm run check:api
 npm run test:coverage
-npm run test:e2e
 ```
 
 `npm run check` verifies formatting, backend formatting, lint, build, unit tests,
-and Storybook. `npm run check:api` starts the backend when needed.
-`npm run test:e2e` includes the visual regression specs and starts the API and
-Vite through Playwright's web server configuration. Use `npm run fix` only when
-you intend to apply formatting and lint fixes.
+and Storybook. `npm run check:api` starts the backend when it is not reachable.
+Playwright E2E, accessibility, and visual tests run in GitHub Actions for pull
+requests; do not run Playwright locally. Use `npm run fix` only when you intend
+to apply formatting and lint fixes.
 
 ## API changes
 
@@ -60,10 +61,13 @@ Do not edit the generated file by hand.
 ## Continuous integration
 
 GitHub Actions validates pushes to `main`/`master`, pull requests against
-`main`, nightly scheduled runs, and manual dispatches. CI also builds the Docker
-Compose stack, smoke-tests the frontend and proxied API, and scans both images.
-Visual snapshots are platform-specific; regenerate the Linux snapshots when the
-approved UI changes.
+`main`, nightly scheduled runs, and manual dispatches. The CI and PR workflows
+call the shared validation workflow. It runs backend tests, frontend format,
+lint, build, unit/coverage, Storybook and API drift checks, Playwright checks,
+YAML linting, and Docker Compose smoke tests and image scans. Playwright runs
+only in Actions, not on local machines. Dependency review checks pull requests
+for high-severity dependency changes, and the labeler applies labels from
+changed-file patterns in `.github/labeler.yml`.
 
 ## Pull requests
 
@@ -75,10 +79,10 @@ approved UI changes.
 
 ## Releases
 
-Releases are made from `main` and follow the policy in
-[VERSIONING.md](VERSIONING.md). Push an annotated `vMAJOR.MINOR.PATCH` tag to
-trigger full validation, production deployment of the frontend to Netlify,
-publishing of the API and frontend images to GHCR, and automatic GitHub Release
-creation with categorized notes from merged pull requests. Netlify deployment
-uses the `NETLIFY_AUTH_TOKEN` Actions secret and `NETLIFY_SITE_ID` Actions
-variable documented in [VERSIONING.md](VERSIONING.md).
+Releases are made from `main` and follow [VERSIONING.md](VERSIONING.md). An
+annotated `vMAJOR.MINOR.PATCH` tag triggers validation, deployment of the
+frontend and Storybook to separate Netlify sites, publishing of the API and
+frontend images to GHCR, and GitHub Release creation with categorized notes.
+The API image is published, not deployed as a running backend service. Netlify
+requires the `NETLIFY_AUTH_TOKEN` secret and both `NETLIFY_SITE_ID` and
+`NETLIFY_STORYBOOK_SITE_ID` repository variables.

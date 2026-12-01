@@ -69,7 +69,8 @@ flowchart LR
     Proxy -->|/api| Controllers
 ```
 
-The frontend proxies `/api` requests to the backend. In development, Vite handles the proxy; in Docker Compose, Nginx serves the SPA and proxies the API.
+The frontend uses `/api` by default. In development, Vite proxies that path; in
+Docker Compose, Nginx serves the SPA and proxies it to the API.
 
 ## Overview
 
@@ -79,12 +80,14 @@ Audit logging is included for important actions, and data is validated both on t
 
 ## CI/CD and deployment
 
-| Workflow | Trigger | What it does |
-| --- | --- | --- |
-| [CI](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/ci.yml) | Push to `main`, nightly, manual | Runs the full validation suite: backend tests, frontend format/lint/build/unit/coverage, API drift, Storybook, Playwright E2E and visual regression, Compose smoke tests, and container image scans. |
-| [PR](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/pr.yml) | Pull requests to `main` | Runs the same validation suite before merge. |
-| [CodeQL](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/codeql.yml) | Push and pull requests to `main`, weekly | Static analysis for GitHub Actions, C#, and JavaScript/TypeScript. |
-| [Release](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/release.yml) | `v*` tag push | Re-validates the tagged commit, deploys the frontend and Storybook to Netlify, publishes both images to GHCR, and creates the GitHub Release with categorized notes. |
+| Workflow                                                                                                                | Trigger                                     | What it does                                                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [CI](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/ci.yml)                               | Push to `main` or `master`, nightly, manual | Runs the full validation suite: backend tests, frontend format/lint/build/unit/coverage, API drift, Storybook, Playwright E2E and visual regression, Compose smoke tests, and container image scans. |
+| [PR](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/pr.yml)                               | Pull requests to `main`                     | Runs the same validation suite before merge.                                                                                                                                                         |
+| [CodeQL](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/codeql.yml)                       | Push and pull requests to `main`, weekly    | Static analysis for GitHub Actions, C#, and JavaScript/TypeScript.                                                                                                                                   |
+| [Dependency review](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/dependency-review.yml) | Pull requests to `main`                     | Fails on high-severity dependency changes and comments on failures.                                                                                                                                  |
+| [Labeler](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/labeler.yml)                     | Pull requests                               | Applies labels based on changed files using `.github/labeler.yml`.                                                                                                                                   |
+| [Release](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/release.yml)                     | `v*` tag push                               | Re-validates the tagged commit, deploys the frontend and Storybook to Netlify, publishes both images to GHCR, and creates the GitHub Release with categorized notes.                                 |
 
 - **Frontend deployment:** [rental-management-frontend.netlify.app](https://rental-management-frontend.netlify.app)
 - **Storybook:** [rental-management-storybook.netlify.app](https://rental-management-storybook.netlify.app)
@@ -92,7 +95,14 @@ Audit logging is included for important actions, and data is validated both on t
 - **Frontend image:** [`ghcr.io/spacenaut47/rental-management-frontend`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-frontend)
 - **Releases:** [github.com/Spacenaut47/Rental-Management/releases](https://github.com/Spacenaut47/Rental-Management/releases)
 
-Stable releases tag both images with `vMAJOR.MINOR.PATCH` and `latest`. The API image is published but not hosted by this repository. See [VERSIONING.md](.github/VERSIONING.md) for the release checklist.
+Stable releases tag both images with `vMAJOR.MINOR.PATCH` and `latest`. The API
+image is published but not hosted by this repository. Netlify receives static
+frontend and Storybook builds; it does not provision or connect a backend
+service. To use the hosted frontend with live data, deploy an API separately
+and configure a reachable HTTPS API base or a same-origin `/api` proxy. The
+frontend build supports `VITE_API_BASE`; the default `/api` requires the host
+to route that path to the API. See [VERSIONING.md](.github/VERSIONING.md) for
+the release checklist and required Netlify settings.
 
 ## Project structure
 
@@ -106,7 +116,10 @@ Stable releases tag both images with `vMAJOR.MINOR.PATCH` and `latest`. The API 
   Defines the Codespaces and VS Code development container with .NET 10, Node.js 26, forwarded ports, and installed dependencies.
 
 - **.github/**  
-  Contains agent guidelines (`AGENTS.md`), code ownership (`CODEOWNERS`), Dependabot configuration (`dependabot.yml`), issue and pull request templates, community policies, and CI, CodeQL, pull-request, and release workflows in `workflows/`.
+  Contains agent guidelines (`AGENTS.md`), code ownership (`CODEOWNERS`),
+  Dependabot and labeler configuration, issue and pull request templates,
+  community policies, and CI, dependency-review, CodeQL, pull-request, and
+  release workflows in `workflows/`.
 
 ## Prerequisites
 
@@ -165,19 +178,19 @@ The backend exposes REST endpoints for authentication, properties, units, tenant
 <details>
 <summary>Endpoint groups</summary>
 
-| Group | Route |
-| --- | --- |
-| Authentication | `/api/auth` |
-| Properties | `/api/properties` |
-| Units | `/api/units` |
-| Tenants | `/api/tenants` |
-| Leases | `/api/leases` |
-| Payments | `/api/payments` |
-| Maintenance | `/api/maintenance` |
-| Dashboard and analytics | `/api/dashboard` |
-| Global search | `/api/search` |
-| CSV exports | `/api/exports` |
-| Audit logs | `/api/admin/audit` |
+| Group                   | Route              |
+| ----------------------- | ------------------ |
+| Authentication          | `/api/auth`        |
+| Properties              | `/api/properties`  |
+| Units                   | `/api/units`       |
+| Tenants                 | `/api/tenants`     |
+| Leases                  | `/api/leases`      |
+| Payments                | `/api/payments`    |
+| Maintenance             | `/api/maintenance` |
+| Dashboard and analytics | `/api/dashboard`   |
+| Global search           | `/api/search`      |
+| CSV exports             | `/api/exports`     |
+| Audit logs              | `/api/admin/audit` |
 
 </details>
 
@@ -212,9 +225,9 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 ## Running locally
 
 ```bash
-# Backend + frontend together (from the repository root)
+# Backend + frontend together
 cd frontend
-npm install
+npm ci
 npm run dev
 
 # Backend only
@@ -222,7 +235,9 @@ dotnet run --project backend/api/backend.csproj --urls http://127.0.0.1:5180
 ```
 
 Vite runs on `http://127.0.0.1:5173` and proxies `/api` to the backend.
-Development seeds an administrator account: `admin` / `Admin@12345`.
+Local development seeds an administrator account. Its test credentials are
+intentionally not documented here and must never be used in a shared or
+production environment.
 
 The repository includes a devcontainer (`.devcontainer/devcontainer.json`). Open it with the Codespaces badge above or use VS Code’s “Reopen in Container”; it installs .NET 10, Node.js 26, and project dependencies.
 
@@ -240,11 +255,11 @@ Nginx, and persists the SQLite database in a named volume.
 <details>
 <summary>Environment variables</summary>
 
-| Variable | Required | Description |
-| --- | --- | --- |
-| `JWT_KEY` | Yes | JWT signing key; at least 32 characters. |
-| `SEED_ADMIN_PASSWORD` | Yes | Password for the seeded administrator. |
-| `HTTP_PORT` | No | Host port for the frontend; defaults to `8080`. |
+| Variable              | Required | Description                                     |
+| --------------------- | -------- | ----------------------------------------------- |
+| `JWT_KEY`             | Yes      | JWT signing key; at least 32 characters.        |
+| `SEED_ADMIN_PASSWORD` | Yes      | Password for the seeded administrator.          |
+| `HTTP_PORT`           | No       | Host port for the frontend; defaults to `8080`. |
 
 </details>
 
@@ -278,20 +293,18 @@ npm run test:coverage
 
 # Verify committed API types match the running backend
 npm run check:api
-
-# Accessibility and visual regression checks
-npx playwright test tests/accessibility.spec.ts
-npm run test:visual
-
-# Frontend end-to-end tests (Playwright)
-npm run test:e2e
 ```
+
+Playwright end-to-end, accessibility, and visual regression checks run in
+GitHub Actions for pull requests. Do not run Playwright locally; use the PR
+checks and their uploaded artifacts to review browser-test results.
 
 ## Notes
 
 - Backend and frontend are decoupled but live in the same repository.
 - The frontend communicates with the backend through the `/api` base URL.
-- JWT secret keys and configuration are set in the backend configuration files.
+- Supply secrets through local environment configuration or a secret manager;
+  never commit production values or rely on development defaults.
 
 ## License
 

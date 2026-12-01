@@ -5,17 +5,27 @@ React + TypeScript + Vite client for the Rental Management API.
 ## Commands
 
 ```bash
-npm install
+npm ci
 
 npm run dev        # backend + Vite together
 npm run vite       # Vite only
 npm run build      # type-check and production build
 npm run lint
 npm run test:unit  # Vitest + Testing Library
-npm run test:e2e   # Playwright (installs browsers and starts both servers)
+npm run build:storybook
 ```
 
 Vite listens on `http://127.0.0.1:5173` and proxies `/api` to `http://127.0.0.1:5180`.
+The API base defaults to `/api`; set `VITE_API_BASE` at build time when the
+deployment uses a different API URL or proxy.
+
+Playwright end-to-end, accessibility, and visual tests run in GitHub Actions on
+pull requests. Do not run Playwright locally; review the pull request checks
+and uploaded artifacts instead.
+
+To run Storybook locally, use `npm run storybook` and open
+`http://127.0.0.1:6006`. The release workflow deploys its static build to a
+separate Netlify site.
 
 ## Layout
 
@@ -24,6 +34,6 @@ Vite listens on `http://127.0.0.1:5173` and proxies `/api` to `http://127.0.0.1:
 - `src/services` — RTK Query base client and domain endpoints
 - `src/lib` — storage, role normalization, error parsing, constants
 - `src/test` — Vitest setup and render helpers
-- `tests` — Playwright end-to-end specs
+- `tests` — Playwright end-to-end, accessibility, and visual specs (CI only)
 
 Unit tests live beside the code as `*.test.ts` / `*.test.tsx`. Playwright specs live in `tests/`.

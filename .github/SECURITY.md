@@ -27,17 +27,23 @@ Before deploying:
   local `.env` file private and never commit real values.
 - Restrict filesystem access to the SQLite database and its Compose volume; keep
   encrypted backups and test restores.
-- Keep the API private behind the frontend proxy unless a separate deployment
-  explicitly requires public API access.
+- The release workflow publishes the API image to GHCR but does not host a
+  running API. Netlify hosts static frontend and Storybook builds only. Deploy
+  and secure the API separately, then configure the frontend's API base or a
+  same-origin `/api` proxy; do not assume the Netlify site is connected to an
+  API service.
 - Review audit logs and retained access records regularly.
 
 ## Development defaults
 
-The development administrator (`admin` / `Admin@12345`) exists only for local setup. Never use it in a shared or production environment.
+Local development uses seeded test data. Keep its credentials out of
+documentation and never reuse development credentials in a shared or
+production environment.
 
 ## Dependencies
 
 Dependabot monitors npm, NuGet, GitHub Actions, and Docker image dependencies.
+Dependency review blocks high-severity dependency changes on pull requests.
 CodeQL analyzes the source, and CI scans container images for unfixed critical
 vulnerabilities. Review dependency advisories and the CI results before release;
 do not bypass failed security checks without documenting the risk.
