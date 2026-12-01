@@ -23,6 +23,10 @@ export default defineConfig({
       url: `${backendURL}/openapi/v1.json`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
+      env: {
+        ...process.env,
+        RateLimiting__LoginPermitsPerMinute: "200",
+      },
     },
     {
       command: "npm run vite",
