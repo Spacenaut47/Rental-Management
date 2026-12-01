@@ -17,6 +17,10 @@ export function getErrorMessage(error: unknown, fallback = "Request failed."): s
   if (typeof error === "string") return error;
   if (!isRecord(error)) return fallback;
 
+  if (error.status === "FETCH_ERROR") {
+    return "Unable to connect to the server. Please make sure the backend is running and try again.";
+  }
+
   const data = error.data;
 
   if (data !== undefined && data !== null) {

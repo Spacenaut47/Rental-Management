@@ -39,6 +39,24 @@ test.describe("Maintenance", () => {
     await expect(page.locator("li", { hasText: requestItem.title })).toContainText("Status 4");
   });
 
+  test("edits a maintenance request from the UI", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const item = await createMaintenance(request, token, property.id);
+    const updatedTitle = unique("UpdatedRequest");
+
+    await uiLogin(page);
+    await page.goto("/maintenance");
+    await page
+      .getByRole("button", { name: `Edit request ${item.id}` })
+      .click({ position: { x: 100, y: 20 } });
+    await page.locator("#mnt-title").fill(updatedTitle);
+    await page.getByRole("button", { name: "Save maintenance request" }).click();
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("li", { hasText: updatedTitle })).toBeVisible();
+  });
+
   test("filters requests by property and unit in the UI", async ({ page, request }) => {
     const token = await apiLogin(request);
     const property = await createProperty(request, token);

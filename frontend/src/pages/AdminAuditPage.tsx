@@ -116,27 +116,31 @@ export default function AdminAuditPage() {
                 Total: {data.total}
               </div>
               <ul className="list">
-                {entries.map((entry) => (
-                  <li key={entry.id} className="list-row">
-                    <input
-                      type="checkbox"
-                      aria-label={`Select audit entry ${entry.id}`}
-                      checked={selected.has(entry.id)}
-                      onChange={() => toggle(entry.id)}
-                      className="shrink-0"
-                    />
-                    <div>
-                      <div className="row-title">
-                        {entry.action} • {entry.entityName}
-                        {entry.entityId ? ` #${entry.entityId}` : ""}
+                {entries.length === 0 ? (
+                  <li className="px-5 py-4 text-sm text-slate-500">No audit entries.</li>
+                ) : (
+                  entries.map((entry) => (
+                    <li key={entry.id} className="list-row">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select audit entry ${entry.id}`}
+                        checked={selected.has(entry.id)}
+                        onChange={() => toggle(entry.id)}
+                        className="shrink-0"
+                      />
+                      <div>
+                        <div className="row-title">
+                          {entry.action} • {entry.entityName}
+                          {entry.entityId ? ` #${entry.entityId}` : ""}
+                        </div>
+                        <div className="row-meta">
+                          {new Date(entry.atUtc).toLocaleString()} • by {entry.actor}
+                          {entry.details ? ` • ${entry.details}` : ""}
+                        </div>
                       </div>
-                      <div className="row-meta">
-                        {new Date(entry.atUtc).toLocaleString()} • by {entry.actor}
-                        {entry.details ? ` • ${entry.details}` : ""}
-                      </div>
-                    </div>
-                  </li>
-                ))}
+                    </li>
+                  ))
+                )}
               </ul>
             </div>
 

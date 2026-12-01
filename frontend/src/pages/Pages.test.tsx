@@ -135,6 +135,37 @@ describe("admin pages", () => {
     await dialogClosed();
   });
 
+  it("keeps the property editor open and shows a server error when save fails", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (request.method === "POST") {
+        return new Response(JSON.stringify({ message: "Property name already exists." }), {
+          status: 409,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
+      return new Response(JSON.stringify(paged([property])), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { user } = renderWithProviders(<PropertiesPage />, { auth: authState("Admin") });
+
+    await user.click(await screen.findByRole("button", { name: "Add property" }));
+    await user.type(screen.getByLabelText("Name"), "Duplicate Property");
+    await user.type(screen.getByLabelText("Address Line 1"), "3 Main Street");
+    await user.type(screen.getByLabelText("City"), "Chicago");
+    await user.type(screen.getByLabelText("State"), "IL");
+    await user.type(screen.getByLabelText("ZIP / Postal"), "60601");
+    await user.type(screen.getByLabelText("Country"), "USA");
+    await user.click(screen.getByRole("button", { name: "Create Property" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Property name already exists.");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
   it("filters, creates, edits and deletes tenants", async () => {
     stubApi({ "/api/tenants": paged([tenant]) });
     const { user } = renderWithProviders(<TenantsPage />, { auth: authState("Admin") });

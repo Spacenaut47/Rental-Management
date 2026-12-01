@@ -7,6 +7,14 @@ test.describe("Authentication", () => {
     await expect(page.locator("header")).toContainText("Hi, admin");
   });
 
+  test("keeps the session after reloading the page", async ({ page }) => {
+    await uiLogin(page);
+    await page.reload();
+
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await expect(page.locator("header")).toContainText("Hi, admin");
+  });
+
   test("logs in with an email address", async ({ page }) => {
     await page.goto("/login");
     await page.getByPlaceholder("Username or Email").fill("admin@local.test");
@@ -21,6 +29,20 @@ test.describe("Authentication", () => {
     await page.getByPlaceholder("Password").fill("wrong-password");
     await page.getByRole("button", { name: "Sign In" }).click();
     await expect(page.getByText("Invalid credentials.")).toBeVisible();
+  });
+
+  test("explains when the backend is unavailable during login", async ({ page }) => {
+    await page.route("**/api/auth/login", (route) => route.abort("failed"));
+    await page.goto("/login");
+    await page.getByPlaceholder("Username or Email").fill("admin");
+    await page.getByPlaceholder("Password").fill("test-password");
+    await page.getByRole("button", { name: "Sign In" }).click();
+
+    await expect(page.getByRole("alert")).toContainText(
+      "Unable to connect to the server. Please make sure the backend is running and try again.",
+    );
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
   });
 
   test("logs out and returns to the login page", async ({ page }) => {
@@ -38,6 +60,19 @@ test.describe("Authentication", () => {
     await expect(page.getByText("Password must be at least 8 characters.")).toBeVisible();
     await expect(page.getByText("Password needs an uppercase letter.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Register" })).toBeDisabled();
+  });
+
+  test("registers through the UI and signs in as a tenant", async ({ page }) => {
+    const username = unique("ui-tenant");
+    await page.goto("/register");
+    await page.getByLabel("Username").fill(username);
+    await page.getByLabel("Email").fill(`${username}@test.local`);
+    await page.getByLabel("Password").fill("Tenant@12345");
+    await page.getByRole("button", { name: "Register" }).click();
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator("header")).toContainText(username);
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   });
 
   test("API login returns a usable bearer token", async ({ request }) => {
