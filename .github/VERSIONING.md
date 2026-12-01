@@ -33,11 +33,21 @@ as a pre-release.
    Use clear, user-facing PR titles because they appear in generated notes.
 4. Create and push an annotated `vMAJOR.MINOR.PATCH` tag on the verified
    `main` commit. The Release workflow reruns validation, checks the tag and
-   branch, and creates the GitHub Release with categorized notes. Do not reuse
-   or move a published tag.
+   branch, deploys the frontend to Netlify, publishes the API and frontend
+   images to GHCR, and creates the GitHub Release with categorized notes. Do
+   not reuse or move a published tag.
 5. Confirm the published release points to the intended commit and is marked
    stable or pre-release as appropriate. For a release candidate, use a
    SemVer suffix such as `v1.1.0-rc.1`; the workflow marks it as a pre-release.
+
+The workflow requires the `NETLIFY_AUTH_TOKEN` repository Actions secret and
+the `NETLIFY_SITE_ID` repository Actions variable. It deploys the frontend to
+Netlify and publishes the API and frontend Docker images to GitHub Container
+Registry (`ghcr.io/spacenaut47/rental-management-api` and
+`ghcr.io/spacenaut47/rental-management-frontend`). Stable tags also receive a
+`latest` image tag; pre-releases do not. GHCR publishing uses the workflow's
+built-in `GITHUB_TOKEN`. The API image is published, not deployed to a running
+backend host.
 
 Example:
 
@@ -50,8 +60,7 @@ git push origin v1.0.1
 
 GitHub generates the release notes using `.github/release.yml`, grouping merged
 pull requests by labels and excluding duplicate, invalid, and wontfix items.
-Uncategorized pull requests appear under “Other Changes.” The workflow creates
-the GitHub Release only; it does not deploy the application or publish images.
+Uncategorized pull requests appear under “Other Changes.”
 
 ## v1.0.1 patch scope
 
