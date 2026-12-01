@@ -16,6 +16,8 @@ cd frontend
 npm ci
 ```
 
+The repository also includes a devcontainer for GitHub Codespaces and VS Code. Opening it installs .NET 10, Node.js 26, and project dependencies.
+
 The development seed administrator is `admin` / `Admin@12345`. Never use those credentials outside local development.
 
 ## Development
