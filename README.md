@@ -11,15 +11,68 @@ A fullstack rental/property management system.
 Backend is built with ASP.NET Core (.NET 10), Entity Framework Core, and SQLite.
 Frontend is built with React, TypeScript, Redux Toolkit, RTK Query, and TailwindCSS.
 
----
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript 6](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![Vite 8](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+[![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+[![Playwright](https://img.shields.io/badge/Playwright-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Spacenaut47/Rental-Management)
+
+## Table of contents
+
+- [Architecture](#architecture)
+- [Overview](#overview)
+- [CI/CD and deployment](#cicd-and-deployment)
+- [Project structure](#project-structure)
+- [Prerequisites](#prerequisites)
+- [Features](#features)
+- [Authentication & Roles](#authentication--roles)
+- [API](#api)
+- [Database](#database)
+- [Frontend](#frontend)
+- [Validation](#validation)
+- [Error handling](#error-handling)
+- [Running locally](#running-locally)
+- [Running with Docker Compose](#running-with-docker-compose)
+- [Formatting](#formatting)
+- [Testing](#testing)
+- [Notes](#notes)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser([Browser])
+
+    subgraph Frontend["Frontend"]
+        UI["React + TypeScript<br/>Redux Toolkit / RTK Query"]
+        Proxy["Nginx (prod) / Vite (dev)"]
+        UI --> Proxy
+    end
+
+    subgraph Backend["ASP.NET Core 10 API"]
+        Controllers["Controllers"]
+        Services["Services + FluentValidation"]
+        EF["EF Core"]
+        DB[("SQLite")]
+        Controllers --> Services --> EF --> DB
+    end
+
+    Browser --> UI
+    Proxy -->|/api| Controllers
+```
+
+The frontend proxies `/api` requests to the backend. In development, Vite handles the proxy; in Docker Compose, Nginx serves the SPA and proxies the API.
 
 ## Overview
 
 The system allows managing properties, units, tenants, leases, payments, and maintenance requests.  
 It supports authentication with JWT and role-based authorization for Admin, Manager, Staff, and Tenant.  
 Audit logging is included for important actions, and data is validated both on the backend (FluentValidation) and frontend.
-
----
 
 ## CI/CD and deployment
 
@@ -37,8 +90,6 @@ Audit logging is included for important actions, and data is validated both on t
 
 Stable releases tag both images with `vMAJOR.MINOR.PATCH` and `latest`. The API image is published but not hosted by this repository. See [VERSIONING.md](.github/VERSIONING.md) for the release checklist.
 
----
-
 ## Project structure
 
 - **backend/**  
@@ -47,19 +98,19 @@ Stable releases tag both images with `vMAJOR.MINOR.PATCH` and `latest`. The API 
 - **frontend/**  
   Contains the React + TypeScript frontend application. It includes Redux store configuration, RTK Query API slices, React components, pages for each feature, layout elements such as navbar and sidebar, and small utility libraries for authentication, role handling, and storage.
 
-- **.github/**
-  Contains agent guidelines (`AGENTS.md`), code ownership (`CODEOWNERS`), Dependabot configuration (`dependabot.yml`), and CI, CodeQL, pull-request, and release workflows in `workflows/`.
+- **.devcontainer/**  
+  Defines the Codespaces and VS Code development container with .NET 10, Node.js 26, forwarded ports, and installed dependencies.
 
----
+- **.github/**  
+  Contains agent guidelines (`AGENTS.md`), code ownership (`CODEOWNERS`), Dependabot configuration (`dependabot.yml`), issue and pull request templates, community policies, and CI, CodeQL, pull-request, and release workflows in `workflows/`.
 
 ## Prerequisites
 
 - [.NET SDK 10](https://dotnet.microsoft.com/download) (the exact SDK is pinned in `global.json`)
 - [Node.js 26](https://nodejs.org/) (see `frontend/.nvmrc`; run `nvm use` in `frontend/`)
+- [Docker](https://www.docker.com/) (optional, for Compose)
 
 SQLite requires no external server; `app.db` is created and migrated on startup.
-
----
 
 ## Features
 
@@ -92,8 +143,6 @@ SQLite requires no external server; `app.db` is created and migrated on startup.
 - **Analytics and exports**: The dashboard shows occupancy, revenue trends, expiring leases, and maintenance status. Filtered lists can be exported as CSV.
 - **Quality gates**: Playwright covers accessibility and visual regression, and CI checks that committed API types match the backend OpenAPI document.
 
----
-
 ## Authentication & Roles
 
 The system defines four roles:
@@ -105,14 +154,30 @@ The system defines four roles:
 
 Policies enforce these roles at the API level, while the frontend also gates features with a `RoleGate` component.
 
----
-
 ## API
 
 The backend exposes REST endpoints for authentication, properties, units, tenants, leases, payments, maintenance, audit logs, global search, analytics, and CSV exports. In development, the OpenAPI document is served at `/openapi/v1.json` and the Scalar API reference at `/scalar/v1`.
-Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsController`) and supports standard CRUD operations.
 
----
+<details>
+<summary>Endpoint groups</summary>
+
+| Group | Route |
+| --- | --- |
+| Authentication | `/api/auth` |
+| Properties | `/api/properties` |
+| Units | `/api/units` |
+| Tenants | `/api/tenants` |
+| Leases | `/api/leases` |
+| Payments | `/api/payments` |
+| Maintenance | `/api/maintenance` |
+| Dashboard and analytics | `/api/dashboard` |
+| Global search | `/api/search` |
+| CSV exports | `/api/exports` |
+| Audit logs | `/api/admin/audit` |
+
+</details>
+
+Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsController`) and supports standard CRUD operations.
 
 ## Database
 
@@ -120,8 +185,6 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 - EF Core manages the schema and relationships.
 - On startup, the application seeds default data including an admin account and sample records.
 - Entities include `User`, `Property`, `Unit`, `Tenant`, `Lease`, `Payment`, and `MaintenanceRequest`.
-
----
 
 ## Frontend
 
@@ -131,21 +194,15 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 - Role-based UI components hide or show features based on the logged-in user’s role.
 - Styled with **TailwindCSS**, ensuring clean and accessible UI.
 
----
-
 ## Validation
 
 - **Backend** uses FluentValidation for DTOs, enforcing rules such as required fields, length checks, and email format.
 - **Frontend** also performs client-side validation before sending data, helping reduce invalid requests.
 
----
-
 ## Error handling
 
 - Backend uses a global error handling middleware that converts exceptions into proper JSON error responses.
 - Frontend interprets these responses and shows validation messages or error alerts.
-
----
 
 ## Running locally
 
@@ -162,7 +219,7 @@ dotnet run --project backend/api/backend.csproj --urls http://127.0.0.1:5180
 Vite runs on `http://127.0.0.1:5173` and proxies `/api` to the backend.
 Development seeds an administrator account: `admin` / `Admin@12345`.
 
----
+The repository includes a devcontainer (`.devcontainer/devcontainer.json`). Open it with the Codespaces badge above or use VS Code’s “Reopen in Container”; it installs .NET 10, Node.js 26, and project dependencies.
 
 ## Running with Docker Compose
 
@@ -175,11 +232,20 @@ Nginx, and persists the SQLite database in a named volume.
 3. Run `docker compose up --build`.
 4. Open `http://127.0.0.1:8080` (or the configured `HTTP_PORT`).
 
+<details>
+<summary>Environment variables</summary>
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `JWT_KEY` | Yes | JWT signing key; at least 32 characters. |
+| `SEED_ADMIN_PASSWORD` | Yes | Password for the seeded administrator. |
+| `HTTP_PORT` | No | Host port for the frontend; defaults to `8080`. |
+
+</details>
+
 The API is not published directly to the host. Stop the stack with
 `docker compose down`; the named database volume is retained. Use
 `docker compose down --volumes` only when intentionally deleting local data.
-
----
 
 ## Formatting
 
@@ -190,9 +256,7 @@ npm run format:check
 npm run format:dotnet:check
 ```
 
-See `.github/CONTRIBUTING.md`, `.github/ACCESSIBILITY.md`, and `.github/SECURITY.md` for contribution, accessibility, and security policies.
-
----
+See `.github/CONTRIBUTING.md`, `.github/ACCESSIBILITY.md`, `.github/SECURITY.md`, and `.github/CODE_OF_CONDUCT.md` for contribution, accessibility, security, and community policies.
 
 ## Testing
 
@@ -217,8 +281,6 @@ npm run test:visual
 # Frontend end-to-end tests (Playwright)
 npm run test:e2e
 ```
-
----
 
 ## Notes
 
