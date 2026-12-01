@@ -155,6 +155,8 @@ public class LeaseService : ILeaseService
 
     public async Task<bool> DeleteAsync(int id, string actor)
     {
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var repo = _uow.GetRepository<Lease>();
         var existing = await repo.GetByIdAsync(id);
         if (existing is null) return false;
@@ -166,6 +168,9 @@ public class LeaseService : ILeaseService
         await _uow.SaveChangesAsync();
 
         await _audit.WriteAsync(actor, "Deleted", nameof(Lease), id, $"Lease {id} deleted");
+
+        if (transaction is not null)
+            await transaction.CommitAsync();
 
         return true;
     }

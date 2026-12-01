@@ -61,7 +61,8 @@ public class UnitService : IUnitService
 
     public async Task<UnitReadDto> CreateAsync(UnitCreateDto dto, string actor)
     {
-        // Ensure property exists
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var propExists = await _uow.Properties.Query().AnyAsync(p => p.Id == dto.PropertyId);
         if (!propExists) throw new ArgumentException("Property does not exist.");
 
@@ -71,11 +72,16 @@ public class UnitService : IUnitService
 
         await _audit.WriteAsync(actor, "Created", nameof(Unit), entity.Id, $"Unit {entity.UnitNumber} @ Property {entity.PropertyId}");
 
+        if (transaction is not null)
+            await transaction.CommitAsync();
+
         return await ToReadDtoAsync(entity);
     }
 
     public async Task<UnitReadDto?> UpdateAsync(int id, UnitUpdateDto dto, string actor)
     {
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var existing = await _uow.Units.GetByIdAsync(id);
         if (existing is null) return null;
 
@@ -96,6 +102,9 @@ public class UnitService : IUnitService
 
         await _audit.WriteAsync(actor, "Updated", nameof(Unit), existing.Id, $"Unit {existing.UnitNumber} updated");
 
+        if (transaction is not null)
+            await transaction.CommitAsync();
+
         return await ToReadDtoAsync(existing);
     }
 
@@ -113,6 +122,8 @@ public class UnitService : IUnitService
 
     public async Task<bool> DeleteAsync(int id, string actor)
     {
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var existing = await _uow.Units.GetByIdAsync(id);
         if (existing is null) return false;
 
@@ -125,6 +136,10 @@ public class UnitService : IUnitService
         _uow.Units.Remove(existing);
         await _uow.SaveChangesAsync();
         await _audit.WriteAsync(actor, "Deleted", nameof(Unit), id, $"Unit {existing.UnitNumber} deleted");
+
+        if (transaction is not null)
+            await transaction.CommitAsync();
+
         return true;
     }
 }

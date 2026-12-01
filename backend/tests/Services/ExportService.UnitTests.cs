@@ -1,6 +1,7 @@
 using backend.Dtos.Common;
 using backend.Dtos.Exports;
 using backend.Dtos.Properties;
+using backend.Dtos.Units;
 using backend.Repositories.Interfaces;
 using backend.Services.Implementations;
 using backend.Services.Interfaces;
@@ -98,6 +99,34 @@ public class ExportServiceUnitTests
             CancellationToken.None);
 
         result.Content.Should().Contain("'=HYPERLINK");
+    }
+
+    [Fact]
+    public async Task ExportAsync_DoesNotEscapeNegativeNumbers()
+    {
+        _units.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<int?>()))
+            .ReturnsAsync(new PagedResult<UnitReadDto>
+            {
+                Items =
+                [
+                    new UnitReadDto
+                    {
+                        Id = 1,
+                        PropertyId = 1,
+                        UnitNumber = "A1",
+                        Rent = -100.50m
+                    }
+                ],
+                Total = 1
+            });
+
+        var result = await CreateService().ExportAsync(
+            "units",
+            new ExportQuery(),
+            CancellationToken.None);
+
+        result.Content.Should().Contain(",-100.50,");
+        result.Content.Should().NotContain("'-100.50");
     }
 
     private ExportService CreateService()
