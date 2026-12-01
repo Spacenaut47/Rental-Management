@@ -7,6 +7,14 @@ test.describe("Authentication", () => {
     await expect(page.locator("header")).toContainText("Hi, admin");
   });
 
+  test("keeps the session after reloading the page", async ({ page }) => {
+    await uiLogin(page);
+    await page.reload();
+
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await expect(page.locator("header")).toContainText("Hi, admin");
+  });
+
   test("logs in with an email address", async ({ page }) => {
     await page.goto("/login");
     await page.getByPlaceholder("Username or Email").fill("admin@local.test");
@@ -21,6 +29,20 @@ test.describe("Authentication", () => {
     await page.getByPlaceholder("Password").fill("wrong-password");
     await page.getByRole("button", { name: "Sign In" }).click();
     await expect(page.getByText("Invalid credentials.")).toBeVisible();
+  });
+
+  test("explains when the backend is unavailable during login", async ({ page }) => {
+    await page.route("**/api/auth/login", (route) => route.abort("failed"));
+    await page.goto("/login");
+    await page.getByPlaceholder("Username or Email").fill("admin");
+    await page.getByPlaceholder("Password").fill("test-password");
+    await page.getByRole("button", { name: "Sign In" }).click();
+
+    await expect(page.getByRole("alert")).toContainText(
+      "Unable to connect to the server. Please make sure the backend is running and try again.",
+    );
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
   });
 
   test("logs out and returns to the login page", async ({ page }) => {

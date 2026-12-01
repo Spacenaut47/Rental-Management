@@ -11,6 +11,12 @@ describe("getErrorMessage", () => {
     expect(getErrorMessage("Network down.")).toBe("Network down.");
   });
 
+  it("explains when the backend cannot be reached", () => {
+    expect(getErrorMessage({ status: "FETCH_ERROR", error: "TypeError: Failed to fetch" })).toBe(
+      "Unable to connect to the server. Please make sure the backend is running and try again.",
+    );
+  });
+
   it("reads ProblemDetails validation errors", () => {
     const error = {
       status: 400,
