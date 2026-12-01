@@ -47,7 +47,7 @@ jobs:
           fi
 
   deploy-frontend:
-    name: Deploy frontend to Netlify
+    name: Deploy frontend and Storybook to Netlify
     needs: [validate, verify-release-tag]
     runs-on: ubuntu-latest
     permissions:
@@ -69,6 +69,9 @@ jobs:
       - name: Build frontend
         run: npm --prefix frontend run build
 
+      - name: Build Storybook
+        run: npm --prefix frontend run build:storybook
+
       - name: Deploy frontend to Netlify
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
@@ -88,6 +91,27 @@ jobs:
             --no-build \
             --dir frontend/dist \
             --site "$NETLIFY_SITE_ID" \
+            --message "Release ${GITHUB_REF_NAME}"
+
+      - name: Deploy Storybook to Netlify
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_STORYBOOK_SITE_ID: ${{ vars.NETLIFY_STORYBOOK_SITE_ID }}
+        run: |
+          if [[ -z "$NETLIFY_AUTH_TOKEN" ]]; then
+            echo "::error::Add NETLIFY_AUTH_TOKEN as a repository Actions secret."
+            exit 1
+          fi
+          if [[ -z "$NETLIFY_STORYBOOK_SITE_ID" ]]; then
+            echo "::error::Add NETLIFY_STORYBOOK_SITE_ID as a repository Actions variable."
+            exit 1
+          fi
+
+          npx --yes netlify-cli@27.22.0 deploy \
+            --prod \
+            --no-build \
+            --dir frontend/storybook-static \
+            --site "$NETLIFY_STORYBOOK_SITE_ID" \
             --message "Release ${GITHUB_REF_NAME}"
 
   publish-images:

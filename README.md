@@ -4,6 +4,7 @@
 [![CodeQL](https://github.com/Spacenaut47/Rental-Management/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/Spacenaut47/Rental-Management/actions/workflows/codeql.yml)
 [![Release](https://img.shields.io/github/v/release/Spacenaut47/Rental-Management?sort=semver)](https://github.com/Spacenaut47/Rental-Management/releases/latest)
 [![Netlify](https://img.shields.io/badge/deployed-Netlify-00C7B7?logo=netlify&logoColor=white)](https://rental-management-frontend.netlify.app)
+[![Storybook](https://img.shields.io/badge/Storybook-live-FF4785?logo=storybook&logoColor=white)](https://rental-management-storybook.netlify.app)
 [![API image](https://img.shields.io/badge/GHCR-API-2496ED?logo=github&logoColor=white)](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-api)
 [![Frontend image](https://img.shields.io/badge/GHCR-Frontend-2496ED?logo=github&logoColor=white)](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-frontend)
 
@@ -81,9 +82,10 @@ Audit logging is included for important actions, and data is validated both on t
 | [CI](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/ci.yml) | Push to `main`, nightly, manual | Runs the full validation suite: backend tests, frontend format/lint/build/unit/coverage, API drift, Storybook, Playwright E2E and visual regression, Compose smoke tests, and container image scans. |
 | [PR](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/pr.yml) | Pull requests to `main` | Runs the same validation suite before merge. |
 | [CodeQL](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/codeql.yml) | Push and pull requests to `main`, weekly | Static analysis for GitHub Actions, C#, and JavaScript/TypeScript. |
-| [Release](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/release.yml) | `v*` tag push | Re-validates the tagged commit, deploys the frontend to Netlify, publishes both images to GHCR, and creates the GitHub Release with categorized notes. |
+| [Release](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/release.yml) | `v*` tag push | Re-validates the tagged commit, deploys the frontend and Storybook to Netlify, publishes both images to GHCR, and creates the GitHub Release with categorized notes. |
 
 - **Frontend deployment:** [rental-management-frontend.netlify.app](https://rental-management-frontend.netlify.app)
+- **Storybook:** [rental-management-storybook.netlify.app](https://rental-management-storybook.netlify.app)
 - **API image:** [`ghcr.io/spacenaut47/rental-management-api`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-api)
 - **Frontend image:** [`ghcr.io/spacenaut47/rental-management-frontend`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-frontend)
 - **Releases:** [github.com/Spacenaut47/Rental-Management/releases](https://github.com/Spacenaut47/Rental-Management/releases)
@@ -193,6 +195,7 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 - Features include login, register, protected routes, dashboards, and CRUD pages for all main entities.
 - Role-based UI components hide or show features based on the logged-in user’s role.
 - Styled with **TailwindCSS**, ensuring clean and accessible UI.
+- Component stories live in `frontend/src/stories/`; run `npm run storybook` to open them locally, or browse the [hosted Storybook](https://rental-management-storybook.netlify.app).
 
 ## Validation
 
