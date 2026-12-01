@@ -60,6 +60,22 @@ test.describe("Units and leases", () => {
     await expect(page.locator("li", { hasText: unit.unitNumber })).toHaveCount(0);
   });
 
+  test("edits a unit from the UI and shows the updated value", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const unit = await createUnit(request, token, property.id);
+    const updatedNumber = unique("UpdatedUnit");
+
+    await uiLogin(page);
+    await page.goto("/units");
+    await page.getByRole("button", { name: `Edit unit ${unit.unitNumber}` }).click();
+    await page.locator("#unit-number").fill(updatedNumber);
+    await page.getByRole("button", { name: "Save Unit" }).click();
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("li", { hasText: updatedNumber })).toBeVisible();
+  });
+
   test("creates a lease from the UI and lists it", async ({ page, request }) => {
     const token = await apiLogin(request);
     const property = await createProperty(request, token);
@@ -156,6 +172,26 @@ test.describe("Units and leases", () => {
     });
     expect(overlap.status()).toBe(409);
     expect((await overlap.json()).detail).toContain("overlapping");
+  });
+
+  test("shows the overlap conflict in the lease form", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const unit = await createUnit(request, token, property.id);
+    const tenant = await createTenant(request, token);
+    await createLease(request, token, unit.id, tenant.id);
+
+    await uiLogin(page);
+    await page.goto("/leases");
+    await page.getByRole("button", { name: "Add Lease" }).click();
+    await page.selectOption("#lease-unit-select", String(unit.id));
+    await page.selectOption("#lease-tenant-select", String(tenant.id));
+    await page.locator("#lease-start").fill(futureStart());
+    await page.locator("#lease-end").fill(futureEnd());
+    await page.getByRole("button", { name: "Create Lease" }).click();
+
+    await expect(page.getByRole("alert")).toContainText("overlapping");
+    await expect(page.getByRole("dialog")).toBeVisible();
   });
 
   test("rejects invalid lease references and date order", async ({ request }) => {

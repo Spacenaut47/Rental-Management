@@ -40,6 +40,19 @@ test.describe("Authentication", () => {
     await expect(page.getByRole("button", { name: "Register" })).toBeDisabled();
   });
 
+  test("registers through the UI and signs in as a tenant", async ({ page }) => {
+    const username = unique("ui-tenant");
+    await page.goto("/register");
+    await page.getByLabel("Username").fill(username);
+    await page.getByLabel("Email").fill(`${username}@test.local`);
+    await page.getByLabel("Password").fill("Tenant@12345");
+    await page.getByRole("button", { name: "Register" }).click();
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator("header")).toContainText(username);
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  });
+
   test("API login returns a usable bearer token", async ({ request }) => {
     const token = await apiLogin(request);
     const response = await request.get("/api/auth/me", { headers: authHeaders(token) });
