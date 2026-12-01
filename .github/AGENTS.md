@@ -10,7 +10,9 @@
 - `global.json` — pinned .NET SDK.
 - `.gitattributes` — line-ending and binary-file rules.
 - `.github/CODEOWNERS` — code ownership.
-- `.github/dependabot.yml` — weekly npm and NuGet dependency updates.
+- `.github/workflows` — CI, pull-request validation, CodeQL, and shared validation workflows.
+- `.github/dependabot.yml` — weekly updates for npm, NuGet, GitHub Actions, and Docker images.
+- `compose.yaml` — local API/frontend containers and persistent SQLite storage.
 
 ## Working rules
 
@@ -32,19 +34,21 @@ Run from `frontend`:
 
 ```bash
 npm ci
-npm run lint
-npm run build
-npm run test:unit
+npm run check
+npm run test:coverage
+npm run check:api
 npm run test:e2e
 ```
 
 `npm run dev` starts the API on `http://127.0.0.1:5180` and Vite on `http://127.0.0.1:5173`.
+`npm run check:api` starts the API if needed and verifies the generated client types.
+Docker Compose integration and image vulnerability scans run in GitHub Actions.
 
 ## Definition of done
 
 - Backend tests: `0` failures.
 - Frontend unit tests: `0` failures.
-- Playwright E2E: `0` failures.
+- Playwright E2E and visual regression: `0` failures (Linux snapshots are required for CI).
 - `npm run build` and `npm run lint`: clean.
 - Working tree is clean after the commit.
-- Release commits are tagged `vX.Y`.
+- Follow [VERSIONING.md](VERSIONING.md) for release numbering and tagging; stable tags use `vMAJOR.MINOR.PATCH`.

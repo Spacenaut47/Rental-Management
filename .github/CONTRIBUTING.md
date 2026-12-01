@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - .NET 10 SDK
-- Node.js 26 or newer
+- Node.js 26 (see `frontend/.nvmrc` and the `engines` field in `frontend/package.json`)
 - Git
 
 ## Setup
@@ -29,17 +29,20 @@ The frontend runs on `http://127.0.0.1:5173` and proxies `/api` to the backend o
 
 ## Before opening a pull request
 
-Run the full local gate from `frontend`:
+Run the relevant checks before opening a pull request:
 
 ```bash
-npm run fix
 npm run check
 npm run check:api
 npm run test:coverage
 npm run test:e2e
 ```
 
-`npm run fix` applies Prettier, `dotnet format`, and ESLint fixes. `npm run check` verifies formatting, backend formatting, lint, build, unit tests, and Storybook.
+`npm run check` verifies formatting, backend formatting, lint, build, unit tests,
+and Storybook. `npm run check:api` starts the backend when needed.
+`npm run test:e2e` includes the visual regression specs and starts the API and
+Vite through Playwright's web server configuration. Use `npm run fix` only when
+you intend to apply formatting and lint fixes.
 
 ## API changes
 
@@ -54,7 +57,11 @@ Do not edit the generated file by hand.
 
 ## Continuous integration
 
-GitHub Actions validates pushes to `main` and pull requests against `main`. Visual snapshots are platform-specific; regenerate them on Linux before enabling visual regression in CI.
+GitHub Actions validates pushes to `main`/`master`, pull requests against
+`main`, nightly scheduled runs, and manual dispatches. CI also builds the Docker
+Compose stack, smoke-tests the frontend and proxied API, and scans both images.
+Visual snapshots are platform-specific; regenerate the Linux snapshots when the
+approved UI changes.
 
 ## Pull requests
 
@@ -65,4 +72,6 @@ GitHub Actions validates pushes to `main` and pull requests against `main`. Visu
 
 ## Releases
 
-Releases are tagged from `main` and follow semantic versioning. Use `vX.Y.Z` tags and include the release notes in the tag message.
+Releases are made from `main` and follow the policy in
+[VERSIONING.md](VERSIONING.md). Use a `vMAJOR.MINOR.PATCH` tag and publish the
+verified changes with release notes.

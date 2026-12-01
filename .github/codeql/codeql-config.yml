@@ -1,0 +1,19 @@
+name: Rental Management CodeQL config
+
+queries:
+  - uses: security-extended
+
+paths:
+  - backend
+  - frontend
+  - .github/workflows
+
+paths-ignore:
+  - "**/bin/**"
+  - "**/obj/**"
+  - "frontend/dist/**"
+  - "frontend/storybook-static/**"
+  - "frontend/coverage/**"
+  - "frontend/test-results/**"
+  - "frontend/playwright-report/**"
+  - "frontend/src/types/api.generated.ts"

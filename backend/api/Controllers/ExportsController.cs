@@ -20,7 +20,6 @@ public class ExportsController : ControllerBase
 
     [HttpGet("audit")]
     [Authorize(Policy = Policies.AdminOnly)]
-    [Produces("text/csv")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public Task<IActionResult> ExportAudit(
         [FromQuery] ExportQuery query,
@@ -28,7 +27,6 @@ public class ExportsController : ControllerBase
         => Export("audit", query, cancellationToken);
 
     [HttpGet("{entity}")]
-    [Produces("text/csv")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Export(

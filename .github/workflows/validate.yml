@@ -10,12 +10,13 @@ jobs:
   backend:
     name: Backend
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/dotnet/sdk:10.0
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          persist-credentials: false
 
       - name: Cache NuGet packages
         uses: actions/cache@v6
@@ -39,18 +40,47 @@ jobs:
       - name: Publish
         run: dotnet publish backend/api/backend.csproj --configuration Release --output backend-publish
 
+      - name: Smoke test published API
+        working-directory: backend-publish
+        run: |
+          ASPNETCORE_ENVIRONMENT=Development \
+          ConnectionStrings__DefaultConnection="Data Source=backend-smoke.db;" \
+            dotnet backend.dll --urls http://127.0.0.1:5181 > backend-smoke.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          attempt=1
+          while [ "$attempt" -le 60 ]; do
+            if curl --fail --silent --show-error http://127.0.0.1:5181/openapi/v1.json > /dev/null; then
+              exit 0
+            fi
+            if ! kill -0 "$pid" 2>/dev/null; then
+              cat backend-smoke.log
+              exit 1
+            fi
+            sleep 1
+            attempt=$((attempt + 1))
+          done
+          cat backend-smoke.log
+          exit 1
+
       - name: Upload backend artifact
         uses: actions/upload-artifact@v7
         with:
           name: backend-artifact
           path: backend-publish
           retention-days: 7
+          if-no-files-found: error
 
   frontend:
     name: Frontend
     runs-on: ubuntu-latest
+    container:
+      image: node:26-bookworm
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -73,6 +103,13 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-playwright-
+
       - name: Format check
         working-directory: frontend
         run: npm run format:check
@@ -89,11 +126,7 @@ jobs:
         working-directory: frontend
         run: npm run build
 
-      - name: Unit tests
-        working-directory: frontend
-        run: npm run test:unit
-
-      - name: Coverage
+      - name: Unit tests and coverage
         working-directory: frontend
         run: npm run test:coverage
 
@@ -119,14 +152,11 @@ jobs:
             echo "available=false" >> "$GITHUB_OUTPUT"
             echo "::warning::Linux visual snapshots are missing; visual tests are skipped until they are committed."
           fi
-
-      - name: Visual regression
-        if: steps.snapshots.outputs.available == 'true'
-        working-directory: frontend
-        run: npm run test:visual
+        shell: bash
 
       - name: E2E tests
         working-directory: frontend
+        timeout-minutes: 25
         env:
           SNAPSHOTS_AVAILABLE: ${{ steps.snapshots.outputs.available }}
         run: |
@@ -136,9 +166,111 @@ jobs:
             npm run test:e2e -- --grep-invert "Visual regression"
           fi
 
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-artifacts
+          path: |
+            frontend/test-results
+            frontend/playwright-report
+          retention-days: 7
+          if-no-files-found: warn
+
       - name: Upload frontend artifact
         uses: actions/upload-artifact@v7
         with:
           name: frontend-artifact
           path: frontend/dist
           retention-days: 7
+          if-no-files-found: error
+
+  yaml:
+    name: YAML
+    runs-on: ubuntu-latest
+    container:
+      image: python:3.13-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install linters
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl tar
+          curl --fail --location \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output /tmp/actionlint.tar.gz
+          tar -xzf /tmp/actionlint.tar.gz -C /usr/local/bin actionlint
+          python -m pip install --quiet yamllint==1.37.1
+
+      - name: Lint YAML
+        run: |
+          actionlint -color .github/workflows/*.yml
+          yamllint -f github .github .yamllint.yml compose.yaml
+
+  containers:
+    name: Container integration and scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Create temporary application secrets
+        run: |
+          jwt_key="$(openssl rand -base64 48)"
+          seed_admin_password="$(openssl rand -base64 32)"
+          echo "::add-mask::$jwt_key"
+          echo "::add-mask::$seed_admin_password"
+          {
+            echo "JWT_KEY=$jwt_key"
+            echo "SEED_ADMIN_PASSWORD=$seed_admin_password"
+          } >> "$GITHUB_ENV"
+
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+
+      - name: Build and start application containers
+        run: docker compose up --build --detach
+
+      - name: Smoke test frontend and proxied API
+        run: |
+          get_http_status() {
+            curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "$1" || true
+          }
+          for attempt in {1..60}; do
+            frontend_status=$(get_http_status http://127.0.0.1:8080/)
+            api_status=$(get_http_status http://127.0.0.1:8080/api/auth/me)
+            if [ "$frontend_status" = "200" ] && [ "$api_status" = "401" ]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+
+      - name: Scan API image for critical vulnerabilities
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$HOME/.cache/trivy:/root/.cache/" \
+            aquasec/trivy:0.76.2 image \
+            --exit-code 1 --severity CRITICAL --ignore-unfixed --scanners vuln \
+            rental-management-api:local
+
+      - name: Scan frontend image for critical vulnerabilities
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$HOME/.cache/trivy:/root/.cache/" \
+            aquasec/trivy:0.76.2 image \
+            --exit-code 1 --severity CRITICAL --ignore-unfixed --scanners vuln \
+            rental-management-frontend:local
+
+      - name: Stop application containers
+        if: always()
+        run: docker compose down --volumes --remove-orphans

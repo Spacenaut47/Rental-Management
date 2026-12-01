@@ -139,6 +139,23 @@ Development seeds an administrator account: `admin` / `Admin@12345`.
 
 ---
 
+## Running with Docker Compose
+
+Docker Compose builds the API and frontend images, routes `/api` requests through
+Nginx, and persists the SQLite database in a named volume.
+
+1. Copy `.env.example` to `.env`.
+2. Set `JWT_KEY` to a unique random value of at least 32 characters and set a
+   unique `SEED_ADMIN_PASSWORD`.
+3. Run `docker compose up --build`.
+4. Open `http://127.0.0.1:8080` (or the configured `HTTP_PORT`).
+
+The API is not published directly to the host. Stop the stack with
+`docker compose down`; the named database volume is retained. Use
+`docker compose down --volumes` only when intentionally deleting local data.
+
+---
+
 ## Formatting
 
 ```bash

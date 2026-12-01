@@ -76,6 +76,7 @@ export type LeaseReadDto = {
 };
 
 export type LeaseUpdateDto = {
+    isActive?: boolean;
     unitId: number | string;
     tenantId: number | string;
     startDateUtc: string;

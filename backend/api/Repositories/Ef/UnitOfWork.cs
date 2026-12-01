@@ -1,6 +1,9 @@
 using backend.Data;
 using backend.Domain.Entities;
 using backend.Repositories.Interfaces;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using System.Data;
 
 namespace backend.Repositories.Ef;
 
@@ -24,6 +27,11 @@ public class UnitOfWork : IUnitOfWork
     public IGenericRepository<T> GetRepository<T>() where T : class => new GenericRepository<T>(_db);
 
     public Task<int> SaveChangesAsync() => _db.SaveChangesAsync();
+
+    public async Task<IDbContextTransaction?> BeginTransactionAsync(
+        IsolationLevel isolationLevel = IsolationLevel.Serializable,
+        CancellationToken cancellationToken = default)
+        => await _db.Database.BeginTransactionAsync(isolationLevel, cancellationToken);
 
     public ValueTask DisposeAsync() => _db.DisposeAsync();
 }

@@ -6,7 +6,7 @@ const backendURL = process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5180"
 export default defineConfig({
   testDir: "./tests",
   fullyParallel: true,
-  workers: process.env.CI ? 4 : 8,
+  workers: process.env.CI ? 10 : 8,
   forbidOnly: true,
   retries: process.env.CI ? 1 : 0,
   timeout: 120_000,
@@ -23,6 +23,10 @@ export default defineConfig({
       url: `${backendURL}/openapi/v1.json`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
+      env: {
+        ...process.env,
+        RateLimiting__LoginPermitsPerMinute: "200",
+      },
     },
     {
       command: "npm run vite",

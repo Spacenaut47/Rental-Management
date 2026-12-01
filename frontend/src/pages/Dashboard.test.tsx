@@ -27,7 +27,7 @@ const analytics = {
   maintenanceByStatus: [{ status: "Open", count: 2 }],
 };
 
-function stubDashboard() {
+function stubDashboard(analyticsData = analytics) {
   return stubApi({
     "/api/dashboard/summary": {
       properties: 3,
@@ -39,7 +39,7 @@ function stubDashboard() {
       totalPayments: 4500,
       monthlyRent: 1200,
     },
-    "/api/dashboard/analytics": analytics,
+    "/api/dashboard/analytics": analyticsData,
   });
 }
 
@@ -78,5 +78,14 @@ describe("Dashboard", () => {
         (input instanceof Request ? input.url : String(input)).includes("days=90"),
       ),
     ).toBe(true);
+  });
+
+  it("reports new revenue instead of zero growth when the previous period is empty", async () => {
+    stubDashboard({ ...analytics, collected: 14459.75, previousCollected: 0, changePercent: 0 });
+    renderWithProviders(<Dashboard />);
+
+    expect(
+      await screen.findByText("$14,459.75 collected · New revenue vs previous period"),
+    ).toBeInTheDocument();
   });
 });
