@@ -1,0 +1,30 @@
+{
+  "name": "Rental Management",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:1-10.0",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "26"
+    }
+  },
+  "forwardPorts": [5173, 5180],
+  "portsAttributes": {
+    "5173": {
+      "label": "Vite"
+    },
+    "5180": {
+      "label": "API"
+    }
+  },
+  "postCreateCommand": "dotnet restore backend/rental-management.sln && npm ci --prefix frontend",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-dotnettools.csdevkit",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "bradlc.vscode-tailwindcss",
+        "vitest.explorer"
+      ]
+    }
+  }
+}
