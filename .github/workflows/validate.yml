@@ -103,6 +103,9 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Restore .NET dependencies
+        run: dotnet restore backend/rental-management.sln
+
       - name: Cache Playwright browsers
         uses: actions/cache@v6
         with:
