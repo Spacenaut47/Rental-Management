@@ -67,11 +67,16 @@ approved UI changes.
 
 - Keep changes focused and include tests for behavior changes.
 - Preserve existing accessible names, DOM ids, and public routes unless the change is intentional.
+- Apply the most relevant release-note label (`breaking-change`, `bug`, `enhancement`, `documentation`, or `dependencies`) and use a clear, user-facing title.
 - Update `README.md`, `ACCESSIBILITY.md`, or `.github/SECURITY.md` when the change affects those areas.
 - Do not commit secrets, generated build output, or local database files.
 
 ## Releases
 
 Releases are made from `main` and follow the policy in
-[VERSIONING.md](VERSIONING.md). Use a `vMAJOR.MINOR.PATCH` tag and publish the
-verified changes with release notes.
+[VERSIONING.md](VERSIONING.md). Push an annotated `vMAJOR.MINOR.PATCH` tag to
+trigger full validation, production deployment of the frontend to Netlify,
+publishing of the API and frontend images to GHCR, and automatic GitHub Release
+creation with categorized notes from merged pull requests. Netlify deployment
+uses the `NETLIFY_AUTH_TOKEN` Actions secret and `NETLIFY_SITE_ID` Actions
+variable documented in [VERSIONING.md](VERSIONING.md).

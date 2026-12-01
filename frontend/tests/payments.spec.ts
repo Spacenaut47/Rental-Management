@@ -36,6 +36,28 @@ test.describe("Payments", () => {
     await expect(page.getByText("Total paid: ₹321.5")).toBeVisible();
   });
 
+  test("deletes a payment from the UI and refreshes the total", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const lease = await leaseFixture(request, token);
+    const created = await request.post("/api/payments", {
+      headers: authHeaders(token),
+      data: { leaseId: lease.id, amount: 125.5, method: 1 },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    const payment = await created.json();
+
+    await uiLogin(page);
+    await page.goto("/payments");
+    await page.getByRole("button", { name: "Filter payments" }).click();
+    await page.selectOption("#payments-leaseId", String(lease.id));
+    await page.getByRole("button", { name: "Load payments" }).click();
+    await page.getByRole("button", { name: `Delete payment ${payment.id}` }).click();
+    await page.getByRole("button", { name: "Confirm delete" }).click();
+
+    await expect(page.locator("li", { hasText: `Payment #${payment.id}` })).toHaveCount(0);
+    await expect(page.getByText("Total paid: ₹0")).toBeVisible();
+  });
+
   test("lists leases in the payment selector", async ({ page, request }) => {
     const token = await apiLogin(request);
     const lease = await leaseFixture(request, token);

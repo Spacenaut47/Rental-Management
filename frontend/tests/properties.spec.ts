@@ -30,6 +30,37 @@ test.describe("Properties", () => {
     ).toBe(true);
   });
 
+  test("keeps the create form open and shows a server error when saving fails", async ({
+    page,
+  }) => {
+    await page.route("**/api/properties", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+
+      await route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({ message: "Property name already exists." }),
+      });
+    });
+
+    await uiLogin(page);
+    await page.goto("/properties");
+    await page.getByRole("button", { name: "Add Property" }).click();
+    await page.fill("#prop-name", unique("Duplicate Property"));
+    await page.fill("#prop-addr1", "3 Main Street");
+    await page.fill("#prop-city", "Chicago");
+    await page.fill("#prop-state", "IL");
+    await page.fill("#prop-zip", "60601");
+    await page.fill("#prop-country", "USA");
+    await page.getByRole("button", { name: "Create Property" }).click();
+
+    await expect(page.getByRole("alert")).toContainText("Property name already exists.");
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+
   test("deletes a property from the UI after confirmation", async ({ page, request }) => {
     const token = await apiLogin(request);
     const property = await createProperty(request, token);

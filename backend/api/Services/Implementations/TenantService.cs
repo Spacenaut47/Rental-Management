@@ -65,6 +65,8 @@ public class TenantService : ITenantService
 
     public async Task<TenantReadDto> CreateAsync(TenantCreateDto dto, string actor)
     {
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var normalizedEmail = dto.Email.Trim().ToUpperInvariant();
         var exists = await _uow.GetRepository<Tenant>().Query().AnyAsync(t => t.NormalizedEmail == normalizedEmail);
         if (exists)
@@ -78,11 +80,16 @@ public class TenantService : ITenantService
 
         await _audit.WriteAsync(actor, "Created", nameof(Tenant), entity.Id, $"{entity.FirstName} {entity.LastName}");
 
+        if (transaction is not null)
+            await transaction.CommitAsync();
+
         return _mapper.Map<TenantReadDto>(entity);
     }
 
     public async Task<TenantReadDto?> UpdateAsync(int id, TenantUpdateDto dto, string actor)
     {
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var repo = _uow.GetRepository<Tenant>();
         var existing = await repo.GetByIdAsync(id);
         if (existing is null) return null;
@@ -102,11 +109,16 @@ public class TenantService : ITenantService
 
         await _audit.WriteAsync(actor, "Updated", nameof(Tenant), existing.Id, $"{existing.FirstName} {existing.LastName}");
 
+        if (transaction is not null)
+            await transaction.CommitAsync();
+
         return _mapper.Map<TenantReadDto>(existing);
     }
 
     public async Task<bool> DeleteAsync(int id, string actor)
     {
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var repo = _uow.GetRepository<Tenant>();
         var existing = await repo.GetByIdAsync(id);
         if (existing is null) return false;
@@ -120,6 +132,10 @@ public class TenantService : ITenantService
         repo.Remove(existing);
         await _uow.SaveChangesAsync();
         await _audit.WriteAsync(actor, "Deleted", nameof(Tenant), id, $"{existing.FirstName} {existing.LastName}");
+
+        if (transaction is not null)
+            await transaction.CommitAsync();
+
         return true;
     }
 }

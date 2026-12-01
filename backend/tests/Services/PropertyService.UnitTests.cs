@@ -235,5 +235,81 @@ namespace backend.Tests.Services.UnitTests
             _propRepoMock.Verify(r => r.GetByIdAsync(999), Times.Once);
             _uowMock.Verify(u => u.SaveChangesAsync(), Times.Never);
         }
+
+        [Fact]
+        public async Task DeleteAsync_Throws_WhenPropertyHasUnits()
+        {
+            var property = new Property
+            {
+                Id = 71,
+                Name = "Occupied Property",
+                AddressLine1 = "1 Main Street",
+                City = "Springfield",
+                State = "IL",
+                Zip = "62701",
+                Country = "USA"
+            };
+            var db = CreateUnusedContext(nameof(DeleteAsync_Throws_WhenPropertyHasUnits));
+            db.Properties.Add(property);
+            db.Units.Add(new Unit
+            {
+                Id = 1,
+                PropertyId = property.Id,
+                UnitNumber = "1A",
+                Bedrooms = 1,
+                Bathrooms = 1,
+                Rent = 1000,
+                SizeSqFt = 500
+            });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            _propRepoMock.Setup(r => r.GetByIdAsync(property.Id)).ReturnsAsync(property);
+            _uowMock.Setup(u => u.Units).Returns(new GenericRepository<Unit>(db));
+            var service = new PropertyService(_uowMock.Object, _mapperMock.Object);
+
+            var act = () => service.DeleteAsync(property.Id);
+
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("Cannot delete a property that still has units.");
+            _propRepoMock.Verify(r => r.Remove(It.IsAny<Property>()), Times.Never);
+            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Never);
+        }
+
+        [Fact]
+        public async Task DeleteAsync_Throws_WhenPropertyHasMaintenanceRequests()
+        {
+            var property = new Property
+            {
+                Id = 72,
+                Name = "Property With Maintenance",
+                AddressLine1 = "2 Main Street",
+                City = "Springfield",
+                State = "IL",
+                Zip = "62701",
+                Country = "USA"
+            };
+            var db = CreateUnusedContext(nameof(DeleteAsync_Throws_WhenPropertyHasMaintenanceRequests));
+            db.Properties.Add(property);
+            db.MaintenanceRequests.Add(new MaintenanceRequest
+            {
+                Id = 1,
+                PropertyId = property.Id,
+                Title = "Repair request"
+            });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            _propRepoMock.Setup(r => r.GetByIdAsync(property.Id)).ReturnsAsync(property);
+            _uowMock.Setup(u => u.Units).Returns(new GenericRepository<Unit>(db));
+            _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>())
+                .Returns(new GenericRepository<MaintenanceRequest>(db));
+            var service = new PropertyService(_uowMock.Object, _mapperMock.Object);
+
+            var act = () => service.DeleteAsync(property.Id);
+
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("Cannot delete a property with maintenance requests.");
+            _propRepoMock.Verify(r => r.Remove(It.IsAny<Property>()), Times.Never);
+            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Never);
+        }
     }
 }

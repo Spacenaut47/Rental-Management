@@ -39,6 +39,21 @@ describe("LoginPage", () => {
     expect(await screen.findByText("Invalid credentials.")).toBeInTheDocument();
   });
 
+  it("explains that the backend must be running when login cannot connect", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.login.mockReturnValue({
+      unwrap: () => Promise.reject({ status: "FETCH_ERROR", error: "TypeError: Failed to fetch" }),
+    });
+
+    const { user } = renderPage();
+    await user.click(screen.getByRole("button", { name: "Sign In" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Unable to connect to the server. Please make sure the backend is running and try again.",
+    );
+    expect(screen.getByRole("heading", { name: "Login" })).toBeInTheDocument();
+  });
+
   it("requires both fields before calling the API", async () => {
     const { user } = renderPage();
     await user.clear(screen.getByPlaceholderText("Username or Email"));

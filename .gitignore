@@ -623,3 +623,6 @@ pnpm-lock.yaml
 # /temp-files/playwright-report/
 test-results/
 playwright-coverage/
+
+# Local Netlify folder
+.netlify
