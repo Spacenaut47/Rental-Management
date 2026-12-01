@@ -1,5 +1,12 @@
 # Rental Management — Fullstack
 
+[![CI](https://github.com/Spacenaut47/Rental-Management/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Spacenaut47/Rental-Management/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Spacenaut47/Rental-Management/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/Spacenaut47/Rental-Management/actions/workflows/codeql.yml)
+[![Release](https://img.shields.io/github/v/release/Spacenaut47/Rental-Management?sort=semver)](https://github.com/Spacenaut47/Rental-Management/releases/latest)
+[![Netlify](https://img.shields.io/badge/deployed-Netlify-00C7B7?logo=netlify&logoColor=white)](https://rental-management-frontend.netlify.app)
+[![API image](https://img.shields.io/badge/GHCR-API-2496ED?logo=github&logoColor=white)](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-api)
+[![Frontend image](https://img.shields.io/badge/GHCR-Frontend-2496ED?logo=github&logoColor=white)](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-frontend)
+
 A fullstack rental/property management system.  
 Backend is built with ASP.NET Core (.NET 10), Entity Framework Core, and SQLite.
 Frontend is built with React, TypeScript, Redux Toolkit, RTK Query, and TailwindCSS.
@@ -14,6 +21,24 @@ Audit logging is included for important actions, and data is validated both on t
 
 ---
 
+## CI/CD and deployment
+
+| Workflow | Trigger | What it does |
+| --- | --- | --- |
+| [CI](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/ci.yml) | Push to `main`, nightly, manual | Runs the full validation suite: backend tests, frontend format/lint/build/unit/coverage, API drift, Storybook, Playwright E2E and visual regression, Compose smoke tests, and container image scans. |
+| [PR](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/pr.yml) | Pull requests to `main` | Runs the same validation suite before merge. |
+| [CodeQL](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/codeql.yml) | Push and pull requests to `main`, weekly | Static analysis for GitHub Actions, C#, and JavaScript/TypeScript. |
+| [Release](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/release.yml) | `v*` tag push | Re-validates the tagged commit, deploys the frontend to Netlify, publishes both images to GHCR, and creates the GitHub Release with categorized notes. |
+
+- **Frontend deployment:** [rental-management-frontend.netlify.app](https://rental-management-frontend.netlify.app)
+- **API image:** [`ghcr.io/spacenaut47/rental-management-api`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-api)
+- **Frontend image:** [`ghcr.io/spacenaut47/rental-management-frontend`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-frontend)
+- **Releases:** [github.com/Spacenaut47/Rental-Management/releases](https://github.com/Spacenaut47/Rental-Management/releases)
+
+Stable releases tag both images with `vMAJOR.MINOR.PATCH` and `latest`. The API image is published but not hosted by this repository. See [VERSIONING.md](.github/VERSIONING.md) for the release checklist.
+
+---
+
 ## Project structure
 
 - **backend/**  
@@ -23,7 +48,7 @@ Audit logging is included for important actions, and data is validated both on t
   Contains the React + TypeScript frontend application. It includes Redux store configuration, RTK Query API slices, React components, pages for each feature, layout elements such as navbar and sidebar, and small utility libraries for authentication, role handling, and storage.
 
 - **.github/**
-  Contains agent guidelines (`AGENTS.md`), code ownership (`CODEOWNERS`), and Dependabot configuration (`dependabot.yml`).
+  Contains agent guidelines (`AGENTS.md`), code ownership (`CODEOWNERS`), Dependabot configuration (`dependabot.yml`), and CI, CodeQL, pull-request, and release workflows in `workflows/`.
 
 ---
 
