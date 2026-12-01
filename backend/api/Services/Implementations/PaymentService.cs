@@ -67,6 +67,8 @@ public class PaymentService : IPaymentService
 
     public async Task<PaymentReadDto> CreateAsync(PaymentCreateDto dto, string actor)
     {
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var lease = await _uow.GetRepository<Lease>().Query().FirstOrDefaultAsync(l => l.Id == dto.LeaseId);
         if (lease is null) throw new ArgumentException("Lease does not exist.");
 
@@ -81,11 +83,16 @@ public class PaymentService : IPaymentService
 
         await _audit.WriteAsync(actor, "Created", nameof(Payment), entity.Id, $"Payment {entity.Amount} for Lease {entity.LeaseId}");
 
+        if (transaction is not null)
+            await transaction.CommitAsync();
+
         return _mapper.Map<PaymentReadDto>(entity);
     }
 
     public async Task<PaymentReadDto?> UpdateAsync(int id, PaymentUpdateDto dto, string actor)
     {
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var repo = _uow.GetRepository<Payment>();
         var entity = await repo.GetByIdAsync(id);
         if (entity is null) return null;
@@ -96,11 +103,17 @@ public class PaymentService : IPaymentService
         await _uow.SaveChangesAsync();
 
         await _audit.WriteAsync(actor, "Updated", nameof(Payment), id, $"Payment {entity.Amount} updated");
+
+        if (transaction is not null)
+            await transaction.CommitAsync();
+
         return _mapper.Map<PaymentReadDto>(entity);
     }
 
     public async Task<bool> DeleteAsync(int id, string actor)
     {
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var repo = _uow.GetRepository<Payment>();
         var entity = await repo.GetByIdAsync(id);
         if (entity is null) return false;
@@ -109,6 +122,10 @@ public class PaymentService : IPaymentService
         await _uow.SaveChangesAsync();
 
         await _audit.WriteAsync(actor, "Deleted", nameof(Payment), id, $"Payment {id} deleted");
+
+        if (transaction is not null)
+            await transaction.CommitAsync();
+
         return true;
     }
 

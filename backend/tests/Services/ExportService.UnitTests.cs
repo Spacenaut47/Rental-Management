@@ -1,6 +1,7 @@
 using backend.Dtos.Common;
 using backend.Dtos.Exports;
 using backend.Dtos.Properties;
+using backend.Dtos.Units;
 using backend.Repositories.Interfaces;
 using backend.Services.Implementations;
 using backend.Services.Interfaces;
@@ -70,8 +71,12 @@ public class ExportServiceUnitTests
         await act.Should().ThrowAsync<ArgumentException>();
     }
 
-    [Fact]
-    public async Task ExportAsync_NeutralizesSpreadsheetFormulaPrefixes()
+    [Theory]
+    [InlineData("=SUM(A1)")]
+    [InlineData("+1")]
+    [InlineData("-1")]
+    [InlineData("@cmd")]
+    public async Task ExportAsync_NeutralizesSpreadsheetFormulaPrefixes(string name)
     {
         _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>()))
             .ReturnsAsync(new PagedResult<PropertyReadDto>
@@ -81,7 +86,7 @@ public class ExportServiceUnitTests
                     new PropertyReadDto
                     {
                         Id = 1,
-                        Name = "=HYPERLINK(\"https://example.test\")",
+                        Name = name,
                         AddressLine1 = "1 Main St",
                         City = "City",
                         State = "ST",
@@ -97,7 +102,35 @@ public class ExportServiceUnitTests
             new ExportQuery(),
             CancellationToken.None);
 
-        result.Content.Should().Contain("'=HYPERLINK");
+        result.Content.Should().Contain($"'{name}");
+    }
+
+    [Fact]
+    public async Task ExportAsync_DoesNotEscapeNegativeNumbers()
+    {
+        _units.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<int?>()))
+            .ReturnsAsync(new PagedResult<UnitReadDto>
+            {
+                Items =
+                [
+                    new UnitReadDto
+                    {
+                        Id = 1,
+                        PropertyId = 1,
+                        UnitNumber = "A1",
+                        Rent = -100.50m
+                    }
+                ],
+                Total = 1
+            });
+
+        var result = await CreateService().ExportAsync(
+            "units",
+            new ExportQuery(),
+            CancellationToken.None);
+
+        result.Content.Should().Contain(",-100.50,");
+        result.Content.Should().NotContain("'-100.50");
     }
 
     private ExportService CreateService()

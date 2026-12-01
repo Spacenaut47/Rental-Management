@@ -253,6 +253,12 @@ jobs:
           docker compose logs
           exit 1
 
+      - name: Verify frontend security headers
+        run: |
+          headers="$(curl --silent --dump-header - --output /dev/null http://127.0.0.1:8080/)"
+          grep -qi '^content-security-policy:' <<< "$headers"
+          grep -qi '^x-content-type-options: nosniff' <<< "$headers"
+
       - name: Scan API image for critical vulnerabilities
         run: |
           docker run --rm \

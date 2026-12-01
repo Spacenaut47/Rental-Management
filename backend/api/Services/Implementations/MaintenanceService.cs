@@ -73,7 +73,8 @@ public class MaintenanceService : IMaintenanceService
 
     public async Task<MaintenanceReadDto> CreateAsync(MaintenanceCreateDto dto, string actor)
     {
-        // basic referential checks
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var propertyExists = await _uow.GetRepository<Property>().Query().AnyAsync(p => p.Id == dto.PropertyId);
         if (!propertyExists)
             throw new ArgumentException("Property does not exist.");
@@ -110,11 +111,16 @@ public class MaintenanceService : IMaintenanceService
 
         await _audit.WriteAsync(actor, "Created", nameof(MaintenanceRequest), entity.Id, entity.Title);
 
+        if (transaction is not null)
+            await transaction.CommitAsync();
+
         return _mapper.Map<MaintenanceReadDto>(entity);
     }
 
     public async Task<MaintenanceReadDto?> UpdateAsync(int id, MaintenanceUpdateDto dto, string actor)
     {
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var repo = _uow.GetRepository<MaintenanceRequest>();
         var existing = await repo.GetByIdAsync(id);
         if (existing is null) return null;
@@ -130,11 +136,16 @@ public class MaintenanceService : IMaintenanceService
 
         await _audit.WriteAsync(actor, "Updated", nameof(MaintenanceRequest), id, existing.Title);
 
+        if (transaction is not null)
+            await transaction.CommitAsync();
+
         return _mapper.Map<MaintenanceReadDto>(existing);
     }
 
     public async Task<bool> DeleteAsync(int id, string actor)
     {
+        await using var transaction = await _uow.BeginTransactionAsync();
+
         var repo = _uow.GetRepository<MaintenanceRequest>();
         var existing = await repo.GetByIdAsync(id);
         if (existing is null) return false;
@@ -143,6 +154,9 @@ public class MaintenanceService : IMaintenanceService
         await _uow.SaveChangesAsync();
 
         await _audit.WriteAsync(actor, "Deleted", nameof(MaintenanceRequest), id, existing.Title);
+
+        if (transaction is not null)
+            await transaction.CommitAsync();
 
         return true;
     }

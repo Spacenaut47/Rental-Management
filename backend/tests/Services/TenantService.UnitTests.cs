@@ -9,6 +9,7 @@ using backend.Repositories.Ef;
 using backend.Repositories.Interfaces;
 using backend.Services.Implementations;
 using backend.Services.Interfaces;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -65,6 +66,39 @@ namespace backend.Tests.Services.UnitTests
             result.Should().NotBeNull();
             result.Email.Should().Be("j@doe.com");
             _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(Tenant), 1, It.IsAny<string>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task CreateAsync_RollsBackTenant_WhenAuditWriteFails()
+        {
+            var cancellationToken = TestContext.Current.CancellationToken;
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync(cancellationToken);
+            var options = new DbContextOptionsBuilder<backend.Data.AppDbContext>()
+                .UseSqlite(connection)
+                .Options;
+            await using var db = new backend.Data.AppDbContext(options);
+            await db.Database.EnsureCreatedAsync(cancellationToken);
+
+            var dto = new TenantCreateDto { FirstName = "Roll", LastName = "Back", Email = "rollback@test.com" };
+            var entity = new Tenant
+            {
+                FirstName = dto.FirstName,
+                LastName = dto.LastName,
+                Email = dto.Email,
+                NormalizedEmail = dto.Email.ToUpperInvariant()
+            };
+            _mapperMock.Setup(m => m.Map<Tenant>(dto)).Returns(entity);
+            _auditMock
+                .Setup(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>()))
+                .ThrowsAsync(new InvalidOperationException("audit unavailable"));
+
+            var service = new TenantService(new UnitOfWork(db), _mapperMock.Object, _auditMock.Object);
+
+            var act = () => service.CreateAsync(dto, Actor);
+
+            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("audit unavailable");
+            (await db.Tenants.AsNoTracking().CountAsync(cancellationToken)).Should().Be(0);
         }
 
         [Fact]
