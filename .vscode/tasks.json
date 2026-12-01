@@ -1,0 +1,58 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build backend",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "backend/rental-management.sln"],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "test backend",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["test", "backend/rental-management.sln"],
+      "group": "test",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "check frontend",
+      "type": "npm",
+      "script": "check",
+      "path": "frontend",
+      "problemMatcher": []
+    },
+    {
+      "label": "test frontend",
+      "type": "npm",
+      "script": "test:unit",
+      "path": "frontend",
+      "problemMatcher": []
+    },
+    {
+      "label": "storybook",
+      "type": "npm",
+      "script": "storybook",
+      "path": "frontend",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "compose up",
+      "type": "shell",
+      "command": "docker compose up --build",
+      "problemMatcher": []
+    },
+    {
+      "label": "compose down",
+      "type": "shell",
+      "command": "docker compose down",
+      "problemMatcher": []
+    }
+  ]
+}

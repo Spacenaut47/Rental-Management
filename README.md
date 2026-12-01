@@ -3,6 +3,7 @@
 [![CI](https://github.com/Spacenaut47/Rental-Management/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Spacenaut47/Rental-Management/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/Spacenaut47/Rental-Management/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/Spacenaut47/Rental-Management/actions/workflows/codeql.yml)
 [![Release](https://img.shields.io/github/v/release/Spacenaut47/Rental-Management?sort=semver)](https://github.com/Spacenaut47/Rental-Management/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Netlify](https://img.shields.io/badge/deployed-Netlify-00C7B7?logo=netlify&logoColor=white)](https://rental-management-frontend.netlify.app)
 [![Storybook](https://img.shields.io/badge/Storybook-live-FF4785?logo=storybook&logoColor=white)](https://rental-management-storybook.netlify.app)
 [![API image](https://img.shields.io/badge/GHCR-API-2496ED?logo=github&logoColor=white)](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-api)
@@ -42,6 +43,7 @@ Frontend is built with React, TypeScript, Redux Toolkit, RTK Query, and Tailwind
 - [Formatting](#formatting)
 - [Testing](#testing)
 - [Notes](#notes)
+- [License](#license)
 
 ## Architecture
 
@@ -290,3 +292,7 @@ npm run test:e2e
 - Backend and frontend are decoupled but live in the same repository.
 - The frontend communicates with the backend through the `/api` base URL.
 - JWT secret keys and configuration are set in the backend configuration files.
+
+## License
+
+Released under the [MIT License](LICENSE).
