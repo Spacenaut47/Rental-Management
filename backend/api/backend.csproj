@@ -21,6 +21,7 @@
     <PackageReference Include="Serilog.Settings.Configuration" />
     <PackageReference Include="Serilog.Sinks.Console" />
     <PackageReference Include="Serilog.Sinks.SQLite" />
+    <PackageReference Include="Isopoh.Cryptography.Argon2" />
   </ItemGroup>
 
 </Project>

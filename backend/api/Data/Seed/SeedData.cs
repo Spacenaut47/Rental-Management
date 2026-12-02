@@ -15,15 +15,15 @@ public static class SeedData
             if (string.IsNullOrWhiteSpace(adminPassword))
                 throw new InvalidOperationException("Seed:AdminPassword must be configured before creating the admin account.");
 
-            hasher.CreatePasswordHash(adminPassword, out var hash, out var salt);
             db.Users.Add(new User
             {
                 Username = "admin",
                 Email = "admin@local.test",
                 NormalizedUsername = "ADMIN",
                 NormalizedEmail = "ADMIN@LOCAL.TEST",
-                PasswordHash = hash,
-                PasswordSalt = salt,
+                PasswordHash = hasher.HashPassword(adminPassword),
+                LegacyPasswordHash = [],
+                LegacyPasswordSalt = [],
                 Role = RoleType.Admin
             });
         }
