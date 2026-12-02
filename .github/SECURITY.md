@@ -23,6 +23,10 @@ Before deploying:
 - Replace the development seed administrator password.
 - Restrict `Cors:AllowedOrigins` to trusted frontend origins.
 - Enforce HTTPS and secure cookie/transport settings at the hosting layer.
+- Passwords use versioned Argon2id hashes. Existing PBKDF2 hashes are upgraded
+  and cleared on successful login; the schema migration is forward-only after
+  accounts begin upgrading. Back up the database before deploying and use a
+  forward fix rather than rolling back after password upgrades have occurred.
 - Store configuration and secrets outside the repository. For Compose, keep the
   local `.env` file private and never commit real values.
 - Restrict filesystem access to the rental and logging SQLite databases and

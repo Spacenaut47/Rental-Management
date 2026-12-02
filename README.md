@@ -178,6 +178,7 @@ The system defines four roles:
 - **Tenant** – limited access to tenant-specific information.
 
 Policies enforce these roles at the API level, while the frontend also gates features with a `RoleGate` component.
+Passwords are stored as versioned Argon2id hashes (19 MiB memory, two iterations, one lane). Existing PBKDF2 hashes are verified only for legacy accounts, then replaced and cleared after a successful login. Login and registration share an IP-based rate limit to bound password-hashing work.
 
 ## API
 

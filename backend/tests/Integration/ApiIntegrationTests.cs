@@ -1,10 +1,18 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
+using backend.Data;
+using backend.Domain.Entities;
+using backend.Domain.Enums;
+using backend.Services.Auth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace backend.Tests.Integration;
@@ -41,6 +49,7 @@ public sealed class ApiIntegrationFactory : WebApplicationFactory<Program>
         base.Dispose(disposing);
         if (disposing)
         {
+            SqliteConnection.ClearAllPools();
             var databasePaths = new[]
             {
                 _databasePath,
@@ -107,6 +116,73 @@ public sealed class ApiIntegrationTests(ApiIntegrationFactory factory)
         var properties = await _client.SendAsync(request, CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, properties.StatusCode);
+    }
+
+    [Fact]
+    public async Task SuccessfulLegacyLoginUpgradesAndClearsThePbkdf2Hash()
+    {
+        const string password = "LegacyPassword9!";
+        var username = $"legacy-{Guid.NewGuid():N}";
+        var salt = RandomNumberGenerator.GetBytes(16);
+        var hash = Rfc2898DeriveBytes.Pbkdf2(
+            password,
+            salt,
+            100_000,
+            HashAlgorithmName.SHA256,
+            32);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Users.Add(new User
+            {
+                Username = username,
+                Email = $"{username}@test.local",
+                NormalizedUsername = username.ToUpperInvariant(),
+                NormalizedEmail = $"{username}@test.local".ToUpperInvariant(),
+                PasswordHash = string.Empty,
+                LegacyPasswordHash = hash,
+                LegacyPasswordSalt = salt,
+                Role = RoleType.Tenant
+            });
+            await db.SaveChangesAsync(CancellationToken);
+        }
+
+        using var invalidLogin = await _client.PostAsJsonAsync("/api/auth/login", new
+        {
+            usernameOrEmail = username,
+            password = "WrongPassword9!"
+        }, CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, invalidLogin.StatusCode);
+
+        using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var unchangedUser = await db.Users.SingleAsync(
+                user => user.NormalizedUsername == username.ToUpperInvariant(),
+                CancellationToken);
+            Assert.Equal(hash, unchangedUser.LegacyPasswordHash);
+            Assert.Equal(salt, unchangedUser.LegacyPasswordSalt);
+        }
+
+        using var validLogin = await _client.PostAsJsonAsync("/api/auth/login", new
+        {
+            usernameOrEmail = username,
+            password
+        }, CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, validLogin.StatusCode);
+
+        using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var upgradedUser = await db.Users.SingleAsync(
+                user => user.NormalizedUsername == username.ToUpperInvariant(),
+                CancellationToken);
+            Assert.StartsWith("$argon2id$", upgradedUser.PasswordHash);
+            Assert.Empty(upgradedUser.LegacyPasswordHash);
+            Assert.Empty(upgradedUser.LegacyPasswordSalt);
+            Assert.True(new PasswordHasher().VerifyPassword(password, upgradedUser.PasswordHash));
+        }
     }
 
     [Fact]

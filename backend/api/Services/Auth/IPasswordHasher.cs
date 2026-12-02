@@ -2,6 +2,7 @@ namespace backend.Services.Auth;
 
 public interface IPasswordHasher
 {
-    void CreatePasswordHash(string password, out byte[] hash, out byte[] salt);
-    bool VerifyPassword(string password, byte[] storedHash, byte[] storedSalt);
+    string HashPassword(string password);
+    bool VerifyPassword(string password, string encodedHash);
+    bool VerifyLegacyPassword(string password, byte[] storedHash, byte[] storedSalt);
 }

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.RateLimiting;
+using System.Security.Cryptography;
 using System.Security.Claims;
 
 namespace backend.Controllers;
@@ -39,6 +40,7 @@ public class AuthController : ControllerBase
 
     [HttpPost("register")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request)
     {
         var validation = await _registerValidator.ValidateAsync(request);
@@ -57,16 +59,15 @@ public class AuthController : ControllerBase
         if ((await userRepo.FindAsync(u => u.NormalizedEmail == normalizedEmail)).Any())
             return Conflict(new { message = "Email already exists.", detail = "Email already exists." });
 
-        _hasher.CreatePasswordHash(request.Password, out var hash, out var salt);
-
         var user = new User
         {
             Username = username,
             Email = email,
             NormalizedUsername = normalizedUsername,
             NormalizedEmail = normalizedEmail,
-            PasswordHash = hash,
-            PasswordSalt = salt,
+            PasswordHash = _hasher.HashPassword(request.Password),
+            LegacyPasswordHash = [],
+            LegacyPasswordSalt = [],
             // Public self-registration always creates a tenant account.
             // Privileged accounts must be provisioned by an administrator.
             Role = RoleType.Tenant
@@ -90,7 +91,7 @@ public class AuthController : ControllerBase
 
     [HttpPost("login")]
     [AllowAnonymous]
-    [EnableRateLimiting("login")]
+    [EnableRateLimiting("auth")]
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest request)
     {
         var validation = await _loginValidator.ValidateAsync(request);
@@ -103,8 +104,32 @@ public class AuthController : ControllerBase
                 u.NormalizedUsername == normalizedIdentifier || u.NormalizedEmail == normalizedIdentifier))
             .FirstOrDefault();
 
-        if (user is null || !_hasher.VerifyPassword(request.Password, user.PasswordHash, user.PasswordSalt))
+        if (user is null)
             return Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." });
+
+        if (user.LegacyPasswordHash.Length > 0 || user.LegacyPasswordSalt.Length > 0)
+        {
+            if (!_hasher.VerifyLegacyPassword(
+                    request.Password,
+                    user.LegacyPasswordHash,
+                    user.LegacyPasswordSalt))
+            {
+                return Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." });
+            }
+
+            var upgradedHash = _hasher.HashPassword(request.Password);
+            CryptographicOperations.ZeroMemory(user.LegacyPasswordHash);
+            CryptographicOperations.ZeroMemory(user.LegacyPasswordSalt);
+            user.PasswordHash = upgradedHash;
+            user.LegacyPasswordHash = [];
+            user.LegacyPasswordSalt = [];
+            _uow.Users.Update(user);
+            await _uow.SaveChangesAsync();
+        }
+        else if (!_hasher.VerifyPassword(request.Password, user.PasswordHash))
+        {
+            return Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." });
+        }
 
         var (token, expires) = _tokenService.CreateAccessToken(user);
 
