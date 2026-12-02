@@ -25,8 +25,8 @@ Before deploying:
 - Enforce HTTPS and secure cookie/transport settings at the hosting layer.
 - Store configuration and secrets outside the repository. For Compose, keep the
   local `.env` file private and never commit real values.
-- Restrict filesystem access to the SQLite database and its Compose volume; keep
-  encrypted backups and test restores.
+- Restrict filesystem access to the rental and logging SQLite databases and
+  their Compose volumes; keep encrypted backups and test restores.
 - The release workflow publishes the API image to GHCR but does not host a
   running API. Netlify hosts static frontend and Storybook builds only. Deploy
   and secure the API separately, then configure the frontend's API base or a

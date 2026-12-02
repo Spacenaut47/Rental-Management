@@ -58,11 +58,14 @@ flowchart LR
     end
 
     subgraph Backend["ASP.NET Core 10 API"]
+        API["ASP.NET Core API + middleware"]
         Controllers["Controllers"]
         Services["Services + FluentValidation"]
         EF["EF Core"]
-        DB[("SQLite")]
-        Controllers --> Services --> EF --> DB
+        Serilog["Serilog"]
+        API --> Controllers
+        Controllers --> Services --> EF --> DB[("SQLite business data")]
+        API --> Serilog --> Logs[("SQLite operational logs")]
     end
 
     Browser --> UI
@@ -128,6 +131,10 @@ the release checklist and required Netlify settings.
 - [Docker](https://www.docker.com/) (optional, for Compose)
 
 SQLite requires no external server; `app.db` is created and migrated on startup.
+Serilog automatically creates the separate `logs.db` file and `Logs` table on
+first use; no manual database setup or EF migration is required. In Docker
+Compose, `app.db` and `logs.db` persist in separate named volumes
+(`rental-data` and `rental-logs`).
 
 ## Features
 
@@ -198,8 +205,10 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 
 ## Database
 
-- Uses **SQLite** by default.
-- EF Core manages the schema and relationships.
+- Rental data uses **SQLite** by default in `app.db`; EF Core manages its schema and relationships.
+- Operational logs are also written to SQLite, but in the separate `logs.db` database through the Serilog sink. This database is not managed by EF Core and does not share business tables.
+- Serilog retains logs for 30 days and caps the log database at 256 MB; if it reaches the cap, database sink writes stop while console JSON output remains enabled.
+- Docker Compose overrides the log database path to `/logs/logs.db` and persists it in the separate `rental-logs` named volume.
 - On startup, the application seeds default data including an admin account and sample records.
 - Entities include `User`, `Property`, `Unit`, `Tenant`, `Lease`, `Payment`, and `MaintenanceRequest`.
 
@@ -244,7 +253,7 @@ The repository includes a devcontainer (`.devcontainer/devcontainer.json`). Open
 ## Running with Docker Compose
 
 Docker Compose builds the API and frontend images, routes `/api` requests through
-Nginx, and persists the SQLite database in a named volume.
+Nginx, and persists rental data and operational logs in separate SQLite volumes.
 
 1. Copy `.env.example` to `.env`.
 2. Set `JWT_KEY` to a unique random value of at least 32 characters and set a

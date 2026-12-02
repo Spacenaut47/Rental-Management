@@ -21,6 +21,8 @@ using Scalar.AspNetCore;
 using backend.Security;
 using Serilog;
 
+Serilog.Debugging.SelfLog.Enable(Console.Error);
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSerilog((services, loggerConfiguration) =>
