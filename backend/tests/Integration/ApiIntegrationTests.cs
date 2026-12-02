@@ -14,6 +14,9 @@ public sealed class ApiIntegrationFactory : WebApplicationFactory<Program>
     private readonly string _databasePath = Path.Combine(
         Path.GetTempPath(),
         $"rental-management-integration-{Guid.NewGuid():N}.db");
+    private readonly string _logsDatabasePath = Path.Combine(
+        Path.GetTempPath(),
+        $"rental-management-integration-logs-{Guid.NewGuid():N}.db");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -23,6 +26,7 @@ public sealed class ApiIntegrationFactory : WebApplicationFactory<Program>
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] = $"Data Source={_databasePath};Pooling=False",
+                ["Serilog:WriteTo:1:Args:sqliteDbPath"] = _logsDatabasePath,
                 ["Jwt:Issuer"] = "RentalManagement.IntegrationTests",
                 ["Jwt:Audience"] = "RentalManagement.IntegrationTests",
                 ["Jwt:Key"] = "integration-test-signing-key-with-at-least-32-characters",
@@ -35,9 +39,23 @@ public sealed class ApiIntegrationFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing && File.Exists(_databasePath))
+        if (disposing)
         {
-            File.Delete(_databasePath);
+            var databasePaths = new[]
+            {
+                _databasePath,
+                _logsDatabasePath,
+                $"{_logsDatabasePath}-shm",
+                $"{_logsDatabasePath}-wal"
+            };
+
+            foreach (var path in databasePaths)
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
         }
     }
 }

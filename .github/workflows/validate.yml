@@ -45,6 +45,7 @@ jobs:
         run: |
           ASPNETCORE_ENVIRONMENT=Development \
           ConnectionStrings__DefaultConnection="Data Source=backend-smoke.db;" \
+          Serilog__WriteTo__1__Args__sqliteDbPath="/tmp/backend-smoke-logs.db" \
             dotnet backend.dll --urls http://127.0.0.1:5181 > backend-smoke.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
