@@ -9,6 +9,7 @@ using backend.Domain.Enums;
 using backend.Services.Auth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
@@ -48,6 +49,7 @@ public sealed class ApiIntegrationFactory : WebApplicationFactory<Program>
         base.Dispose(disposing);
         if (disposing)
         {
+            SqliteConnection.ClearAllPools();
             var databasePaths = new[]
             {
                 _databasePath,
