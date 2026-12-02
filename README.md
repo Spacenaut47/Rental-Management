@@ -38,6 +38,7 @@ Frontend is built with React, TypeScript, Redux Toolkit, RTK Query, and Tailwind
 - [Frontend](#frontend)
 - [Validation](#validation)
 - [Error handling](#error-handling)
+- [Logging and privacy](#logging-and-privacy)
 - [Running locally](#running-locally)
 - [Running with Docker Compose](#running-with-docker-compose)
 - [Formatting](#formatting)
@@ -230,6 +231,12 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 
 - Backend uses a global error handling middleware that converts exceptions into proper JSON error responses.
 - Frontend interprets these responses and shows validation messages or error alerts.
+
+## Logging and privacy
+
+The API writes structured JSON logs to stdout and retains operational logs in the separate SQLite `logs.db`. Each HTTP request produces one completion event with the method, route template, response status, elapsed time, request ID, and trace/span IDs when available. Route templates are logged instead of concrete paths; query strings, headers, request bodies, client IPs, and user or tenant identifiers are not added to request logs. Server errors are logged at Error, and unauthorized, forbidden, and rate-limited responses at Warning.
+
+Never log passwords, access tokens, authorization headers, payment details, or unnecessary tenant personal information. Keep operational logs distinct from the business audit trail. The application does not configure a hosted log collector or alert provider; deployments should collect the JSON stdout stream and configure alerts for sustained 5xx responses, slow requests, repeated authentication failures or rate limits, and database startup/migration errors.
 
 ## Running locally
 

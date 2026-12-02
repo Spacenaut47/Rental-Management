@@ -27,6 +27,10 @@ Before deploying:
   local `.env` file private and never commit real values.
 - Restrict filesystem access to the rental and logging SQLite databases and
   their Compose volumes; keep encrypted backups and test restores.
+- Keep operational logs privacy-safe: do not log passwords, access tokens,
+  authorization headers, payment details, request bodies, query strings, or
+  unnecessary tenant personal information. Prefer route templates and
+  request/trace identifiers over raw request data.
 - The release workflow publishes the API image to GHCR but does not host a
   running API. Netlify hosts static frontend and Storybook builds only. Deploy
   and secure the API separately, then configure the frontend's API base or a

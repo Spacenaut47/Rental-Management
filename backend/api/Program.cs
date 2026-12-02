@@ -150,6 +150,8 @@ var app = builder.Build();
 
 // Middleware
 app.UseForwardedHeaders();
+app.UseRouting();
+app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseMiddleware<ErrorHandlingMiddleware>();
 
 if (app.Environment.IsDevelopment())
