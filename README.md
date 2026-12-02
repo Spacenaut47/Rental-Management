@@ -76,7 +76,8 @@ Docker Compose, Nginx serves the SPA and proxies it to the API.
 
 The system allows managing properties, units, tenants, leases, payments, and maintenance requests.  
 It supports authentication with JWT and role-based authorization for Admin, Manager, Staff, and Tenant.  
-Audit logging is included for important actions, and data is validated both on the backend (FluentValidation) and frontend.
+Tenants join the self-service portal only through a verified, single-use staff invitation; public registration is disabled.  
+Audit logging is included for important actions, and data is validated both on the backend (FluentValidation) and frontend. See [`docs/tenant-portal.md`](docs/tenant-portal.md) for invitation operations, email/recovery configuration, and accrued-rent rules.
 
 ## CI/CD and deployment
 
@@ -132,13 +133,16 @@ SQLite requires no external server; `app.db` is created and migrated on startup.
 ## Features
 
 - **Authentication & Authorization**  
-  Login, register, JWT tokens, password hashing, and role-based access policies.
+  Login, invitation-based tenant onboarding, single-use password recovery, JWT tokens, password hashing, and role-based access policies. Public registration is disabled.
 
 - **Properties & Units**  
   Create and manage properties and units, with relationships between them.
 
 - **Tenants**  
-  Register and manage tenants, search by name or email.
+  Manage tenant records and search by name or email. Tenants gain portal access only by accepting a staff invitation.
+
+- **Tenant portal**  
+  Tenants can view their profile, leases, payment history, and accrued rent, and submit maintenance requests against an active lease. All tenant data is resolved server-side from the authenticated account.
 
 - **Leases**  
   Create leases between tenants and units, track rent, deposit, and active status.
@@ -167,7 +171,7 @@ The system defines four roles:
 - **Admin** – full access to all features, including viewing audit logs.
 - **Manager** – can manage properties, units, tenants, leases, payments, and maintenance requests.
 - **Staff** – can assist with maintenance and general operations.
-- **Tenant** – limited access to tenant-specific information.
+- **Tenant** – self-service access to their own profile, lease, payment history, rent balance, and maintenance requests.
 
 Policies enforce these roles at the API level, while the frontend also gates features with a `RoleGate` component.
 
@@ -191,6 +195,8 @@ The backend exposes REST endpoints for authentication, properties, units, tenant
 | Global search           | `/api/search`      |
 | CSV exports             | `/api/exports`     |
 | Audit logs              | `/api/admin/audit` |
+| Tenant invitations      | `/api/tenant-invitations` |
+| Tenant self-service     | `/api/tenant-portal` |
 
 </details>
 
@@ -201,13 +207,13 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 - Uses **SQLite** by default.
 - EF Core manages the schema and relationships.
 - On startup, the application seeds default data including an admin account and sample records.
-- Entities include `User`, `Property`, `Unit`, `Tenant`, `Lease`, `Payment`, and `MaintenanceRequest`.
+- Entities include `User`, `Property`, `Unit`, `Tenant`, `Lease`, `Payment`, `MaintenanceRequest`, `TenantInvitation`, and `PasswordResetToken`.
 
 ## Frontend
 
 - Built with **React** and **TypeScript**.
 - Uses **Redux Toolkit** for state management and **RTK Query** for API calls.
-- Features include login, register, protected routes, dashboards, and CRUD pages for all main entities.
+- Features include login, invitation acceptance, password recovery, protected routes, dashboards, the tenant portal, and CRUD pages for all main entities.
 - Role-based UI components hide or show features based on the logged-in user’s role.
 - Styled with **TailwindCSS**, ensuring clean and accessible UI.
 - Component stories live in `frontend/src/stories/`; run `npm run storybook` to open them locally, or browse the [hosted Storybook](https://rental-management-storybook.netlify.app).

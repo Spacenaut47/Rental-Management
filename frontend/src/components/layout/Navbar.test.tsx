@@ -8,7 +8,9 @@ describe("Navbar", () => {
     renderWithProviders(<Navbar />, { auth: { token: null, user: null } });
 
     expect(screen.getByRole("link", { name: "Login" }).querySelector("svg")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Register" }).querySelector("svg")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Accept invitation" }).querySelector("svg"),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Logout" })).not.toBeInTheDocument();
   });
 
@@ -16,6 +18,7 @@ describe("Navbar", () => {
     renderWithProviders(<Navbar />, { auth: authState("Admin") });
 
     expect(screen.getByText("Hi, admin (Admin)")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Properties" })).toHaveAttribute("href", "/properties");
     expect(screen.getByRole("button", { name: "Logout" }).querySelector("svg")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Login" })).not.toBeInTheDocument();
   });
