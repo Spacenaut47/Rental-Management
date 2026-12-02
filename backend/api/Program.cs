@@ -1,8 +1,10 @@
 using System.Text;
 using System.Net;
+using System.Text.Json;
 using AutoMapper;
 using backend.Data;
 using backend.Data.Seed;
+using backend.Health;
 using backend.Mapping;
 using backend.Middleware;
 using backend.OpenApi;
@@ -13,9 +15,11 @@ using backend.Services.Implementations;
 using backend.Services.Interfaces;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 using backend.Security;
@@ -130,6 +134,9 @@ builder.Services.AddOpenApi("v1", options =>
 
 // 8) Controllers
 builder.Services.AddControllers();
+builder.Services
+    .AddHealthChecks()
+    .AddCheck<LogDatabaseHealthCheck>("logging");
 
 // 9) DI for Repos & Services
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -169,6 +176,34 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health/logging", new HealthCheckOptions
+{
+    Predicate = check => check.Name == "logging",
+    ResultStatusCodes =
+    {
+        [HealthStatus.Healthy] = StatusCodes.Status200OK,
+        [HealthStatus.Degraded] = StatusCodes.Status503ServiceUnavailable,
+        [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
+    },
+    ResponseWriter = async (context, report) =>
+    {
+        context.Response.ContentType = "application/json";
+        await JsonSerializer.SerializeAsync(
+            context.Response.Body,
+            new
+            {
+                status = report.Status.ToString(),
+                checks = report.Entries.Select(entry => new
+                {
+                    name = entry.Key,
+                    status = entry.Value.Status.ToString(),
+                    description = entry.Value.Description,
+                    data = entry.Value.Data
+                })
+            },
+            cancellationToken: context.RequestAborted);
+    }
+});
 
 // DB migrate + seed (safer)
 using (var scope = app.Services.CreateScope())

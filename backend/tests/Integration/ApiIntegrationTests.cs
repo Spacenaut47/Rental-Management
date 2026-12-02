@@ -119,6 +119,16 @@ public sealed class ApiIntegrationTests(ApiIntegrationFactory factory)
     }
 
     [Fact]
+    public async Task LoggingHealthEndpointReportsDatabaseStatus()
+    {
+        using var response = await _client.GetAsync("/health/logging", CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
+        Assert.Equal("Healthy", body.RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task SuccessfulLegacyLoginUpgradesAndClearsThePbkdf2Hash()
     {
         const string password = "LegacyPassword9!";

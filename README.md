@@ -209,8 +209,9 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 
 - Rental data uses **SQLite** by default in `app.db`; EF Core manages its schema and relationships.
 - Operational logs are also written to SQLite, but in the separate `logs.db` database through the Serilog sink. This database is not managed by EF Core and does not share business tables.
-- Serilog retains logs for 30 days and caps the log database at 256 MB; if it reaches the cap, database sink writes stop while console JSON output remains enabled.
+- Serilog retains logs for 30 days and caps the log database at 2 GiB; if it reaches the cap, database sink writes stop while console JSON output remains enabled.
 - Docker Compose overrides the log database path to `/logs/logs.db` and persists it in the separate `rental-logs` named volume.
+- `GET /health/logging` reports whether the SQLite log database is readable and returns a degraded status when it reaches 80% of the configured cap.
 - On startup, the application seeds default data including an admin account and sample records.
 - Entities include `User`, `Property`, `Unit`, `Tenant`, `Lease`, `Payment`, and `MaintenanceRequest`.
 
@@ -235,7 +236,7 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 
 ## Logging and privacy
 
-The API writes structured JSON logs to stdout and retains operational logs in the separate SQLite `logs.db`. Each HTTP request produces one completion event with the method, route template, response status, elapsed time, request ID, and trace/span IDs when available. Route templates are logged instead of concrete paths; query strings, headers, request bodies, client IPs, and user or tenant identifiers are not added to request logs. Server errors are logged at Error, and unauthorized, forbidden, and rate-limited responses at Warning.
+The API writes structured JSON logs to stdout and retains operational logs in the separate SQLite `logs.db`. Each HTTP request produces one completion event with the method, route template, response status, elapsed time, request ID, and trace/span IDs when available. Handled exceptions also include a stable error code, exception type, HTTP method, route template, and response status. Route templates are logged instead of concrete paths; query strings, headers, request bodies, client IPs, and user or tenant identifiers are not added to request logs. Server errors are logged at Error, and unauthorized, forbidden, and rate-limited responses at Warning.
 
 Never log passwords, access tokens, authorization headers, payment details, or unnecessary tenant personal information. Keep operational logs distinct from the business audit trail. The application does not configure a hosted log collector or alert provider; deployments should collect the JSON stdout stream and configure alerts for sustained 5xx responses, slow requests, repeated authentication failures or rate limits, and database startup/migration errors.
 
