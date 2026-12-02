@@ -238,6 +238,8 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 
 The API writes structured JSON logs to stdout and retains operational logs in the separate SQLite `logs.db`. Each HTTP request produces one completion event with the method, route template, response status, elapsed time, request ID, and trace/span IDs when available. Handled exceptions also include a stable error code, exception type, HTTP method, route template, and response status. Route templates are logged instead of concrete paths; query strings, headers, request bodies, client IPs, and user or tenant identifiers are not added to request logs. Server errors are logged at Error, and unauthorized, forbidden, and rate-limited responses at Warning.
 
+The frontend forwards `console.debug`, `console.log`, `console.info`, `console.warn`, `console.error`, `console.trace`, uncaught errors, and unhandled promise rejections to `POST /api/client-logs` in batches. The endpoint is anonymous so it can report errors before login, and is rate-limited by client IP. Client messages are bounded and common credential patterns are redacted before logging; browser-supplied logs are untrusted and may be incomplete.
+
 Never log passwords, access tokens, authorization headers, payment details, or unnecessary tenant personal information. Keep operational logs distinct from the business audit trail. The application does not configure a hosted log collector or alert provider; deployments should collect the JSON stdout stream and configure alerts for sustained 5xx responses, slow requests, repeated authentication failures or rate limits, and database startup/migration errors.
 
 ## Running locally

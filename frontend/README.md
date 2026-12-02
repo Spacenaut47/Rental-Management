@@ -19,6 +19,12 @@ Vite listens on `http://127.0.0.1:5173` and proxies `/api` to `http://127.0.0.1:
 The API base defaults to `/api`; set `VITE_API_BASE` at build time when the
 deployment uses a different API URL or proxy.
 
+The client forwards standard console levels and uncaught browser errors to
+`POST /api/client-logs` in bounded batches. This uses the configured API base,
+so development and the Docker deployment send logs through their existing
+`/api` proxies. The endpoint is anonymous for pre-login errors and is
+rate-limited by client IP.
+
 Playwright end-to-end, accessibility, and visual tests run in GitHub Actions on
 pull requests. Do not run Playwright locally; review the pull request checks
 and uploaded artifacts instead.

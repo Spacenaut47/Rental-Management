@@ -6,7 +6,7 @@ Security fixes are applied to the latest released version.
 
 | Version        | Supported |
 | -------------- | --------- |
-| 1.1.x          | Yes       |
+| 1.3.x          | Yes       |
 | Older releases | No        |
 
 ## Reporting a vulnerability
@@ -31,6 +31,11 @@ Before deploying:
   local `.env` file private and never commit real values.
 - Restrict filesystem access to the rental and logging SQLite databases and
   their Compose volumes; keep encrypted backups and test restores.
+- The anonymous `POST /api/client-logs` endpoint accepts bounded, rate-limited
+  browser log batches so errors can be reported before login. Treat client
+  messages as untrusted; common credential patterns are redacted server-side,
+  but frontend logs must never deliberately include passwords, tokens,
+  authorization headers, payment details, or unnecessary personal data.
 - Keep operational logs privacy-safe: do not log passwords, access tokens,
   authorization headers, payment details, request bodies, query strings, or
   unnecessary tenant personal information. Prefer route templates and

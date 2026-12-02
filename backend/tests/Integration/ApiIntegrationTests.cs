@@ -129,6 +129,44 @@ public sealed class ApiIntegrationTests(ApiIntegrationFactory factory)
     }
 
     [Fact]
+    public async Task ClientLogsEndpointAcceptsAnonymousBatches()
+    {
+        using var response = await _client.PostAsJsonAsync("/api/client-logs", new
+        {
+            entries = new[]
+            {
+                new
+                {
+                    level = "info",
+                    message = "Frontend started",
+                    timestampUtc = DateTimeOffset.UtcNow
+                }
+            }
+        }, CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ClientLogsEndpointRejectsUnknownLevels()
+    {
+        using var response = await _client.PostAsJsonAsync("/api/client-logs", new
+        {
+            entries = new[]
+            {
+                new
+                {
+                    level = "fatal",
+                    message = "Invalid level",
+                    timestampUtc = DateTimeOffset.UtcNow
+                }
+            }
+        }, CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task SuccessfulLegacyLoginUpgradesAndClearsThePbkdf2Hash()
     {
         const string password = "LegacyPassword9!";

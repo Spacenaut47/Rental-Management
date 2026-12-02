@@ -89,10 +89,12 @@ builder.Services.AddAuthorization(options =>
     Policies.AddRolePolicies(options);
 });
 var authPermitsPerMinute = builder.Configuration.GetValue("RateLimiting:LoginPermitsPerMinute", 5);
+var clientLogPermitsPerMinute = builder.Configuration.GetValue("RateLimiting:ClientLogPermitsPerMinute", 30);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("auth", context => LoginRateLimitPolicy.GetPartition(context, authPermitsPerMinute));
+    options.AddPolicy("auth", context => IpRateLimitPolicy.GetPartition(context, authPermitsPerMinute));
+    options.AddPolicy("client-logs", context => IpRateLimitPolicy.GetPartition(context, clientLogPermitsPerMinute));
 });
 var knownForwardingProxies = builder.Configuration
     .GetSection("ForwardedHeaders:KnownProxies")

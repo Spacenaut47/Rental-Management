@@ -5,14 +5,14 @@ using Microsoft.AspNetCore.Http;
 
 namespace backend.Tests.Security;
 
-public class LoginRateLimitPolicyTests
+public class IpRateLimitPolicyTests
 {
     [Fact]
     public async Task LoginRateLimit_IsPerClientIp()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         using var limiter = PartitionedRateLimiter.Create<HttpContext, string>(
-            context => LoginRateLimitPolicy.GetPartition(context));
+            context => IpRateLimitPolicy.GetPartition(context));
 
         var firstClient = CreateContext("192.0.2.10");
         for (var attempt = 0; attempt < 5; attempt++)
@@ -34,7 +34,7 @@ public class LoginRateLimitPolicyTests
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         using var limiter = PartitionedRateLimiter.Create<HttpContext, string>(
-            context => LoginRateLimitPolicy.GetPartition(context, 8));
+            context => IpRateLimitPolicy.GetPartition(context, 8));
         var client = CreateContext("192.0.2.10");
 
         for (var attempt = 0; attempt < 8; attempt++)
