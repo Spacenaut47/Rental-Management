@@ -11,6 +11,7 @@ public class SearchService : ISearchService
 {
     private const int MaxPerEntity = 5;
     private const int MaxResults = 20;
+    private const string LikeEscapeCharacter = "\\";
 
     private readonly IUnitOfWork _uow;
 
@@ -23,15 +24,15 @@ public class SearchService : ISearchService
     {
         if (string.IsNullOrWhiteSpace(query)) return Array.Empty<GlobalSearchResultDto>();
 
-        var term = query.Trim().ToLowerInvariant();
+        var term = BuildContainsPattern(query.Trim());
         var hits = new List<SearchHit>();
 
         var properties = await _uow.Properties.Query().AsNoTracking()
             .Where(p =>
-                p.Name.ToLower().Contains(term) ||
-                p.AddressLine1.ToLower().Contains(term) ||
-                p.AddressLine2 != null && p.AddressLine2.ToLower().Contains(term) ||
-                p.City.ToLower().Contains(term))
+                EF.Functions.Like(p.Name, term, LikeEscapeCharacter) ||
+                EF.Functions.Like(p.AddressLine1, term, LikeEscapeCharacter) ||
+                p.AddressLine2 != null && EF.Functions.Like(p.AddressLine2, term, LikeEscapeCharacter) ||
+                EF.Functions.Like(p.City, term, LikeEscapeCharacter))
             .OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id)
             .Take(MaxPerEntity)
             .Select(p => new { p.Id, p.Name, p.AddressLine1, p.City, p.CreatedAt })
@@ -50,9 +51,9 @@ public class SearchService : ISearchService
 
         var tenants = await _uow.GetRepository<Tenant>().Query().AsNoTracking()
             .Where(t =>
-                t.FirstName.ToLower().Contains(term) ||
-                t.LastName.ToLower().Contains(term) ||
-                t.Email.ToLower().Contains(term))
+                EF.Functions.Like(t.FirstName, term, LikeEscapeCharacter) ||
+                EF.Functions.Like(t.LastName, term, LikeEscapeCharacter) ||
+                EF.Functions.Like(t.Email, term, LikeEscapeCharacter))
             .OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id)
             .Take(MaxPerEntity)
             .Select(t => new { t.Id, t.FirstName, t.LastName, t.Email, t.CreatedAt })
@@ -70,7 +71,7 @@ public class SearchService : ISearchService
             t.CreatedAt)));
 
         var units = await _uow.Units.Query().AsNoTracking()
-            .Where(u => u.UnitNumber.ToLower().Contains(term))
+            .Where(u => EF.Functions.Like(u.UnitNumber, term, LikeEscapeCharacter))
             .OrderByDescending(u => u.Id)
             .Take(MaxPerEntity)
             .Select(u => new
@@ -95,9 +96,9 @@ public class SearchService : ISearchService
         var leases = await _uow.GetRepository<Lease>().Query().AsNoTracking()
             .Where(l =>
                 l.Tenant != null && (
-                    l.Tenant.FirstName.ToLower().Contains(term) ||
-                    l.Tenant.LastName.ToLower().Contains(term)) ||
-                l.Unit != null && l.Unit.UnitNumber.ToLower().Contains(term))
+                    EF.Functions.Like(l.Tenant.FirstName, term, LikeEscapeCharacter) ||
+                    EF.Functions.Like(l.Tenant.LastName, term, LikeEscapeCharacter)) ||
+                l.Unit != null && EF.Functions.Like(l.Unit.UnitNumber, term, LikeEscapeCharacter))
             .OrderByDescending(l => l.CreatedAtUtc).ThenByDescending(l => l.Id)
             .Take(MaxPerEntity)
             .Select(l => new
@@ -123,8 +124,8 @@ public class SearchService : ISearchService
 
         var payments = await _uow.GetRepository<Payment>().Query().AsNoTracking()
             .Where(p =>
-                p.Reference != null && p.Reference.ToLower().Contains(term) ||
-                p.Notes != null && p.Notes.ToLower().Contains(term))
+                p.Reference != null && EF.Functions.Like(p.Reference, term, LikeEscapeCharacter) ||
+                p.Notes != null && EF.Functions.Like(p.Notes, term, LikeEscapeCharacter))
             .OrderByDescending(p => p.PaidOnUtc).ThenByDescending(p => p.Id)
             .Take(MaxPerEntity)
             .Select(p => new { p.Id, p.Reference, p.Notes, p.Amount, p.PaidOnUtc })
@@ -147,6 +148,15 @@ public class SearchService : ISearchService
             .Take(MaxResults)
             .Select(hit => hit.Result)
             .ToList();
+    }
+
+    private static string BuildContainsPattern(string value)
+    {
+        var escaped = value
+            .Replace(LikeEscapeCharacter, LikeEscapeCharacter + LikeEscapeCharacter, StringComparison.Ordinal)
+            .Replace("%", LikeEscapeCharacter + "%", StringComparison.Ordinal)
+            .Replace("_", LikeEscapeCharacter + "_", StringComparison.Ordinal);
+        return $"%{escaped}%";
     }
 
     private readonly record struct SearchHit(GlobalSearchResultDto Result, DateTime? SortAt);

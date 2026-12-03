@@ -31,7 +31,10 @@ public class UnitService : IUnitService
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
     }
 
-    public async Task<PagedResult<UnitReadDto>> GetAllAsync(PagedQuery paging, int? propertyId = null)
+    public async Task<PagedResult<UnitReadDto>> GetAllAsync(
+        PagedQuery paging,
+        int? propertyId = null,
+        CancellationToken cancellationToken = default)
     {
         paging.Normalize();
         var query = _uow.Units.Query().AsNoTracking();
@@ -47,98 +50,129 @@ public class UnitService : IUnitService
             _mapper.ConfigurationProvider,
             SortMap,
             u => u.Id,
-            u => u.Id);
+            u => u.Id,
+            cancellationToken: cancellationToken);
     }
 
-    public async Task<UnitReadDto?> GetByIdAsync(int id)
+    public async Task<UnitReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
         return await _uow.Units.Query()
             .AsNoTracking()
             .Where(u => u.Id == id)
             .ProjectTo<UnitReadDto>(_mapper.ConfigurationProvider)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<UnitReadDto> CreateAsync(UnitCreateDto dto, string actor)
+    public async Task<UnitReadDto> CreateAsync(
+        UnitCreateDto dto,
+        string actor,
+        CancellationToken cancellationToken = default)
     {
-        await using var transaction = await _uow.BeginTransactionAsync();
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
 
-        var propExists = await _uow.Properties.Query().AnyAsync(p => p.Id == dto.PropertyId);
+        var propExists = await _uow.Properties.Query().AnyAsync(p => p.Id == dto.PropertyId, cancellationToken);
         if (!propExists) throw new ArgumentException("Property does not exist.");
 
         var entity = _mapper.Map<Unit>(dto);
-        await _uow.Units.AddAsync(entity);
-        await _uow.SaveChangesAsync();
-
-        await _audit.WriteAsync(actor, "Created", nameof(Unit), entity.Id, $"Unit {entity.UnitNumber} @ Property {entity.PropertyId}");
+        await _uow.Units.AddAsync(entity, cancellationToken);
+        await _uow.SaveChangesAsync(cancellationToken);
+        await _audit.WriteAsync(
+            actor,
+            "Created",
+            nameof(Unit),
+            entity.Id,
+            $"Unit {entity.UnitNumber} @ Property {entity.PropertyId}",
+            cancellationToken);
 
         if (transaction is not null)
-            await transaction.CommitAsync();
+            await transaction.CommitAsync(cancellationToken);
 
-        return await ToReadDtoAsync(entity);
+        var dtoResult = _mapper.Map<UnitReadDto>(entity);
+        dtoResult.IsOccupied = false;
+        return dtoResult;
     }
 
-    public async Task<UnitReadDto?> UpdateAsync(int id, UnitUpdateDto dto, string actor)
+    public async Task<UnitReadDto?> UpdateAsync(
+        int id,
+        UnitUpdateDto dto,
+        string actor,
+        CancellationToken cancellationToken = default)
     {
-        await using var transaction = await _uow.BeginTransactionAsync();
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
 
-        var existing = await _uow.Units.GetByIdAsync(id);
-        if (existing is null) return null;
+        var now = DateTime.UtcNow;
+        var existingWithOccupancy = await _uow.Units.Query()
+            .AsTracking()
+            .Where(u => u.Id == id)
+            .Select(u => new
+            {
+                Unit = u,
+                IsOccupied = u.Leases.Any(l =>
+                    l.IsActive &&
+                    l.StartDateUtc <= now &&
+                    l.EndDateUtc > now)
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (existingWithOccupancy is null) return null;
+        var existing = existingWithOccupancy.Unit;
 
         if (dto.PropertyId != existing.PropertyId)
         {
-            var propExists = await _uow.Properties.Query().AnyAsync(p => p.Id == dto.PropertyId);
+            var propExists = await _uow.Properties.Query().AnyAsync(p => p.Id == dto.PropertyId, cancellationToken);
             if (!propExists) throw new ArgumentException("Property does not exist.");
 
-            var hasLeases = await _uow.GetRepository<Lease>().Query().AnyAsync(l => l.UnitId == id);
-            var hasMaintenance = await _uow.GetRepository<MaintenanceRequest>().Query().AnyAsync(m => m.UnitId == id);
+            var hasLeases = await _uow.GetRepository<Lease>().Query().AnyAsync(l => l.UnitId == id, cancellationToken);
+            var hasMaintenance = await _uow.GetRepository<MaintenanceRequest>().Query()
+                .AnyAsync(m => m.UnitId == id, cancellationToken);
             if (hasLeases || hasMaintenance)
                 throw new InvalidOperationException("Cannot move a unit that is referenced by leases or maintenance requests.");
         }
 
         _mapper.Map(dto, existing);
         _uow.Units.Update(existing);
-        await _uow.SaveChangesAsync();
-
-        await _audit.WriteAsync(actor, "Updated", nameof(Unit), existing.Id, $"Unit {existing.UnitNumber} updated");
+        await _uow.SaveChangesWithAuditAsync(
+            _audit,
+            actor,
+            "Updated",
+            nameof(Unit),
+            existing.Id,
+            $"Unit {existing.UnitNumber} updated",
+            cancellationToken);
 
         if (transaction is not null)
-            await transaction.CommitAsync();
+            await transaction.CommitAsync(cancellationToken);
 
-        return await ToReadDtoAsync(existing);
+        var dtoResult = _mapper.Map<UnitReadDto>(existing);
+        dtoResult.IsOccupied = existingWithOccupancy.IsOccupied;
+        return dtoResult;
     }
 
-    private async Task<UnitReadDto> ToReadDtoAsync(Unit unit)
+    public async Task<bool> DeleteAsync(int id, string actor, CancellationToken cancellationToken = default)
     {
-        var dto = _mapper.Map<UnitReadDto>(unit);
-        var now = DateTime.UtcNow;
-        dto.IsOccupied = await _uow.GetRepository<Lease>().Query().AnyAsync(l =>
-            l.UnitId == unit.Id &&
-            l.IsActive &&
-            l.StartDateUtc <= now &&
-            l.EndDateUtc > now);
-        return dto;
-    }
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
 
-    public async Task<bool> DeleteAsync(int id, string actor)
-    {
-        await using var transaction = await _uow.BeginTransactionAsync();
-
-        var existing = await _uow.Units.GetByIdAsync(id);
+        var existing = await _uow.Units.GetByIdAsync(id, cancellationToken);
         if (existing is null) return false;
 
-        var hasLeases = await _uow.GetRepository<Lease>().Query().AnyAsync(l => l.UnitId == id);
+        var hasLeases = await _uow.GetRepository<Lease>().Query().AnyAsync(l => l.UnitId == id, cancellationToken);
         if (hasLeases) throw new InvalidOperationException("Cannot delete a unit that is referenced by leases.");
 
-        var hasMaintenance = await _uow.GetRepository<MaintenanceRequest>().Query().AnyAsync(m => m.UnitId == id);
+        var hasMaintenance = await _uow.GetRepository<MaintenanceRequest>().Query()
+            .AnyAsync(m => m.UnitId == id, cancellationToken);
         if (hasMaintenance) throw new InvalidOperationException("Cannot delete a unit with maintenance requests.");
 
         _uow.Units.Remove(existing);
-        await _uow.SaveChangesAsync();
-        await _audit.WriteAsync(actor, "Deleted", nameof(Unit), id, $"Unit {existing.UnitNumber} deleted");
+        await _uow.SaveChangesWithAuditAsync(
+            _audit,
+            actor,
+            "Deleted",
+            nameof(Unit),
+            id,
+            $"Unit {existing.UnitNumber} deleted",
+            cancellationToken);
 
         if (transaction is not null)
-            await transaction.CommitAsync();
+            await transaction.CommitAsync(cancellationToken);
 
         return true;
     }

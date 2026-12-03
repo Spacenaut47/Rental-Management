@@ -14,6 +14,8 @@ public class AppDbContext : DbContext
     public DbSet<Lease> Leases { get; set; } = null!;
     public DbSet<Payment> Payments { get; set; } = null!;
     public DbSet<MaintenanceRequest> MaintenanceRequests { get; set; } = null!;
+    public DbSet<TenantInvitation> TenantInvitations { get; set; } = null!;
+    public DbSet<PasswordResetToken> PasswordResetTokens { get; set; } = null!;
     public DbSet<AuditLog> AuditLogs { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -44,6 +46,48 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Tenant>()
             .HasIndex(t => t.NormalizedEmail)
             .IsUnique();
+
+        // A tenant can be linked to at most one user account, and a user to at
+        // most one tenant. The link stays null until an invitation is accepted.
+        modelBuilder.Entity<Tenant>()
+            .HasIndex(t => t.UserId)
+            .IsUnique();
+
+        modelBuilder.Entity<Tenant>()
+            .HasOne(t => t.User)
+            .WithOne()
+            .HasForeignKey<Tenant>(t => t.UserId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<TenantInvitation>()
+            .HasIndex(i => i.TokenHash)
+            .IsUnique();
+
+        modelBuilder.Entity<TenantInvitation>()
+            .HasIndex(i => i.TenantId);
+
+        modelBuilder.Entity<TenantInvitation>()
+            .Property(i => i.Email)
+            .HasMaxLength(200);
+
+        modelBuilder.Entity<TenantInvitation>()
+            .HasOne(i => i.Tenant)
+            .WithMany()
+            .HasForeignKey(i => i.TenantId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<PasswordResetToken>()
+            .HasIndex(t => t.TokenHash)
+            .IsUnique();
+
+        modelBuilder.Entity<PasswordResetToken>()
+            .HasIndex(t => t.UserId);
+
+        modelBuilder.Entity<PasswordResetToken>()
+            .HasOne(t => t.User)
+            .WithMany()
+            .HasForeignKey(t => t.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<Lease>()
             .HasOne(l => l.Unit)

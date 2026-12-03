@@ -25,43 +25,50 @@ public class PropertiesController : ControllerBase
 
     [HttpGet]
     [ProducesResponseType(typeof(PagedResult<PropertyReadDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PagedResult<PropertyReadDto>>> GetAll([FromQuery] PagedQuery paging)
-        => Ok(await _service.GetAllAsync(paging));
+    public async Task<ActionResult<PagedResult<PropertyReadDto>>> GetAll(
+        [FromQuery] PagedQuery paging,
+        CancellationToken cancellationToken = default)
+        => Ok(await _service.GetAllAsync(paging, cancellationToken));
 
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<PropertyReadDto>> GetById(int id)
+    public async Task<ActionResult<PropertyReadDto>> GetById(int id, CancellationToken cancellationToken = default)
     {
-        var result = await _service.GetByIdAsync(id);
+        var result = await _service.GetByIdAsync(id, cancellationToken);
         return result is null ? NotFound() : Ok(result);
     }
 
     [HttpPost]
     [Authorize(Policy = Policies.ManagerAndUp)]
-    public async Task<ActionResult<PropertyReadDto>> Create(PropertyCreateDto dto)
+    public async Task<ActionResult<PropertyReadDto>> Create(
+        PropertyCreateDto dto,
+        CancellationToken cancellationToken = default)
     {
-        var result = await _createValidator.ValidateAsync(dto);
+        var result = await _createValidator.ValidateAsync(dto, cancellationToken);
         if (!result.IsValid) return BadRequest(result.Errors);
 
-        var created = await _service.CreateAsync(dto);
+        var created = await _service.CreateAsync(dto, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
     [HttpPut("{id:int}")]
     [Authorize(Policy = Policies.ManagerAndUp)]
-    public async Task<ActionResult<PropertyReadDto>> Update(int id, PropertyUpdateDto dto)
+    public async Task<ActionResult<PropertyReadDto>> Update(
+        int id,
+        PropertyUpdateDto dto,
+        CancellationToken cancellationToken = default)
     {
-        var result = await _createValidator.ValidateAsync(dto);
+        var result = await _createValidator.ValidateAsync(dto, cancellationToken);
         if (!result.IsValid) return BadRequest(result.Errors);
 
-        var updated = await _service.UpdateAsync(id, dto);
+        var updated = await _service.UpdateAsync(id, dto, cancellationToken);
         return updated is null ? NotFound() : Ok(updated);
     }
 
     [HttpDelete("{id:int}")]
     [Authorize(Policy = Policies.AdminOnly)]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken = default)
     {
-        var ok = await _service.DeleteAsync(id);
+        var ok = await _service.DeleteAsync(id, cancellationToken);
         return ok ? NoContent() : NotFound();
     }
 }

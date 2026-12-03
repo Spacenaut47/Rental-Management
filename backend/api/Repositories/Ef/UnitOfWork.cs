@@ -26,7 +26,8 @@ public class UnitOfWork : IUnitOfWork
 
     public IGenericRepository<T> GetRepository<T>() where T : class => new GenericRepository<T>(_db);
 
-    public Task<int> SaveChangesAsync() => _db.SaveChangesAsync();
+    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        => _db.SaveChangesAsync(cancellationToken);
 
     public async Task<IDbContextTransaction?> BeginTransactionAsync(
         IsolationLevel isolationLevel = IsolationLevel.Serializable,

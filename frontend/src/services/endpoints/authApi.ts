@@ -1,7 +1,7 @@
 import { baseApi } from "../baseApi";
 import type { Role } from "../../types/auth";
 
-type AuthResponse = {
+export type AuthResponse = {
   accessToken: string;
   expiresAtUtc: string;
   userId: number;
@@ -11,15 +11,20 @@ type AuthResponse = {
 };
 
 type LoginRequest = { usernameOrEmail: string; password: string };
-type RegisterRequest = { username: string; email: string; password: string };
+type AcceptInvitationRequest = { token: string; username: string; password: string };
+type ForgotPasswordRequest = { emailOrUsername: string };
+type ResetPasswordRequest = { token: string; newPassword: string };
+export type InvitationValidation = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  expiresAtUtc: string;
+};
 
 export const authApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     login: build.mutation<AuthResponse, LoginRequest>({
       query: (body) => ({ url: "/auth/login", method: "POST", body }),
-    }),
-    register: build.mutation<AuthResponse, RegisterRequest>({
-      query: (body) => ({ url: "/auth/register", method: "POST", body }),
     }),
     me: build.query<
       { id: number; username: string; email: string; role: Role; createdAt: string },
@@ -28,7 +33,28 @@ export const authApi = baseApi.injectEndpoints({
       query: () => ({ url: "/auth/me" }),
       providesTags: ["Me"],
     }),
+    validateInvitation: build.query<InvitationValidation, string>({
+      query: (token) => ({
+        url: `/tenant-invitations/validate?token=${encodeURIComponent(token)}`,
+      }),
+    }),
+    acceptInvitation: build.mutation<AuthResponse, AcceptInvitationRequest>({
+      query: (body) => ({ url: "/tenant-invitations/accept", method: "POST", body }),
+    }),
+    forgotPassword: build.mutation<{ message: string }, ForgotPasswordRequest>({
+      query: (body) => ({ url: "/auth/forgot-password", method: "POST", body }),
+    }),
+    resetPassword: build.mutation<void, ResetPasswordRequest>({
+      query: (body) => ({ url: "/auth/reset-password", method: "POST", body }),
+    }),
   }),
 });
 
-export const { useLoginMutation, useRegisterMutation, useMeQuery } = authApi;
+export const {
+  useLoginMutation,
+  useMeQuery,
+  useValidateInvitationQuery,
+  useAcceptInvitationMutation,
+  useForgotPasswordMutation,
+  useResetPasswordMutation,
+} = authApi;

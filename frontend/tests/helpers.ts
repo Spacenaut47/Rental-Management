@@ -14,12 +14,16 @@ export function authHeaders(token: string) {
   return { Authorization: `Bearer ${token}` };
 }
 
-export async function uiLogin(page: Page, credentials = adminCredentials) {
+export async function uiLogin(
+  page: Page,
+  credentials = adminCredentials,
+  expectedHeading = "Dashboard",
+) {
   await page.goto("/login");
   await page.getByPlaceholder("Username or Email").fill(credentials.usernameOrEmail);
   await page.getByPlaceholder("Password").fill(credentials.password);
   await page.getByRole("button", { name: "Sign In" }).click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: expectedHeading })).toBeVisible();
 }
 
 export async function apiLogin(request: APIRequestContext, credentials = adminCredentials) {
@@ -60,6 +64,44 @@ export async function createTenant(
   });
   expect(response.status(), await response.text()).toBe(201);
   return response.json();
+}
+
+export async function createTenantInvitation(
+  request: APIRequestContext,
+  options: { username?: string; password?: string; email?: string } = {},
+) {
+  const adminToken = await apiLogin(request);
+  const username = options.username ?? unique("tenantuser");
+  const password = options.password ?? "Tenant@12345";
+  const email = options.email ?? `${unique("tenant")}@test.local`;
+
+  const tenant = await createTenant(request, adminToken, email);
+  const response = await request.post("/api/tenant-invitations", {
+    headers: authHeaders(adminToken),
+    data: { tenantId: tenant.id },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  const invitation = await response.json();
+
+  return { adminToken, tenant, invitation, username, password, email };
+}
+
+export async function createTenantAccount(
+  request: APIRequestContext,
+  options: { username?: string; password?: string; email?: string } = {},
+) {
+  const context = await createTenantInvitation(request, options);
+  const response = await request.post("/api/tenant-invitations/accept", {
+    data: {
+      token: context.invitation.token,
+      username: context.username,
+      password: context.password,
+    },
+  });
+  expect(response.status(), await response.text()).toBe(200);
+  const auth = await response.json();
+
+  return { ...context, token: auth.accessToken as string };
 }
 
 export async function createUnit(
