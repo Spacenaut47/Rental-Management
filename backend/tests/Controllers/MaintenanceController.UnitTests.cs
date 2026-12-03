@@ -36,12 +36,12 @@ namespace backend.Tests.Controllers
         {
             var paging = new PagedQuery();
             var items = new List<MaintenanceReadDto> { new() { Id = 1, PropertyId = 1, Title = "T1" } };
-            _serviceMock.Setup(s => s.GetAsync(paging, null, null, null))
+            _serviceMock.Setup(s => s.GetAsync(paging, null, null, null, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new PagedResult<MaintenanceReadDto> { Items = items, Total = items.Count });
 
             var controller = CreateController();
 
-            var result = await controller.Get(paging, null, null, null);
+            var result = await controller.Get(paging, null, null, null, TestContext.Current.CancellationToken);
 
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
@@ -55,11 +55,11 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task GetById_ReturnsNotFound_WhenMissing()
         {
-            _serviceMock.Setup(s => s.GetByIdAsync(99)).ReturnsAsync((MaintenanceReadDto?)null);
+            _serviceMock.Setup(s => s.GetByIdAsync(99, It.IsAny<CancellationToken>())).ReturnsAsync((MaintenanceReadDto?)null);
 
             var controller = CreateController();
 
-            var result = await controller.GetById(99);
+            var result = await controller.GetById(99, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<NotFoundResult>();
         }
@@ -68,11 +68,11 @@ namespace backend.Tests.Controllers
         public async Task Create_ReturnsBadRequest_WhenInvalid()
         {
             var dto = new MaintenanceCreateDto { PropertyId = 1, Title = "" };
-            _createValidatorMock.Setup(v => v.ValidateAsync(dto, default)).ReturnsAsync(new ValidationResult(new[] { new ValidationFailure("Title", "Required") }));
+            _createValidatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult(new[] { new ValidationFailure("Title", "Required") }));
 
             var controller = CreateController();
 
-            var result = await controller.Create(dto);
+            var result = await controller.Create(dto, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<BadRequestObjectResult>();
         }
@@ -83,12 +83,12 @@ namespace backend.Tests.Controllers
             var dto = new MaintenanceCreateDto { PropertyId = 1, Title = "Fix" };
             var created = new MaintenanceReadDto { Id = 1, PropertyId = 1, Title = "Fix" };
 
-            _createValidatorMock.Setup(v => v.ValidateAsync(dto, default)).ReturnsAsync(new ValidationResult());
-            _serviceMock.Setup(s => s.CreateAsync(dto, "testuser")).ReturnsAsync(created);
+            _createValidatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult());
+            _serviceMock.Setup(s => s.CreateAsync(dto, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(created);
 
             var controller = CreateController();
 
-            var result = await controller.Create(dto);
+            var result = await controller.Create(dto, TestContext.Current.CancellationToken);
 
             var createdAt = result.Result as CreatedAtActionResult;
             createdAt.Should().NotBeNull();
@@ -100,12 +100,12 @@ namespace backend.Tests.Controllers
         public async Task Update_ReturnsNotFound_WhenMissing()
         {
             var dto = new MaintenanceUpdateDto { Title = "X" };
-            _updateValidatorMock.Setup(v => v.ValidateAsync(dto, default)).ReturnsAsync(new ValidationResult());
-            _serviceMock.Setup(s => s.UpdateAsync(1, dto, "testuser")).ReturnsAsync((MaintenanceReadDto?)null);
+            _updateValidatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult());
+            _serviceMock.Setup(s => s.UpdateAsync(1, dto, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync((MaintenanceReadDto?)null);
 
             var controller = CreateController();
 
-            var result = await controller.Update(1, dto);
+            var result = await controller.Update(1, dto, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<NotFoundResult>();
         }
@@ -115,13 +115,13 @@ namespace backend.Tests.Controllers
         {
             var dto = new MaintenanceUpdateDto { Title = "X" };
             var updated = new MaintenanceReadDto { Id = 2, PropertyId = 1, Title = "X" };
-            _updateValidatorMock.Setup(v => v.ValidateAsync(dto, default)).ReturnsAsync(new ValidationResult());
+            _updateValidatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult());
 
-            _serviceMock.Setup(s => s.UpdateAsync(2, dto, "testuser")).ReturnsAsync(updated);
+            _serviceMock.Setup(s => s.UpdateAsync(2, dto, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(updated);
 
             var controller = CreateController();
 
-            var result = await controller.Update(2, dto);
+            var result = await controller.Update(2, dto, TestContext.Current.CancellationToken);
 
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
@@ -131,11 +131,11 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task Delete_ReturnsNoContent_WhenDeleted()
         {
-            _serviceMock.Setup(s => s.DeleteAsync(1, "testuser")).ReturnsAsync(true);
+            _serviceMock.Setup(s => s.DeleteAsync(1, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
             var controller = CreateController();
 
-            var result = await controller.Delete(1);
+            var result = await controller.Delete(1, TestContext.Current.CancellationToken);
 
             result.Should().BeOfType<NoContentResult>();
         }
@@ -143,11 +143,11 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task Delete_ReturnsNotFound_WhenMissing()
         {
-            _serviceMock.Setup(s => s.DeleteAsync(1, "testuser")).ReturnsAsync(false);
+            _serviceMock.Setup(s => s.DeleteAsync(1, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
             var controller = CreateController();
 
-            var result = await controller.Delete(1);
+            var result = await controller.Delete(1, TestContext.Current.CancellationToken);
 
             result.Should().BeOfType<NotFoundResult>();
         }

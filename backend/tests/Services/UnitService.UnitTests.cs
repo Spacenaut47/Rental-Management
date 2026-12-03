@@ -28,7 +28,7 @@ namespace backend.Tests.Services.UnitTests
 
             // By default, audit log calls succeed
             _auditMock.Setup(a =>
-                a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>())
+                a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())
             ).Returns(Task.CompletedTask);
             _auditMock.Setup(a =>
                 a.AddAsync(
@@ -81,8 +81,8 @@ namespace backend.Tests.Services.UnitTests
             _mapperMock.Setup(m => m.Map<Unit>(It.IsAny<UnitCreateDto>())).Returns(entity);
             _mapperMock.Setup(m => m.Map<UnitReadDto>(It.IsAny<Unit>())).Returns(new UnitReadDto { Id = 42, UnitNumber = "101" });
 
-            _unitRepoMock.Setup(r => r.AddAsync(It.IsAny<Unit>())).Returns(Task.CompletedTask);
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _unitRepoMock.Setup(r => r.AddAsync(It.IsAny<Unit>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             // Mock property existence check
             var dbCtx = CreateInMemoryContext(nameof(CreateAsync_AddsUnit_SavesAndLogs));
@@ -106,7 +106,7 @@ namespace backend.Tests.Services.UnitTests
             var service = new UnitService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
             // Act
-            var created = await service.CreateAsync(dto, Actor);
+            var created = await service.CreateAsync(dto, Actor, TestContext.Current.CancellationToken);
 
             // Assert
             created.Should().NotBeNull();
@@ -114,8 +114,8 @@ namespace backend.Tests.Services.UnitTests
 
             dbCtx.SaveChanges();
             dbCtx.Units.Count(u => u.UnitNumber == "101").Should().Be(1);
-            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Once);
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(Unit), 42, It.IsAny<string>()), Times.Once);
+            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+            _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(Unit), 42, It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -130,11 +130,11 @@ namespace backend.Tests.Services.UnitTests
             var dto = new UnitUpdateDto { PropertyId = 1, UnitNumber = "X" };
 
             // Act
-            var res = await service.UpdateAsync(999, dto, Actor);
+            var res = await service.UpdateAsync(999, dto, Actor, TestContext.Current.CancellationToken);
 
             // Assert
             res.Should().BeNull();
-            _auditMock.Verify(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>()), Times.Never);
+            _auditMock.Verify(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
@@ -166,7 +166,7 @@ namespace backend.Tests.Services.UnitTests
             _mapperMock.Setup(m => m.Map<UnitReadDto>(It.IsAny<Unit>()))
                 .Returns((Unit u) => new UnitReadDto { Id = u.Id, UnitNumber = u.UnitNumber });
 
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             _uowMock.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(ctx));
             _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(new GenericRepository<MaintenanceRequest>(ctx));
@@ -175,7 +175,7 @@ namespace backend.Tests.Services.UnitTests
             var dto = new UnitUpdateDto { PropertyId = 1, UnitNumber = "10B" };
 
             // Act
-            var updated = await service.UpdateAsync(existing.Id, dto, Actor);
+            var updated = await service.UpdateAsync(existing.Id, dto, Actor, TestContext.Current.CancellationToken);
 
             // Assert
             updated.Should().NotBeNull();
@@ -197,9 +197,9 @@ namespace backend.Tests.Services.UnitTests
             // Arrange
             var existing = new Unit { Id = 55, PropertyId = 1, UnitNumber = "DEL" };
 
-            _unitRepoMock.Setup(r => r.GetByIdAsync(existing.Id)).ReturnsAsync(existing);
+            _unitRepoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
             _unitRepoMock.Setup(r => r.Remove(It.IsAny<Unit>()));
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var ctx = CreateInMemoryContext(nameof(DeleteAsync_Removes_WhenExists));
             _uowMock.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(ctx));
@@ -207,7 +207,7 @@ namespace backend.Tests.Services.UnitTests
             var service = new UnitService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
             // Act
-            var ok = await service.DeleteAsync(existing.Id, Actor);
+            var ok = await service.DeleteAsync(existing.Id, Actor, TestContext.Current.CancellationToken);
 
             // Assert
             ok.Should().BeTrue();
@@ -224,7 +224,7 @@ namespace backend.Tests.Services.UnitTests
         public async Task DeleteAsync_ReturnsFalse_WhenNotFound()
         {
             // Arrange
-            _unitRepoMock.Setup(r => r.GetByIdAsync(999)).ReturnsAsync((Unit?)null);
+            _unitRepoMock.Setup(r => r.GetByIdAsync(999, It.IsAny<CancellationToken>())).ReturnsAsync((Unit?)null);
 
             var ctx = CreateInMemoryContext(nameof(DeleteAsync_ReturnsFalse_WhenNotFound));
             _uowMock.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(ctx));
@@ -232,11 +232,11 @@ namespace backend.Tests.Services.UnitTests
             var service = new UnitService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
             // Act
-            var ok = await service.DeleteAsync(999, Actor);
+            var ok = await service.DeleteAsync(999, Actor, TestContext.Current.CancellationToken);
 
             // Assert
             ok.Should().BeFalse();
-            _auditMock.Verify(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>()), Times.Never);
+            _auditMock.Verify(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
         }
     }
 }

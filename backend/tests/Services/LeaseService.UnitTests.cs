@@ -33,7 +33,7 @@ namespace backend.Tests.Services
             _uowMock.Setup(u => u.GetRepository<Payment>()).Returns(_paymentRepoMock.Object);
 
             _auditMock.Setup(a =>
-                a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>())
+                a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())
             ).Returns(Task.CompletedTask);
             _auditMock.Setup(a =>
                 a.AddAsync(
@@ -79,13 +79,13 @@ namespace backend.Tests.Services
             _mapperMock.Setup(m => m.Map<Lease>(dto)).Returns(entity);
             _mapperMock.Setup(m => m.Map<LeaseReadDto>(entity))
                 .Returns(new LeaseReadDto { Id = 10, UnitId = 1, TenantId = 1 });
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var service = new LeaseService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
-            var result = await service.CreateAsync(dto, Actor);
+            var result = await service.CreateAsync(dto, Actor, TestContext.Current.CancellationToken);
 
             result.Id.Should().Be(10);
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(Lease), 10, It.IsAny<string>()), Times.Once);
+            _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(Lease), 10, It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -220,7 +220,8 @@ namespace backend.Tests.Services
                             It.IsAny<string>(),
                             It.IsAny<string>(),
                             It.IsAny<int?>(),
-                            It.IsAny<string?>()))
+                            It.IsAny<string?>(),
+                            It.IsAny<CancellationToken>()))
                         .Returns(Task.CompletedTask);
                     var service = new LeaseService(new UnitOfWork(db), mapper.Object, audit.Object);
 
@@ -253,7 +254,7 @@ namespace backend.Tests.Services
         [Fact]
         public async Task UpdateAsync_ReturnsNull_WhenNotFound()
         {
-            _leaseRepoMock.Setup(r => r.GetByIdAsync(999)).ReturnsAsync((Lease?)null);
+            _leaseRepoMock.Setup(r => r.GetByIdAsync(999, It.IsAny<CancellationToken>())).ReturnsAsync((Lease?)null);
 
             var db = CreateInMemoryContext(nameof(UpdateAsync_ReturnsNull_WhenNotFound));
             var service = new LeaseService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
@@ -264,7 +265,7 @@ namespace backend.Tests.Services
                 TenantId = 1,
                 StartDateUtc = DateTime.UtcNow,
                 EndDateUtc = DateTime.UtcNow.AddMonths(6)
-            }, Actor);
+            }, Actor, TestContext.Current.CancellationToken);
 
             result.Should().BeNull();
         }
@@ -304,14 +305,14 @@ namespace backend.Tests.Services
                 .Returns(new GenericRepository<Tenant>(db));
             _uowMock.Setup(u => u.GetRepository<Payment>())
                 .Returns(new GenericRepository<Payment>(db));
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
             _mapperMock.Setup(m => m.Map(dto, existing)).Returns(existing);
             _mapperMock.Setup(m => m.Map<LeaseReadDto>(existing))
                 .Returns(new LeaseReadDto { Id = 12, UnitId = 1, TenantId = 1, IsActive = false });
 
             var service = new LeaseService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
-            var result = await service.UpdateAsync(existing.Id, dto, Actor);
+            var result = await service.UpdateAsync(existing.Id, dto, Actor, TestContext.Current.CancellationToken);
 
             existing.IsActive.Should().BeFalse();
             result.Should().NotBeNull();
@@ -323,15 +324,15 @@ namespace backend.Tests.Services
         {
             var existing = new Lease { Id = 50, UnitId = 1, TenantId = 1 };
 
-            _leaseRepoMock.Setup(r => r.GetByIdAsync(existing.Id)).ReturnsAsync(existing);
+            _leaseRepoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
             _leaseRepoMock.Setup(r => r.Remove(existing));
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var db = CreateInMemoryContext(nameof(DeleteAsync_Removes_WhenFound));
             _paymentRepoMock.Setup(r => r.Query()).Returns(db.Payments);
             var service = new LeaseService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
-            var ok = await service.DeleteAsync(50, Actor);
+            var ok = await service.DeleteAsync(50, Actor, TestContext.Current.CancellationToken);
 
             ok.Should().BeTrue();
             _auditMock.Verify(a => a.AddAsync(
