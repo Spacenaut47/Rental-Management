@@ -88,7 +88,7 @@ test.describe("Authentication", () => {
 
     await expect(page).toHaveURL(/\/tenant$/);
     await expect(page.getByRole("heading", { name: "My tenant portal" })).toBeVisible();
-    await expect(page.locator("header")).toContainText(signup.username);
+    await expect(page.getByRole("banner")).toContainText(signup.username);
   });
 
   test("API login returns a usable bearer token", async ({ request }) => {
