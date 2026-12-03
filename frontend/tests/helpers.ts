@@ -143,6 +143,25 @@ export async function createLease(
   return response.json();
 }
 
+export async function createPayment(
+  request: APIRequestContext,
+  token: string,
+  leaseId: number,
+  amount = 1250,
+) {
+  const response = await request.post("/api/payments", {
+    headers: authHeaders(token),
+    data: {
+      leaseId,
+      amount,
+      method: 3,
+      reference: unique("PAY"),
+    },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  return response.json();
+}
+
 export async function createMaintenance(
   request: APIRequestContext,
   token: string,

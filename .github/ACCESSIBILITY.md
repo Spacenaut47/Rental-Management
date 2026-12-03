@@ -16,13 +16,27 @@ GitHub Actions runs the Playwright accessibility and visual checks for pull
 requests. Do not run Playwright locally; use the PR check results and uploaded
 artifacts.
 
-The axe-core specs use `wcag2a`, `wcag2aa`, `wcag21a`, and `wcag21aa` tags on
-four surfaces: the login page, dashboard, properties page, and open command
-palette. They fail on serious or critical violations. This is a limited
-automated sample, not proof that every page, state, or workflow is accessible.
-Visual snapshots are checked separately. Storybook's accessibility addon is
-available for component review, but its presence does not mean every story is
-automatically audited in CI.
+The axe-core specs use `wcag2a`, `wcag2aa`, `wcag21a`, and `wcag21aa` tags. They
+cover:
+
+- the login page and dashboard;
+- staff pages for properties, tenants, units, leases, payments, maintenance,
+  invitations, and audit;
+- the tenant portal with a linked lease and payment, plus its empty state;
+- open create dialogs, a create-lease form with a server validation error, and
+  a tenant-list API error state;
+- a filtered command palette.
+
+The scans fail on serious or critical violations. Moderate and minor findings
+are printed in the test output for separate review but are not part of the
+assertion yet. Focused keyboard checks assert that dialogs move focus to their
+first field, that Escape dismisses them, and that the command palette supports
+focus, arrow-key selection, Enter, and Escape.
+
+This is a limited automated sample, not proof that every page, state, or
+workflow is accessible. Visual snapshots are checked separately. Storybook's
+accessibility addon is available for component review, but its presence does
+not mean every story is automatically audited in CI.
 
 ## Manual review
 

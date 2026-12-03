@@ -1,24 +1,50 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
-import { openCommandPalette, uiLogin } from "./helpers";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import {
+  apiLogin,
+  createLease,
+  createMaintenance,
+  createPayment,
+  createProperty,
+  createTenant,
+  createTenantAccount,
+  createTenantInvitation,
+  createUnit,
+  expectRow,
+  openCommandPalette,
+  uiLogin,
+  unique,
+} from "./helpers";
 
 const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 const seriousImpacts = ["serious", "critical"];
 
 async function expectNoSeriousViolations(page: Page, pageName: string) {
   const results = await new AxeBuilder({ page }).withTags(wcagTags).analyze();
-  const violations = results.violations
-    .filter((violation) => seriousImpacts.includes(violation.impact ?? ""))
-    .map((violation) => ({
-      rule: violation.id,
-      impact: violation.impact,
-      nodes: violation.nodes.map((node) => ({
-        target: node.target,
-        summary: node.failureSummary,
-        html: node.html,
-        checks: node.any.map((check) => check.data),
-      })),
-    }));
+  const blocking = results.violations.filter((violation) =>
+    seriousImpacts.includes(violation.impact ?? ""),
+  );
+  const advisory = results.violations.filter(
+    (violation) => !seriousImpacts.includes(violation.impact ?? ""),
+  );
+
+  if (advisory.length > 0) {
+    console.info(
+      `${pageName} non-blocking axe findings:`,
+      advisory.map((violation) => `${violation.id} (${violation.impact ?? "unknown"})`).join(", "),
+    );
+  }
+
+  const violations = blocking.map((violation) => ({
+    rule: violation.id,
+    impact: violation.impact,
+    nodes: violation.nodes.map((node) => ({
+      target: node.target,
+      summary: node.failureSummary,
+      html: node.html,
+      checks: node.any.map((check) => check.data),
+    })),
+  }));
 
   if (violations.length > 0) {
     console.error(
@@ -28,6 +54,14 @@ async function expectNoSeriousViolations(page: Page, pageName: string) {
   }
 
   expect(violations).toEqual([]);
+}
+
+async function leaseFixture(request: APIRequestContext, token: string) {
+  const property = await createProperty(request, token);
+  const unit = await createUnit(request, token, property.id);
+  const tenant = await createTenant(request, token);
+  const lease = await createLease(request, token, unit.id, tenant.id);
+  return { property, unit, tenant, lease };
 }
 
 test.describe("Accessibility", () => {
@@ -54,10 +88,212 @@ test.describe("Accessibility", () => {
     await expectNoSeriousViolations(page, "Properties page");
   });
 
-  test("open command palette has no serious or critical WCAG violations", async ({ page }) => {
+  test("tenants page and create dialog have no serious or critical WCAG violations", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const tenant = await createTenant(request, token);
+
+    await uiLogin(page);
+    await page.goto("/tenants");
+    await expect(page.getByRole("heading", { name: "Tenants", exact: true })).toBeVisible();
+    await expectRow(page, tenant.email);
+    await expectNoSeriousViolations(page, "Tenants page");
+
+    await page.getByRole("button", { name: "Add Tenant" }).click();
+    const dialog = page.getByRole("dialog", { name: "Create tenant" });
+    await expect(dialog).toBeVisible();
+    await expect(page.getByLabel("First Name")).toBeFocused();
+    await expectNoSeriousViolations(page, "Create tenant dialog");
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test("units page has no serious or critical WCAG violations", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const unit = await createUnit(request, token, property.id);
+
+    await uiLogin(page);
+    await page.goto("/units");
+    await expect(page.getByRole("heading", { name: "Units", exact: true })).toBeVisible();
+    await expectRow(page, unit.unitNumber);
+    await expectNoSeriousViolations(page, "Units page");
+  });
+
+  test("leases page and invalid create form have no serious or critical WCAG violations", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const { lease } = await leaseFixture(request, token);
+
+    await uiLogin(page);
+    await page.goto("/leases");
+    await expect(page.getByRole("heading", { name: "Leases", exact: true })).toBeVisible();
+    await expectRow(page, `Lease #${lease.id}`);
+    await expectNoSeriousViolations(page, "Leases page");
+
+    await page.getByRole("button", { name: "Add Lease" }).click();
+    const dialog = page.getByRole("dialog", { name: "Create lease" });
+    await expect(dialog).toBeVisible();
+    await page.fill("#lease-start", new Date(Date.now() + 7 * 86_400_000).toISOString());
+    await page.fill("#lease-end", new Date(Date.now() - 7 * 86_400_000).toISOString());
+    await page.getByRole("button", { name: "Create Lease" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Start must be before End.");
+    await expectNoSeriousViolations(page, "Create lease dialog with a validation error");
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test("payments page has no serious or critical WCAG violations", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const { lease } = await leaseFixture(request, token);
+    const payment = await createPayment(request, token, lease.id);
+
+    await uiLogin(page);
+    await page.goto("/payments");
+    await expect(page.getByRole("heading", { name: "Payments", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Filter payments" }).click();
+    const dialog = page.getByRole("dialog", { name: "Filter payments" });
+    await expect(dialog).toBeVisible();
+    await page.selectOption("#payments-leaseId", String(lease.id));
+    await page.getByRole("button", { name: "Load payments" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText(`Payments for Lease #${lease.id}`)).toBeVisible();
+    await expectRow(page, payment.reference);
+    await expectNoSeriousViolations(page, "Payments page for a filtered lease");
+  });
+
+  test("maintenance page has no serious or critical WCAG violations", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const title = unique("Leak");
+    await createMaintenance(request, token, property.id, undefined, title);
+
+    await uiLogin(page);
+    await page.goto("/maintenance");
+    await expect(page.getByRole("heading", { name: "Maintenance", exact: true })).toBeVisible();
+    await expectRow(page, title);
+    await expectNoSeriousViolations(page, "Maintenance page");
+  });
+
+  test("invitations page has no serious or critical WCAG violations", async ({ page, request }) => {
+    await createTenantInvitation(request);
+
+    await uiLogin(page);
+    await page.goto("/invitations");
+    await expect(page.getByRole("heading", { name: "Tenant invitations" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Invitation history" })).toBeVisible();
+    await expect(page.locator("table").first()).toBeVisible();
+    await expectNoSeriousViolations(page, "Invitations page");
+  });
+
+  test("audit page and empty filtered state have no serious or critical WCAG violations", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    await createMaintenance(request, token, property.id);
+
+    await uiLogin(page);
+    await page.goto("/admin/audit");
+    await expect(page.getByRole("heading", { name: "Admin • Audit" })).toBeVisible();
+    await expect(page.getByText(/^Total: \d+$/)).toBeVisible();
+    await expect(page.locator("ul.list > li").first()).toBeVisible();
+    await expectNoSeriousViolations(page, "Audit page");
+
+    await page.getByRole("button", { name: "Filter audit entries" }).click();
+    const dialog = page.getByRole("dialog", { name: "Filter audit entries" });
+    await expect(dialog).toBeVisible();
+    await page.fill("#audit-entity", "NoSuchEntity");
+    await page.getByRole("button", { name: "Apply audit filter" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("No audit entries.")).toBeVisible();
+    await expectNoSeriousViolations(page, "Audit page with no matching entries");
+  });
+
+  test("tenant portal with a linked lease has no serious or critical WCAG violations", async ({
+    page,
+    request,
+  }) => {
+    const adminToken = await apiLogin(request);
+    const property = await createProperty(request, adminToken);
+    const unit = await createUnit(request, adminToken, property.id);
+    const account = await createTenantAccount(request);
+    const lease = await createLease(request, adminToken, unit.id, account.tenant.id);
+    const payment = await createPayment(request, adminToken, lease.id);
+
+    await uiLogin(
+      page,
+      { usernameOrEmail: account.username, password: account.password },
+      "My tenant portal",
+    );
+    await expect(
+      page.getByRole("heading", { name: new RegExp(`${property.name}.*${unit.unitNumber}`) }),
+    ).toBeVisible();
+    await expect(page.getByText("Calculated as of")).toBeVisible();
+    await expect(page.getByText(payment.reference)).toBeVisible();
+    await expectNoSeriousViolations(page, "Tenant portal with a linked lease");
+  });
+
+  test("tenant portal empty state has no serious or critical WCAG violations", async ({
+    page,
+    request,
+  }) => {
+    const account = await createTenantAccount(request);
+
+    await uiLogin(
+      page,
+      { usernameOrEmail: account.username, password: account.password },
+      "My tenant portal",
+    );
+    await expect(page.getByText("No lease is currently linked to your account.")).toBeVisible();
+    await expect(page.getByText("You have no maintenance requests yet.")).toBeVisible();
+    await expectNoSeriousViolations(page, "Tenant portal with no linked lease");
+  });
+
+  test("filtered command palette and keyboard navigation are accessible", async ({ page }) => {
     await uiLogin(page);
     await openCommandPalette(page);
 
-    await expectNoSeriousViolations(page, "Open command palette");
+    const search = page.getByRole("textbox", { name: "Search commands" });
+    await expect(search).toBeFocused();
+    await search.fill("audit");
+    await expect(page.getByRole("option", { name: /Audit/ })).toBeVisible();
+    await expectNoSeriousViolations(page, "Command palette with filtered results");
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Command palette" })).toHaveCount(0);
+
+    await openCommandPalette(page);
+    await expect(search).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("option", { name: /Properties/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/properties$/);
+    await expect(page.getByRole("heading", { name: "Properties", exact: true })).toBeVisible();
+  });
+
+  test("tenants page error state has no serious or critical WCAG violations", async ({ page }) => {
+    await uiLogin(page);
+    await page.route(/\/api\/tenants(\?.*)?$/, (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ message: "Simulated tenant list failure" }),
+      }),
+    );
+
+    await page.goto("/tenants");
+    await expect(page.getByText("Failed to load tenants.")).toBeVisible();
+    await expectNoSeriousViolations(page, "Tenants page error state");
   });
 });
