@@ -128,7 +128,7 @@ test.describe("Accessibility", () => {
     request,
   }) => {
     const token = await apiLogin(request);
-    const { lease } = await leaseFixture(request, token);
+    const { unit, tenant, lease } = await leaseFixture(request, token);
 
     await uiLogin(page);
     await page.goto("/leases");
@@ -139,9 +139,15 @@ test.describe("Accessibility", () => {
     await page.getByRole("button", { name: "Add Lease" }).click();
     const dialog = page.getByRole("dialog", { name: "Create lease" });
     await expect(dialog).toBeVisible();
-    await page.fill("#lease-start", new Date(Date.now() + 7 * 86_400_000).toISOString());
-    await page.fill("#lease-end", new Date(Date.now() - 7 * 86_400_000).toISOString());
-    await page.getByRole("button", { name: "Create Lease" }).click();
+    await expect(dialog.locator(`#lease-unit-select option[value="${unit.id}"]`)).toHaveCount(1);
+    await dialog.locator("#lease-unit-select").selectOption(String(unit.id));
+    await expect(dialog.locator(`#lease-tenant-select option[value="${tenant.id}"]`)).toHaveCount(
+      1,
+    );
+    await dialog.locator("#lease-tenant-select").selectOption(String(tenant.id));
+    await dialog.locator("#lease-start").fill(new Date(Date.now() + 7 * 86_400_000).toISOString());
+    await dialog.locator("#lease-end").fill(new Date(Date.now() - 7 * 86_400_000).toISOString());
+    await dialog.getByRole("button", { name: "Create Lease" }).click();
     await expect(dialog.getByRole("alert")).toContainText("Start must be before End.");
     await expectNoSeriousViolations(page, "Create lease dialog with a validation error");
 
@@ -160,8 +166,9 @@ test.describe("Accessibility", () => {
     await page.getByRole("button", { name: "Filter payments" }).click();
     const dialog = page.getByRole("dialog", { name: "Filter payments" });
     await expect(dialog).toBeVisible();
-    await page.selectOption("#payments-leaseId", String(lease.id));
-    await page.getByRole("button", { name: "Load payments" }).click();
+    await expect(dialog.locator(`#payments-leaseId option[value="${lease.id}"]`)).toHaveCount(1);
+    await dialog.locator("#payments-leaseId").selectOption(String(lease.id));
+    await dialog.getByRole("button", { name: "Load payments" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText(`Payments for Lease #${lease.id}`)).toBeVisible();
     await expectRow(page, payment.reference);
@@ -182,13 +189,13 @@ test.describe("Accessibility", () => {
   });
 
   test("invitations page has no serious or critical WCAG violations", async ({ page, request }) => {
-    await createTenantInvitation(request);
+    const context = await createTenantInvitation(request);
 
     await uiLogin(page);
     await page.goto("/invitations");
     await expect(page.getByRole("heading", { name: "Tenant invitations" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Invitation history" })).toBeVisible();
-    await expect(page.locator("table").first()).toBeVisible();
+    await expect(page.getByRole("cell", { name: context.tenant.email })).toBeVisible();
     await expectNoSeriousViolations(page, "Invitations page");
   });
 
