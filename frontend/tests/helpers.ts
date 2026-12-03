@@ -143,6 +143,25 @@ export async function createLease(
   return response.json();
 }
 
+export async function createPayment(
+  request: APIRequestContext,
+  token: string,
+  leaseId: number,
+  amount = 1250,
+) {
+  const response = await request.post("/api/payments", {
+    headers: authHeaders(token),
+    data: {
+      leaseId,
+      amount,
+      method: 3,
+      reference: unique("PAY"),
+    },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  return response.json();
+}
+
 export async function createMaintenance(
   request: APIRequestContext,
   token: string,
@@ -176,6 +195,8 @@ export async function expectToast(page: Page, text: string | RegExp) {
 }
 
 export async function openCommandPalette(page: Page) {
+  // Keep the pointer off the results list so hover does not override keyboard selection.
+  await page.mouse.move(0, 0);
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
 }

@@ -80,7 +80,7 @@ Docker Compose, Nginx serves the SPA and proxies it to the API.
 
 The system allows managing properties, units, tenants, leases, payments, and maintenance requests.  
 It supports authentication with JWT and role-based authorization for Admin, Manager, Staff, and Tenant.  
-Tenants join the self-service portal only through a verified, single-use staff invitation; public registration is disabled.  
+Tenants join the self-service portal only through a single-use staff invitation; public registration is disabled.  
 Audit logging is included for important actions, and data is validated both on the backend (FluentValidation) and frontend. See [`docs/tenant-portal.md`](docs/tenant-portal.md) for invitation operations, email/recovery configuration, and accrued-rent rules.
 
 ## CI/CD and deployment
@@ -141,7 +141,7 @@ Compose, `app.db` and `logs.db` persist in separate named volumes
 ## Features
 
 - **Authentication & Authorization**  
-  Login, invitation-based tenant onboarding, single-use password recovery, JWT tokens, password hashing, and role-based access policies. Public registration is disabled.
+  Login, invitation-based tenant onboarding, single-use password reset links, JWT tokens, password hashing, and role-based access policies. Public registration is disabled.
 
 - **Properties & Units**  
   Create and manage properties and units, with relationships between them.
@@ -182,30 +182,30 @@ The system defines four roles:
 - **Tenant** – self-service access to their own profile, lease, payment history, rent balance, and maintenance requests.
 
 Policies enforce these roles at the API level, while the frontend also gates features with a `RoleGate` component.
-Passwords are stored as versioned Argon2id hashes (19 MiB memory, two iterations, one lane). Existing PBKDF2 hashes are verified only for legacy accounts, then replaced and cleared after a successful login. Login and registration share an IP-based rate limit to bound password-hashing work.
+Passwords are stored as versioned Argon2id hashes (19 MiB memory, two iterations, one lane). Existing PBKDF2 hashes are verified only for legacy accounts, then replaced and cleared after a successful login. Login, invitation acceptance, and password recovery share an IP-based rate limit to bound password-hashing work.
 
 ## API
 
-The backend exposes REST endpoints for authentication, properties, units, tenants, leases, payments, maintenance, audit logs, global search, analytics, and CSV exports. In development, the OpenAPI document is served at `/openapi/v1.json` and the Scalar API reference at `/scalar/v1`.
+The backend exposes REST endpoints for authentication, tenant invitations, the tenant portal, properties, units, tenants, leases, payments, maintenance, audit logs, global search, analytics, and CSV exports. In development, the OpenAPI document is served at `/openapi/v1.json` and the Scalar API reference at `/scalar/v1`.
 
 <details>
 <summary>Endpoint groups</summary>
 
-| Group                   | Route              |
-| ----------------------- | ------------------ |
-| Authentication          | `/api/auth`        |
-| Properties              | `/api/properties`  |
-| Units                   | `/api/units`       |
-| Tenants                 | `/api/tenants`     |
-| Leases                  | `/api/leases`      |
-| Payments                | `/api/payments`    |
-| Maintenance             | `/api/maintenance` |
-| Dashboard and analytics | `/api/dashboard`   |
-| Global search           | `/api/search`      |
-| CSV exports             | `/api/exports`     |
-| Audit logs              | `/api/admin/audit` |
+| Group                   | Route                     |
+| ----------------------- | ------------------------- |
+| Authentication          | `/api/auth`               |
+| Properties              | `/api/properties`         |
+| Units                   | `/api/units`              |
+| Tenants                 | `/api/tenants`            |
+| Leases                  | `/api/leases`             |
+| Payments                | `/api/payments`           |
+| Maintenance             | `/api/maintenance`        |
+| Dashboard and analytics | `/api/dashboard`          |
+| Global search           | `/api/search`             |
+| CSV exports             | `/api/exports`            |
+| Audit logs              | `/api/admin/audit`        |
 | Tenant invitations      | `/api/tenant-invitations` |
-| Tenant self-service     | `/api/tenant-portal` |
+| Tenant self-service     | `/api/tenant-portal`      |
 
 </details>
 

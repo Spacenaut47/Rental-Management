@@ -43,8 +43,8 @@ Invitation properties:
   `TenantInvitations__LifetimeHours`.
 - Tokens are single-use. Acceptance, resend, and revoke invalidate the previous
   token.
-- Acceptance requires a username and password that satisfy the password policy:
-  at least 8 characters with uppercase, lowercase, a digit, and a special
+- Acceptance requires a username (3-50 characters) and a password with at
+  least 8 characters, including uppercase, lowercase, a digit, and a special
   character.
 - The API returns `token` and `acceptUrl` from create/resend so staff can hand
   deliver the link when email is not configured. Treat that response as a
@@ -62,7 +62,8 @@ Email delivery goes through `IEmailSender`.
 
 - When `Email:Smtp:Host` is empty, `LoggingEmailSender` is used. It logs only the
   recipient and subject, never the message body, so tokens do not appear in
-  logs. Invitation and recovery links must then be delivered manually.
+  logs. Invitation links must then be delivered manually; password recovery
+  requires configured email delivery.
 - When a host is configured, `SmtpEmailSender` sends plain-text messages.
 
 Configuration keys:
@@ -91,7 +92,8 @@ Email__Smtp__Password=<from secret store>
 ```
 
 Never commit real SMTP credentials, JWT keys, or seeded passwords. The
-repository `appsettings.json` intentionally contains only empty placeholders.
+repository `appsettings.json` contains only development placeholders and no
+real credentials.
 
 ## Account recovery
 
@@ -100,8 +102,8 @@ identifier exists.
 
 1. The user selects **Forgot password?** on the sign-in page and submits a
    username or email.
-2. `POST /api/auth/forgot-password` always returns `202 Accepted` with the same
-   message, whether or not an account matched.
+2. `POST /api/auth/forgot-password` returns `202 Accepted` with the same message
+   for valid requests, whether or not an account matched.
 3. If an account matched, any previous unused reset token is revoked and a new
    single-use token is generated. Only its SHA-256 hash is stored.
 4. The reset link is emailed:
@@ -119,10 +121,10 @@ Configuration:
 | `AccountRecovery:LifetimeMinutes` | Reset-token lifetime, default `60`. |
 
 Both recovery endpoints use the same rate limit partition as login
-(`RateLimiting:LoginPermitsPerMinute`). If a user cannot receive email, staff
-should correct the tenant email address on the tenant record, confirm delivery
-configuration, and have the user request a new link. Do not ask users to share
-tokens or passwords.
+(`RateLimiting:LoginPermitsPerMinute`). Recovery sends to the linked account
+email, not the tenant record email. If delivery fails, confirm that account
+address and the delivery configuration, then have the user request a new link.
+Do not ask users to share tokens or passwords.
 
 ## Accrued rent rules
 
@@ -200,6 +202,7 @@ dotnet build backend/rental-management.sln --configuration Release
 cd frontend && npm run build
 ```
 
-The automated suites cover invitation replay/expiry/revocation, disabled public
-registration, cross-tenant access, forged IDs, recovery enumeration and replay,
-maintenance eligibility, rent accrual boundaries, and tenant/staff navigation.
+The automated suites cover invitation acceptance, replay, resend, and
+revocation, disabled public registration, cross-tenant access, forged IDs,
+recovery enumeration and replay, maintenance eligibility, rent accrual
+boundaries, and tenant/staff navigation.

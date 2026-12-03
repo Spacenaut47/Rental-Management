@@ -21,6 +21,13 @@ Before deploying:
 
 - Replace the development JWT signing key with a unique high-entropy value.
 - Replace the development seed administrator password.
+- Public registration is disabled by design; tenant accounts are created only
+  through single-use, time-limited staff invitations. Set `Email:PortalBaseUrl`
+  to the public HTTPS frontend URL and configure SMTP (including credentials)
+  through environment variables or a secret store.
+- Treat invitation and password-reset links and tokens as bearer secrets:
+  deliver them over HTTPS only, and never log, commit, or share them in tickets
+  or chat.
 - Restrict `Cors:AllowedOrigins` to trusted frontend origins.
 - Enforce HTTPS and secure cookie/transport settings at the hosting layer.
 - Passwords use versioned Argon2id hashes. Existing PBKDF2 hashes are upgraded
