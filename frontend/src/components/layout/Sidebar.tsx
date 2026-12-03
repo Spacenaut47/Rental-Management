@@ -1,6 +1,6 @@
 import { NavLink } from "react-router-dom";
 import type { NavItem } from "../../lib/navigation";
-import { adminLinks, workspaceLinks } from "../../lib/navigation";
+import { adminLinks, managerLinks, tenantLinks, workspaceLinks } from "../../lib/navigation";
 import { useAppSelector } from "../../app/hooks";
 
 function NavItems({ items }: { items: NavItem[] }) {
@@ -41,7 +41,17 @@ export default function Sidebar() {
       <div className="border-b border-line px-5 py-4">
         <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">Workspace</p>
       </div>
-      <NavItems items={workspaceLinks} />
+      <NavItems items={role === "Tenant" ? tenantLinks : workspaceLinks} />
+      {role === "Admin" || role === "Manager" ? (
+        <>
+          <div className="border-t border-line px-5 py-3">
+            <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
+              Tenant access
+            </p>
+          </div>
+          <NavItems items={managerLinks} />
+        </>
+      ) : null}
       {role === "Admin" ? (
         <>
           <div className="border-t border-line px-5 py-3">

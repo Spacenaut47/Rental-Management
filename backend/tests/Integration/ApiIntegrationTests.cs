@@ -7,12 +7,14 @@ using backend.Data;
 using backend.Domain.Entities;
 using backend.Domain.Enums;
 using backend.Services.Auth;
+using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace backend.Tests.Integration;
@@ -41,6 +43,12 @@ public sealed class ApiIntegrationFactory : WebApplicationFactory<Program>
                 ["Jwt:AccessTokenMinutes"] = "60",
                 ["RateLimiting:LoginPermitsPerMinute"] = "100",
             });
+        });
+
+        builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender, CapturingEmailSender>();
         });
     }
 
@@ -244,52 +252,17 @@ public sealed class ApiIntegrationTests(ApiIntegrationFactory factory)
     }
 
     [Fact]
-    public async Task RegistrationPersistsTenantAndEnforcesManagerAuthorization()
+    public async Task PublicRegistrationIsDisabledAndCannotCreateUnlinkedTenantAccounts()
     {
         var username = $"tenant-{Guid.NewGuid():N}";
-        var registration = await _client.PostAsJsonAsync("/api/auth/register", new
+        using var registration = await _client.PostAsJsonAsync("/api/auth/register", new
         {
             username,
             email = $"{username}@test.local",
             password = "Tenant@12345",
         }, CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, registration.StatusCode);
-        using var registrationBody = JsonDocument.Parse(await registration.Content.ReadAsStringAsync(CancellationToken));
-        var token = registrationBody.RootElement.GetProperty("accessToken").GetString();
-        Assert.False(string.IsNullOrWhiteSpace(token));
-        Assert.Equal(4, registrationBody.RootElement.GetProperty("role").GetInt32());
-
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var currentUser = await _client.SendAsync(request, CancellationToken);
-
-        Assert.Equal(HttpStatusCode.OK, currentUser.StatusCode);
-        using var currentUserBody = JsonDocument.Parse(await currentUser.Content.ReadAsStringAsync(CancellationToken));
-        Assert.Equal(username, currentUserBody.RootElement.GetProperty("username").GetString());
-
-        using var protectedRequest = new HttpRequestMessage(HttpMethod.Get, "/api/properties");
-        protectedRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var forbidden = await _client.SendAsync(protectedRequest, CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
-
-        using var createRequest = AuthenticatedRequest(
-            HttpMethod.Post,
-            "/api/properties",
-            token!,
-            new
-            {
-                name = "Tenant cannot create properties",
-                addressLine1 = "1 Test Street",
-                city = "Test City",
-                state = "TS",
-                zip = "00000",
-                country = "Test",
-            });
-        using var createForbidden = await _client.SendAsync(createRequest, CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Forbidden, createForbidden.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, registration.StatusCode);
     }
 
     [Fact]

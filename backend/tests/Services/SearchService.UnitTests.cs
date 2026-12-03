@@ -4,6 +4,7 @@ using backend.Repositories.Ef;
 using backend.Repositories.Interfaces;
 using backend.Services.Implementations;
 using FluentAssertions;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using Xunit;
@@ -152,6 +153,61 @@ public class SearchServiceUnitTests
             .SearchAsync("   ", TestContext.Current.CancellationToken);
 
         results.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SearchAsync_TreatsLikeWildcardsAsLiteralText()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(cancellationToken);
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var db = new AppDbContext(options);
+        await db.Database.EnsureCreatedAsync(cancellationToken);
+        db.Properties.AddRange(
+            new Property
+            {
+                Id = 1,
+                Name = "50% Yield",
+                AddressLine1 = "1 Main St",
+                City = "City",
+                State = "ST",
+                Zip = "00000",
+                Country = "US"
+            },
+            new Property
+            {
+                Id = 2,
+                Name = "50X Yield",
+                AddressLine1 = "1 Main St",
+                City = "City",
+                State = "ST",
+                Zip = "00000",
+                Country = "US"
+            });
+        await db.SaveChangesAsync(cancellationToken);
+
+        SetupRepositories(db);
+        var results = await new SearchService(_uow.Object)
+            .SearchAsync("50%", cancellationToken);
+
+        results.Should().ContainSingle()
+            .Which.Title.Should().Be("50% Yield");
+    }
+
+    [Fact]
+    public async Task SearchAsync_ObservesCancellation()
+    {
+        var db = CreateContext(nameof(SearchAsync_ObservesCancellation));
+        SetupRepositories(db);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        var act = () => new SearchService(_uow.Object).SearchAsync("alpha", cancellation.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
     }
 
     private void SetupRepositories(AppDbContext db)

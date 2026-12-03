@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openCommandPalette, uiLogin, unique } from "./helpers";
+import { createTenantAccount, openCommandPalette, uiLogin } from "./helpers";
 
 test.describe("Command palette", () => {
   test("navigates to Audit and closes with Escape", async ({ page }) => {
@@ -20,14 +20,13 @@ test.describe("Command palette", () => {
   });
 
   test("does not offer Audit to a tenant account", async ({ page, request }) => {
-    const username = unique("palettetenant");
-    const password = "Viewer@12345";
-    const registration = await request.post("/api/auth/register", {
-      data: { username, email: `${username}@test.local`, password },
-    });
-    expect(registration.status(), await registration.text()).toBe(200);
+    const account = await createTenantAccount(request);
 
-    await uiLogin(page, { usernameOrEmail: username, password });
+    await uiLogin(
+      page,
+      { usernameOrEmail: account.username, password: account.password },
+      "My tenant portal",
+    );
     await openCommandPalette(page);
 
     const palette = page.getByRole("dialog", { name: "Command palette" });

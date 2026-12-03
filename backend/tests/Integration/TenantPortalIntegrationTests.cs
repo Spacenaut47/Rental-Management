@@ -1,0 +1,443 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace backend.Tests.Integration;
+
+public sealed class TenantPortalIntegrationTests(ApiIntegrationFactory factory)
+    : IClassFixture<ApiIntegrationFactory>
+{
+    private readonly HttpClient _client = factory.CreateClient();
+    private CancellationToken CancellationToken => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task PublicRegistrationIsDisabled()
+    {
+        using var response = await SendAsync(
+            HttpMethod.Post,
+            "/api/auth/register",
+            token: null,
+            new
+            {
+                username = $"public-{Guid.NewGuid():N}",
+                email = $"public-{Guid.NewGuid():N}@test.local",
+                password = "Tenant@12345"
+            });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task InvitationLifecycleLinksAccountAndScopesPortalData()
+    {
+        var admin = await LoginAsAdminAsync();
+        var propertyId = await CreatePropertyAsync(admin);
+        var unitId = await CreateUnitAsync(admin, propertyId);
+
+        var tenantEmail = $"tenant-{Guid.NewGuid():N}@test.local";
+        var tenantId = await CreateTenantAsync(admin, tenantEmail);
+        await CreateLeaseAsync(admin, unitId, tenantId);
+
+        var invitation = await CreateInvitationAsync(admin, tenantId);
+        var invitationToken = invitation.GetProperty("token").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(invitationToken));
+
+        var validation = await GetJsonAsync(
+            $"/api/tenant-invitations/validate?token={Uri.EscapeDataString(invitationToken!)}",
+            token: null);
+        Assert.Equal(tenantEmail, validation.GetProperty("email").GetString());
+
+        var tenantToken = await AcceptInvitationAsync(invitationToken!);
+
+        using (var profileResponse = await SendAsync(
+            HttpMethod.Get, "/api/tenant-portal/profile", tenantToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, profileResponse.StatusCode);
+            var profile = await ReadJsonAsync(profileResponse);
+            Assert.Equal(tenantEmail, profile.GetProperty("email").GetString());
+            Assert.Equal(tenantId, profile.GetProperty("tenantId").GetInt32());
+        }
+
+        using (var updateResponse = await SendAsync(
+            HttpMethod.Put,
+            "/api/tenant-portal/profile",
+            tenantToken,
+            new { phone = "555-0100" }))
+        {
+            Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+            var profile = await ReadJsonAsync(updateResponse);
+            Assert.Equal("555-0100", profile.GetProperty("phone").GetString());
+        }
+
+        var leases = await GetJsonAsync("/api/tenant-portal/leases", tenantToken);
+        Assert.Equal(JsonValueKind.Array, leases.ValueKind);
+        Assert.Single(leases.EnumerateArray());
+
+        var rent = await GetJsonAsync("/api/tenant-portal/rent-summary", tenantToken);
+        Assert.Single(rent.EnumerateArray());
+        var summary = rent[0];
+        Assert.True(summary.GetProperty("isComplete").GetBoolean());
+        Assert.True(summary.GetProperty("totalCharged").GetDecimal() > 0m);
+        Assert.False(string.IsNullOrWhiteSpace(summary.GetProperty("unitNumber").GetString()));
+
+        using (var maintenanceResponse = await SendAsync(
+            HttpMethod.Post,
+            "/api/tenant-portal/maintenance",
+            tenantToken,
+            new
+            {
+                unitId,
+                title = "Leaking tap",
+                description = "Kitchen tap drips."
+            }))
+        {
+            Assert.Equal(HttpStatusCode.Created, maintenanceResponse.StatusCode);
+        }
+
+        var maintenance = await GetJsonAsync("/api/tenant-portal/maintenance", tenantToken);
+        Assert.Single(maintenance.EnumerateArray());
+
+        // A second tenant must not see any of the first tenant's data and cannot
+        // submit a request against the first tenant's unit.
+        var otherEmail = $"tenant-{Guid.NewGuid():N}@test.local";
+        var otherTenantId = await CreateTenantAsync(admin, otherEmail);
+        var otherInvitation = await CreateInvitationAsync(admin, otherTenantId);
+        var otherToken = await AcceptInvitationAsync(
+            otherInvitation.GetProperty("token").GetString()!);
+
+        var otherLeases = await GetJsonAsync("/api/tenant-portal/leases", otherToken);
+        Assert.Empty(otherLeases.EnumerateArray());
+
+        var otherMaintenance = await GetJsonAsync("/api/tenant-portal/maintenance", otherToken);
+        Assert.Empty(otherMaintenance.EnumerateArray());
+
+        using (var forgedMaintenance = await SendAsync(
+            HttpMethod.Post,
+            "/api/tenant-portal/maintenance",
+            otherToken,
+            new { unitId, title = "Forged request" }))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, forgedMaintenance.StatusCode);
+        }
+
+        using (var staffTenantRead = await SendAsync(
+            HttpMethod.Get, $"/api/tenants/{tenantId}", otherToken))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, staffTenantRead.StatusCode);
+        }
+
+        using (var staffPortalRead = await SendAsync(
+            HttpMethod.Get, "/api/tenant-portal/profile", admin))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, staffPortalRead.StatusCode);
+        }
+
+        // Invitations are single-use.
+        using (var replay = await SendAsync(
+            HttpMethod.Post,
+            "/api/tenant-invitations/accept",
+            token: null,
+            new
+            {
+                token = invitationToken,
+                username = $"replay-{Guid.NewGuid():N}",
+                password = "Tenant@12345"
+            }))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, replay.StatusCode);
+        }
+
+        using (var acceptedValidation = await SendAsync(
+            HttpMethod.Get,
+            $"/api/tenant-invitations/validate?token={Uri.EscapeDataString(invitationToken!)}",
+            token: null))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, acceptedValidation.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task InvitationCanBeRevokedAndRedelegated()
+    {
+        var admin = await LoginAsAdminAsync();
+
+        var revokedEmail = $"tenant-{Guid.NewGuid():N}@test.local";
+        var revokedTenantId = await CreateTenantAsync(admin, revokedEmail);
+        var revokedInvitation = await CreateInvitationAsync(admin, revokedTenantId);
+        var revokedId = revokedInvitation.GetProperty("id").GetInt32();
+        var revokedToken = revokedInvitation.GetProperty("token").GetString()!;
+
+        using (var revoke = await SendAsync(
+            HttpMethod.Post,
+            $"/api/tenant-invitations/{revokedId}/revoke",
+            admin))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
+        }
+
+        using (var revokedValidation = await SendAsync(
+            HttpMethod.Get,
+            $"/api/tenant-invitations/validate?token={Uri.EscapeDataString(revokedToken)}",
+            token: null))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, revokedValidation.StatusCode);
+        }
+
+        var resentEmail = $"tenant-{Guid.NewGuid():N}@test.local";
+        var resentTenantId = await CreateTenantAsync(admin, resentEmail);
+        var firstInvitation = await CreateInvitationAsync(admin, resentTenantId);
+        var firstId = firstInvitation.GetProperty("id").GetInt32();
+        var firstToken = firstInvitation.GetProperty("token").GetString()!;
+
+        using var resend = await SendAsync(
+            HttpMethod.Post,
+            $"/api/tenant-invitations/{firstId}/resend",
+            admin);
+        Assert.Equal(HttpStatusCode.OK, resend.StatusCode);
+        var resent = await ReadJsonAsync(resend);
+        var secondToken = resent.GetProperty("token").GetString()!;
+        Assert.NotEqual(firstToken, secondToken);
+
+        using (var oldValidation = await SendAsync(
+            HttpMethod.Get,
+            $"/api/tenant-invitations/validate?token={Uri.EscapeDataString(firstToken)}",
+            token: null))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, oldValidation.StatusCode);
+        }
+
+        var currentValidation = await GetJsonAsync(
+            $"/api/tenant-invitations/validate?token={Uri.EscapeDataString(secondToken)}",
+            token: null);
+        Assert.Equal(resentEmail, currentValidation.GetProperty("email").GetString());
+    }
+
+    [Fact]
+    public async Task PasswordRecoveryDoesNotRevealAccountsAndTokensAreSingleUse()
+    {
+        var admin = await LoginAsAdminAsync();
+        var email = $"tenant-{Guid.NewGuid():N}@test.local";
+        var tenantId = await CreateTenantAsync(admin, email);
+        var invitation = await CreateInvitationAsync(admin, tenantId);
+        await AcceptInvitationAsync(invitation.GetProperty("token").GetString()!);
+
+        CapturingEmailSender.Clear();
+
+        using (var unknown = await SendAsync(
+            HttpMethod.Post,
+            "/api/auth/forgot-password",
+            token: null,
+            new { emailOrUsername = $"missing-{Guid.NewGuid():N}@test.local" }))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, unknown.StatusCode);
+        }
+
+        using (var known = await SendAsync(
+            HttpMethod.Post,
+            "/api/auth/forgot-password",
+            token: null,
+            new { emailOrUsername = email }))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, known.StatusCode);
+        }
+
+        var message = CapturingEmailSender.Messages
+            .LastOrDefault(m => m.To == email);
+        Assert.NotNull(message);
+
+        var tokenMatch = Regex.Match(message!.Body, @"token=([^\s]+)");
+        Assert.True(tokenMatch.Success);
+        var resetToken = Uri.UnescapeDataString(tokenMatch.Groups[1].Value);
+
+        using (var reset = await SendAsync(
+            HttpMethod.Post,
+            "/api/auth/reset-password",
+            token: null,
+            new { token = resetToken, newPassword = "NewTenant@12345" }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
+        }
+
+        using (var oldLogin = await SendAsync(
+            HttpMethod.Post,
+            "/api/auth/login",
+            token: null,
+            new { usernameOrEmail = email, password = "Tenant@12345" }))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
+        }
+
+        using (var newLogin = await SendAsync(
+            HttpMethod.Post,
+            "/api/auth/login",
+            token: null,
+            new { usernameOrEmail = email, password = "NewTenant@12345" }))
+        {
+            Assert.Equal(HttpStatusCode.OK, newLogin.StatusCode);
+        }
+
+        using (var replay = await SendAsync(
+            HttpMethod.Post,
+            "/api/auth/reset-password",
+            token: null,
+            new { token = resetToken, newPassword = "Replay@12345" }))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, replay.StatusCode);
+        }
+
+        using (var malformed = await SendAsync(
+            HttpMethod.Post,
+            "/api/auth/reset-password",
+            token: null,
+            new { token = resetToken, newPassword = "weak" }))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
+        }
+    }
+
+    private async Task<string> LoginAsAdminAsync()
+    {
+        using var response = await SendAsync(
+            HttpMethod.Post,
+            "/api/auth/login",
+            token: null,
+            new { usernameOrEmail = "admin", password = "Admin@12345" });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var body = await ReadJsonAsync(response);
+        return body.GetProperty("accessToken").GetString()!;
+    }
+
+    private async Task<int> CreatePropertyAsync(string admin)
+    {
+        using var response = await SendAsync(
+            HttpMethod.Post,
+            "/api/properties",
+            admin,
+            new
+            {
+                name = $"Integration Property {Guid.NewGuid():N}",
+                addressLine1 = "1 Test Street",
+                city = "Test City",
+                state = "TS",
+                zip = "00000",
+                country = "Test"
+            });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await ReadJsonAsync(response)).GetProperty("id").GetInt32();
+    }
+
+    private async Task<int> CreateUnitAsync(string admin, int propertyId)
+    {
+        using var response = await SendAsync(
+            HttpMethod.Post,
+            "/api/units",
+            admin,
+            new
+            {
+                propertyId,
+                unitNumber = $"U-{Guid.NewGuid():N}",
+                bedrooms = 2,
+                bathrooms = 1,
+                rent = 1200m,
+                sizeSqFt = 900,
+                isOccupied = false
+            });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await ReadJsonAsync(response)).GetProperty("id").GetInt32();
+    }
+
+    private async Task<int> CreateTenantAsync(string admin, string email)
+    {
+        using var response = await SendAsync(
+            HttpMethod.Post,
+            "/api/tenants",
+            admin,
+            new
+            {
+                firstName = "Test",
+                lastName = "Tenant",
+                email,
+                phone = "555-0000"
+            });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await ReadJsonAsync(response)).GetProperty("id").GetInt32();
+    }
+
+    private async Task CreateLeaseAsync(string admin, int unitId, int tenantId)
+    {
+        using var response = await SendAsync(
+            HttpMethod.Post,
+            "/api/leases",
+            admin,
+            new
+            {
+                unitId,
+                tenantId,
+                startDateUtc = DateTime.UtcNow.AddMonths(-2),
+                endDateUtc = DateTime.UtcNow.AddMonths(2),
+                monthlyRent = 1000m,
+                securityDeposit = 1000m
+            });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    private async Task<JsonElement> CreateInvitationAsync(string admin, int tenantId)
+    {
+        using var response = await SendAsync(
+            HttpMethod.Post,
+            "/api/tenant-invitations",
+            admin,
+            new { tenantId });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return await ReadJsonAsync(response);
+    }
+
+    private async Task<string> AcceptInvitationAsync(string invitationToken)
+    {
+        using var response = await SendAsync(
+            HttpMethod.Post,
+            "/api/tenant-invitations/accept",
+            token: null,
+            new
+            {
+                token = invitationToken,
+                username = $"tenant-{Guid.NewGuid():N}",
+                password = "Tenant@12345"
+            });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await ReadJsonAsync(response)).GetProperty("accessToken").GetString()!;
+    }
+
+    private async Task<JsonElement> GetJsonAsync(string path, string? token)
+    {
+        using var response = await SendAsync(HttpMethod.Get, path, token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await ReadJsonAsync(response);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpMethod method,
+        string path,
+        string? token,
+        object? body = null)
+    {
+        var request = new HttpRequestMessage(method, path);
+        if (!string.IsNullOrWhiteSpace(token))
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (body is not null)
+            request.Content = JsonContent.Create(body);
+
+        return await _client.SendAsync(request, CancellationToken);
+    }
+
+    private async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
+    {
+        var json = await response.Content.ReadAsStringAsync(CancellationToken);
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
+    }
+}

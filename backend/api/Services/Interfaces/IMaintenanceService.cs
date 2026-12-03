@@ -9,9 +9,10 @@ public interface IMaintenanceService
         PagedQuery query,
         int? propertyId = null,
         int? unitId = null,
-        int? tenantId = null);
-    Task<MaintenanceReadDto?> GetByIdAsync(int id);
-    Task<MaintenanceReadDto> CreateAsync(MaintenanceCreateDto dto, string actor);
-    Task<MaintenanceReadDto?> UpdateAsync(int id, MaintenanceUpdateDto dto, string actor);
-    Task<bool> DeleteAsync(int id, string actor);
+        int? tenantId = null,
+        CancellationToken cancellationToken = default);
+    Task<MaintenanceReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
+    Task<MaintenanceReadDto> CreateAsync(MaintenanceCreateDto dto, string actor, CancellationToken cancellationToken = default);
+    Task<MaintenanceReadDto?> UpdateAsync(int id, MaintenanceUpdateDto dto, string actor, CancellationToken cancellationToken = default);
+    Task<bool> DeleteAsync(int id, string actor, CancellationToken cancellationToken = default);
 }
