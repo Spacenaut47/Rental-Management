@@ -195,7 +195,7 @@ test.describe("Accessibility", () => {
     await page.goto("/invitations");
     await expect(page.getByRole("heading", { name: "Tenant invitations" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Invitation history" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: context.tenant.email })).toBeVisible();
+    await expect(page.getByRole("cell", { name: context.tenant.email, exact: true })).toBeVisible();
     await expectNoSeriousViolations(page, "Invitations page");
   });
 
@@ -279,8 +279,12 @@ test.describe("Accessibility", () => {
 
     await openCommandPalette(page);
     await expect(search).toBeFocused();
+    await expect(page.getByRole("option", { name: /^Dashboard/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await page.keyboard.press("ArrowDown");
-    await expect(page.getByRole("option", { name: /Properties/ })).toHaveAttribute(
+    await expect(page.getByRole("option", { name: /^Properties/ })).toHaveAttribute(
       "aria-selected",
       "true",
     );
