@@ -1,5 +1,3 @@
-using backend.Domain.Entities;
-using backend.Domain.Enums;
 using backend.Dtos.Auth;
 using backend.Repositories.Interfaces;
 using backend.Services.Auth;
@@ -7,8 +5,8 @@ using backend.Services.Interfaces;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.RateLimiting;
+using System.Security.Cryptography;
 using System.Security.Claims;
 
 namespace backend.Controllers;
@@ -47,6 +45,7 @@ public class AuthController : ControllerBase
 
     [HttpPost("register")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     public IActionResult Register()
         => StatusCode(
             StatusCodes.Status403Forbidden,
@@ -58,21 +57,46 @@ public class AuthController : ControllerBase
 
     [HttpPost("login")]
     [AllowAnonymous]
-    [EnableRateLimiting("login")]
-    public async Task<ActionResult<AuthResponse>> Login(LoginRequest request)
+    [EnableRateLimiting("auth")]
+    public async Task<ActionResult<AuthResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
     {
-        var validation = await _loginValidator.ValidateAsync(request);
+        var validation = await _loginValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
             return BadRequest(validation.Errors);
 
         var userRepo = _uow.Users;
         var normalizedIdentifier = request.UsernameOrEmail.Trim().ToUpperInvariant();
         var user = (await userRepo.FindAsync(u =>
-                u.NormalizedUsername == normalizedIdentifier || u.NormalizedEmail == normalizedIdentifier))
+                u.NormalizedUsername == normalizedIdentifier || u.NormalizedEmail == normalizedIdentifier,
+                cancellationToken))
             .FirstOrDefault();
 
-        if (user is null || !_hasher.VerifyPassword(request.Password, user.PasswordHash, user.PasswordSalt))
+        if (user is null)
             return Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." });
+
+        if (user.LegacyPasswordHash.Length > 0 || user.LegacyPasswordSalt.Length > 0)
+        {
+            if (!_hasher.VerifyLegacyPassword(
+                    request.Password,
+                    user.LegacyPasswordHash,
+                    user.LegacyPasswordSalt))
+            {
+                return Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." });
+            }
+
+            var upgradedHash = _hasher.HashPassword(request.Password);
+            CryptographicOperations.ZeroMemory(user.LegacyPasswordHash);
+            CryptographicOperations.ZeroMemory(user.LegacyPasswordSalt);
+            user.PasswordHash = upgradedHash;
+            user.LegacyPasswordHash = [];
+            user.LegacyPasswordSalt = [];
+            _uow.Users.Update(user);
+            await _uow.SaveChangesAsync(cancellationToken);
+        }
+        else if (!_hasher.VerifyPassword(request.Password, user.PasswordHash))
+        {
+            return Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." });
+        }
 
         var (token, expires) = _tokenService.CreateAccessToken(user);
 
@@ -89,7 +113,7 @@ public class AuthController : ControllerBase
 
     [HttpPost("forgot-password")]
     [AllowAnonymous]
-    [EnableRateLimiting("login")]
+    [EnableRateLimiting("auth")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request)
@@ -108,7 +132,7 @@ public class AuthController : ControllerBase
 
     [HttpPost("reset-password")]
     [AllowAnonymous]
-    [EnableRateLimiting("login")]
+    [EnableRateLimiting("auth")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ResetPassword(ResetPasswordRequest request)
@@ -122,13 +146,13 @@ public class AuthController : ControllerBase
 
     [HttpGet("me")]
     [Authorize]
-    public async Task<IActionResult> Me()
+    public async Task<IActionResult> Me(CancellationToken cancellationToken)
     {
         var idClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrWhiteSpace(idClaim) || !int.TryParse(idClaim, out var userId))
             return Unauthorized();
 
-        var user = await _uow.Users.GetByIdAsync(userId);
+        var user = await _uow.Users.GetByIdAsync(userId, cancellationToken);
         if (user is null) return Unauthorized();
 
         return Ok(new

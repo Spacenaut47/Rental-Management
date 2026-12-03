@@ -31,6 +31,14 @@ namespace backend.Tests.Services
             // default audit behavior
             _auditMock.Setup(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>()))
                 .Returns(Task.CompletedTask);
+            _auditMock.Setup(a => a.AddAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
         }
 
         private static backend.Data.AppDbContext CreateInMemoryContext(string dbName)
@@ -66,7 +74,7 @@ namespace backend.Tests.Services
             var service = new PaymentService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
             // Act
-            var created = await service.CreateAsync(dto, Actor);
+            var created = await service.CreateAsync(dto, Actor, TestContext.Current.CancellationToken);
 
             // Assert
             created.Should().NotBeNull();
@@ -148,7 +156,7 @@ namespace backend.Tests.Services
             }, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateMapper();
             var service = new PaymentService(_uowMock.Object, mapper, _auditMock.Object);
 
-            var result = await service.GetByIdAsync(12);
+            var result = await service.GetByIdAsync(12, TestContext.Current.CancellationToken);
 
             result.Should().NotBeNull();
             result!.Id.Should().Be(12);
@@ -174,7 +182,7 @@ namespace backend.Tests.Services
             var service = new PaymentService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
             // Act
-            var total = await service.GetTotalPaidAsync(5);
+            var total = await service.GetTotalPaidAsync(5, TestContext.Current.CancellationToken);
 
             // Assert
             total.Should().Be(350.75m);
@@ -197,10 +205,16 @@ namespace backend.Tests.Services
             var service = new PaymentService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
             var dto = new PaymentUpdateDto { Amount = 250m };
 
-            var updated = await service.UpdateAsync(8, dto, Actor);
+            var updated = await service.UpdateAsync(8, dto, Actor, TestContext.Current.CancellationToken);
 
             updated!.Amount.Should().Be(250m);
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Updated", nameof(Payment), 8, It.IsAny<string>()), Times.Once);
+            _auditMock.Verify(a => a.AddAsync(
+                Actor,
+                "Updated",
+                nameof(Payment),
+                8,
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -214,8 +228,14 @@ namespace backend.Tests.Services
 
             var service = new PaymentService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
-            (await service.DeleteAsync(9, Actor)).Should().BeTrue();
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Deleted", nameof(Payment), 9, It.IsAny<string>()), Times.Once);
+            (await service.DeleteAsync(9, Actor, TestContext.Current.CancellationToken)).Should().BeTrue();
+            _auditMock.Verify(a => a.AddAsync(
+                Actor,
+                "Deleted",
+                nameof(Payment),
+                9,
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
     }
 }

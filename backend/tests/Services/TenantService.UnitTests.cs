@@ -31,6 +31,15 @@ namespace backend.Tests.Services.UnitTests
             _auditMock.Setup(a =>
                 a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>())
             ).Returns(Task.CompletedTask);
+            _auditMock.Setup(a =>
+                a.AddAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<CancellationToken>())
+            ).Returns(Task.CompletedTask);
         }
 
         private static backend.Data.AppDbContext CreateInMemoryContext(string dbName)
@@ -60,7 +69,7 @@ namespace backend.Tests.Services.UnitTests
             var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
             // Act
-            var result = await service.CreateAsync(dto, Actor);
+            var result = await service.CreateAsync(dto, Actor, TestContext.Current.CancellationToken);
 
             // Assert
             result.Should().NotBeNull();
@@ -132,7 +141,7 @@ namespace backend.Tests.Services.UnitTests
             var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
             // Act
-            var result = await service.UpdateAsync(999, new TenantUpdateDto { FirstName = "X", LastName = "Y", Email = "x@y.com" }, Actor);
+            var result = await service.UpdateAsync(999, new TenantUpdateDto { FirstName = "X", LastName = "Y", Email = "x@y.com" }, Actor, TestContext.Current.CancellationToken);
 
             // Assert
             result.Should().BeNull();
@@ -187,12 +196,18 @@ namespace backend.Tests.Services.UnitTests
             var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
             // Act
-            var result = await service.UpdateAsync(3, dto, Actor);
+            var result = await service.UpdateAsync(3, dto, Actor, TestContext.Current.CancellationToken);
 
             // Assert
             result.Should().NotBeNull();
             result!.FirstName.Should().Be("New");
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Updated", nameof(Tenant), 3, It.IsAny<string>()), Times.Once);
+            _auditMock.Verify(a => a.AddAsync(
+                Actor,
+                "Updated",
+                nameof(Tenant),
+                3,
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -205,7 +220,7 @@ namespace backend.Tests.Services.UnitTests
             var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
             // Act
-            var result = await service.DeleteAsync(404, Actor);
+            var result = await service.DeleteAsync(404, Actor, TestContext.Current.CancellationToken);
 
             // Assert
             result.Should().BeFalse();
@@ -228,11 +243,17 @@ namespace backend.Tests.Services.UnitTests
             var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
             // Act
-            var result = await service.DeleteAsync(5, Actor);
+            var result = await service.DeleteAsync(5, Actor, TestContext.Current.CancellationToken);
 
             // Assert
             result.Should().BeTrue();
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Deleted", nameof(Tenant), 5, It.IsAny<string>()), Times.Once);
+            _auditMock.Verify(a => a.AddAsync(
+                Actor,
+                "Deleted",
+                nameof(Tenant),
+                5,
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
     }
 }

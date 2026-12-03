@@ -38,6 +38,7 @@ Frontend is built with React, TypeScript, Redux Toolkit, RTK Query, and Tailwind
 - [Frontend](#frontend)
 - [Validation](#validation)
 - [Error handling](#error-handling)
+- [Logging and privacy](#logging-and-privacy)
 - [Running locally](#running-locally)
 - [Running with Docker Compose](#running-with-docker-compose)
 - [Formatting](#formatting)
@@ -58,11 +59,14 @@ flowchart LR
     end
 
     subgraph Backend["ASP.NET Core 10 API"]
+        API["ASP.NET Core API + middleware"]
         Controllers["Controllers"]
         Services["Services + FluentValidation"]
         EF["EF Core"]
-        DB[("SQLite")]
-        Controllers --> Services --> EF --> DB
+        Serilog["Serilog"]
+        API --> Controllers
+        Controllers --> Services --> EF --> DB[("SQLite business data")]
+        API --> Serilog --> Logs[("SQLite operational logs")]
     end
 
     Browser --> UI
@@ -129,6 +133,10 @@ the release checklist and required Netlify settings.
 - [Docker](https://www.docker.com/) (optional, for Compose)
 
 SQLite requires no external server; `app.db` is created and migrated on startup.
+Serilog automatically creates the separate `logs.db` file and `Logs` table on
+first use; no manual database setup or EF migration is required. In Docker
+Compose, `app.db` and `logs.db` persist in separate named volumes
+(`rental-data` and `rental-logs`).
 
 ## Features
 
@@ -174,6 +182,7 @@ The system defines four roles:
 - **Tenant** – self-service access to their own profile, lease, payment history, rent balance, and maintenance requests.
 
 Policies enforce these roles at the API level, while the frontend also gates features with a `RoleGate` component.
+Passwords are stored as versioned Argon2id hashes (19 MiB memory, two iterations, one lane). Existing PBKDF2 hashes are verified only for legacy accounts, then replaced and cleared after a successful login. Login and registration share an IP-based rate limit to bound password-hashing work.
 
 ## API
 
@@ -204,8 +213,11 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 
 ## Database
 
-- Uses **SQLite** by default.
-- EF Core manages the schema and relationships.
+- Rental data uses **SQLite** by default in `app.db`; EF Core manages its schema and relationships.
+- Operational logs are also written to SQLite, but in the separate `logs.db` database through the Serilog sink. This database is not managed by EF Core and does not share business tables.
+- Serilog retains logs for 30 days and caps the log database at 2 GiB; if it reaches the cap, database sink writes stop while console JSON output remains enabled.
+- Docker Compose overrides the log database path to `/logs/logs.db` and persists it in the separate `rental-logs` named volume.
+- `GET /health/logging` reports whether the SQLite log database is readable and returns a degraded status when it reaches 80% of the configured cap.
 - On startup, the application seeds default data including an admin account and sample records.
 - Entities include `User`, `Property`, `Unit`, `Tenant`, `Lease`, `Payment`, `MaintenanceRequest`, `TenantInvitation`, and `PasswordResetToken`.
 
@@ -227,6 +239,14 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 
 - Backend uses a global error handling middleware that converts exceptions into proper JSON error responses.
 - Frontend interprets these responses and shows validation messages or error alerts.
+
+## Logging and privacy
+
+The API writes structured JSON logs to stdout and retains operational logs in the separate SQLite `logs.db`. Each HTTP request produces one completion event with the method, route template, response status, elapsed time, request ID, and trace/span IDs when available. Handled exceptions also include a stable error code, exception type, HTTP method, route template, and response status. Route templates are logged instead of concrete paths; query strings, headers, request bodies, client IPs, and user or tenant identifiers are not added to request logs. Server errors are logged at Error, and unauthorized, forbidden, and rate-limited responses at Warning.
+
+The frontend forwards `console.debug`, `console.log`, `console.info`, `console.warn`, `console.error`, `console.trace`, uncaught errors, and unhandled promise rejections to `POST /api/client-logs` in batches. The endpoint is anonymous so it can report errors before login, and is rate-limited by client IP. Client messages are bounded and common credential patterns are redacted before logging; browser-supplied logs are untrusted and may be incomplete.
+
+Never log passwords, access tokens, authorization headers, payment details, or unnecessary tenant personal information. Keep operational logs distinct from the business audit trail. The application does not configure a hosted log collector or alert provider; deployments should collect the JSON stdout stream and configure alerts for sustained 5xx responses, slow requests, repeated authentication failures or rate limits, and database startup/migration errors.
 
 ## Running locally
 
@@ -250,7 +270,7 @@ The repository includes a devcontainer (`.devcontainer/devcontainer.json`). Open
 ## Running with Docker Compose
 
 Docker Compose builds the API and frontend images, routes `/api` requests through
-Nginx, and persists the SQLite database in a named volume.
+Nginx, and persists rental data and operational logs in separate SQLite volumes.
 
 1. Copy `.env.example` to `.env`.
 2. Set `JWT_KEY` to a unique random value of at least 32 characters and set a

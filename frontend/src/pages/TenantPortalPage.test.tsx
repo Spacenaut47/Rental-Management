@@ -89,7 +89,7 @@ describe("TenantPortalPage", () => {
     renderPage();
 
     expect(await screen.findByText("Test Tenant")).toBeInTheDocument();
-    expect(screen.getByText(/Alpha · Unit 1A/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Alpha · Unit 1A/)).toHaveLength(2);
     expect(screen.getByText("$500.00")).toBeInTheDocument();
     expect(screen.getByText("REF-1")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Leaking tap" })).toBeInTheDocument();

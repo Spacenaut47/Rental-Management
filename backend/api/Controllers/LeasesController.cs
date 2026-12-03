@@ -29,31 +29,37 @@ public class LeasesController : ControllerBase
         [FromQuery] PagedQuery paging,
         [FromQuery] int? unitId,
         [FromQuery] int? tenantId,
-        [FromQuery] bool? active)
-        => Ok(await _service.GetAllAsync(paging, unitId, tenantId, active));
+        [FromQuery] bool? active,
+        CancellationToken cancellationToken = default)
+        => Ok(await _service.GetAllAsync(paging, unitId, tenantId, active, cancellationToken));
 
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<LeaseReadDto>> GetById(int id)
+    public async Task<ActionResult<LeaseReadDto>> GetById(int id, CancellationToken cancellationToken = default)
     {
-        var lease = await _service.GetByIdAsync(id);
+        var lease = await _service.GetByIdAsync(id, cancellationToken);
         return lease is null ? NotFound() : Ok(lease);
     }
 
     [HttpPost]
     [Authorize(Policy = Policies.ManagerAndUp)]
-    public async Task<ActionResult<LeaseReadDto>> Create(LeaseCreateDto dto)
+    public async Task<ActionResult<LeaseReadDto>> Create(
+        LeaseCreateDto dto,
+        CancellationToken cancellationToken = default)
     {
-        var result = await _validator.ValidateAsync(dto);
+        var result = await _validator.ValidateAsync(dto, cancellationToken);
         if (!result.IsValid) return BadRequest(result.Errors);
 
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var created = await _service.CreateAsync(dto, actor);
+        var created = await _service.CreateAsync(dto, actor, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
     [HttpPut("{id:int}")]
     [Authorize(Policy = Policies.ManagerAndUp)]
-    public async Task<ActionResult<LeaseReadDto>> Update(int id, LeaseUpdateDto dto)
+    public async Task<ActionResult<LeaseReadDto>> Update(
+        int id,
+        LeaseUpdateDto dto,
+        CancellationToken cancellationToken = default)
     {
         // reuse the same validator rules for base fields
         var baseDto = new LeaseCreateDto
@@ -65,20 +71,20 @@ public class LeasesController : ControllerBase
             MonthlyRent = dto.MonthlyRent,
             SecurityDeposit = dto.SecurityDeposit
         };
-        var result = await _validator.ValidateAsync(baseDto);
+        var result = await _validator.ValidateAsync(baseDto, cancellationToken);
         if (!result.IsValid) return BadRequest(result.Errors);
 
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var updated = await _service.UpdateAsync(id, dto, actor);
+        var updated = await _service.UpdateAsync(id, dto, actor, cancellationToken);
         return updated is null ? NotFound() : Ok(updated);
     }
 
     [HttpDelete("{id:int}")]
     [Authorize(Policy = Policies.AdminOnly)]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken = default)
     {
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var ok = await _service.DeleteAsync(id, actor);
+        var ok = await _service.DeleteAsync(id, actor, cancellationToken);
         return ok ? NoContent() : NotFound();
     }
 }

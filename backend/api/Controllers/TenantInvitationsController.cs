@@ -72,7 +72,7 @@ public class TenantInvitationsController : ControllerBase
 
     [HttpGet("validate")]
     [AllowAnonymous]
-    [EnableRateLimiting("login")]
+    [EnableRateLimiting("auth")]
     [ProducesResponseType(typeof(TenantInvitationValidationDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<TenantInvitationValidationDto>> Validate(
@@ -86,7 +86,7 @@ public class TenantInvitationsController : ControllerBase
 
     [HttpPost("accept")]
     [AllowAnonymous]
-    [EnableRateLimiting("login")]
+    [EnableRateLimiting("auth")]
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<AuthResponse>> Accept(TenantInvitationAcceptDto dto)
     {

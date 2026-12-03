@@ -35,6 +35,15 @@ namespace backend.Tests.Services
             _auditMock.Setup(a =>
                 a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>())
             ).Returns(Task.CompletedTask);
+            _auditMock.Setup(a =>
+                a.AddAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<CancellationToken>())
+            ).Returns(Task.CompletedTask);
         }
 
         private static backend.Data.AppDbContext CreateInMemoryContext(string dbName)
@@ -73,7 +82,7 @@ namespace backend.Tests.Services
             _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
 
             var service = new LeaseService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
-            var result = await service.CreateAsync(dto, Actor);
+            var result = await service.CreateAsync(dto, Actor, TestContext.Current.CancellationToken);
 
             result.Id.Should().Be(10);
             _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(Lease), 10, It.IsAny<string>()), Times.Once);
@@ -255,7 +264,7 @@ namespace backend.Tests.Services
                 TenantId = 1,
                 StartDateUtc = DateTime.UtcNow,
                 EndDateUtc = DateTime.UtcNow.AddMonths(6)
-            }, Actor);
+            }, Actor, TestContext.Current.CancellationToken);
 
             result.Should().BeNull();
         }
@@ -302,7 +311,7 @@ namespace backend.Tests.Services
 
             var service = new LeaseService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
-            var result = await service.UpdateAsync(existing.Id, dto, Actor);
+            var result = await service.UpdateAsync(existing.Id, dto, Actor, TestContext.Current.CancellationToken);
 
             existing.IsActive.Should().BeFalse();
             result.Should().NotBeNull();
@@ -322,10 +331,16 @@ namespace backend.Tests.Services
             _paymentRepoMock.Setup(r => r.Query()).Returns(db.Payments);
             var service = new LeaseService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
-            var ok = await service.DeleteAsync(50, Actor);
+            var ok = await service.DeleteAsync(50, Actor, TestContext.Current.CancellationToken);
 
             ok.Should().BeTrue();
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Deleted", nameof(Lease), 50, It.IsAny<string>()), Times.Once);
+            _auditMock.Verify(a => a.AddAsync(
+                Actor,
+                "Deleted",
+                nameof(Lease),
+                50,
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
     }
 }

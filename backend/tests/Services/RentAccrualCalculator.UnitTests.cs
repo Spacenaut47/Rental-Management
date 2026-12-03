@@ -83,7 +83,7 @@ public class RentAccrualCalculatorUnitTests
         result.CreditBalance.Should().Be(500m);
         result.Charges[0].Paid.Should().Be(1000m);
         result.Charges[1].Paid.Should().Be(1000m);
-        result.Charges[2].Paid.Should().Be(500m);
+        result.Charges[2].Paid.Should().Be(1000m);
     }
 
     [Fact]

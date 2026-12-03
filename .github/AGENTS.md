@@ -29,8 +29,9 @@ user's request first, preserve unrelated work, and keep each change focused.
   GHCR image publishing, and GitHub Release creation.
 - `.github/SECURITY.md`, `CONTRIBUTING.md`, `ACCESSIBILITY.md`, and
   `VERSIONING.md` — repository policies and release instructions.
-- `compose.yaml` — local API/frontend deployment with a persistent SQLite
-  volume; the frontend container proxies `/api` to the API container.
+- `compose.yaml` — local API/frontend deployment with separate persistent
+  SQLite volumes for rental data and Serilog logs; the frontend container
+  proxies `/api` to the API container.
 - `global.json`, `frontend/.nvmrc`, and package manifests — pinned SDK/runtime
   versions and dependencies.
 

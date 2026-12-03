@@ -241,16 +241,15 @@ public class TenantInvitationService : ITenantInvitationService
         if (await users.Query().AnyAsync(u => u.NormalizedEmail == normalizedEmail))
             throw new InvalidOperationException("An account with the tenant email already exists.");
 
-        _hasher.CreatePasswordHash(dto.Password, out var passwordHash, out var passwordSalt);
-
         var user = new User
         {
             Username = username,
             Email = email,
             NormalizedUsername = normalizedUsername,
             NormalizedEmail = normalizedEmail,
-            PasswordHash = passwordHash,
-            PasswordSalt = passwordSalt,
+            PasswordHash = _hasher.HashPassword(dto.Password),
+            LegacyPasswordHash = [],
+            LegacyPasswordSalt = [],
             Role = RoleType.Tenant
         };
 

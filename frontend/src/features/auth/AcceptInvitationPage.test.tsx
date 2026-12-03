@@ -68,9 +68,10 @@ describe("AcceptInvitationPage", () => {
       role: "Tenant",
     });
 
-    const acceptCall = fetchMock.mock.calls.find(([input]) =>
-      String(input).includes("/api/tenant-invitations/accept"),
-    );
+    const acceptCall = fetchMock.mock.calls.find(([input]) => {
+      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return raw.includes("/api/tenant-invitations/accept");
+    });
     expect(acceptCall).toBeDefined();
   });
 });

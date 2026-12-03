@@ -31,9 +31,12 @@ public class PaymentService : IPaymentService
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
     }
 
-    public async Task<PagedResult<PaymentReadDto>> GetForLeaseAsync(PagedQuery paging, int leaseId)
+    public async Task<PagedResult<PaymentReadDto>> GetForLeaseAsync(
+        PagedQuery paging,
+        int leaseId,
+        CancellationToken cancellationToken = default)
     {
-        await EnsureLeaseExistsAsync(leaseId);
+        await EnsureLeaseExistsAsync(leaseId, cancellationToken);
         paging.Normalize();
 
         var query = _uow.GetRepository<Payment>().Query()
@@ -53,23 +56,28 @@ public class PaymentService : IPaymentService
             _mapper.ConfigurationProvider,
             SortMap,
             p => p.PaidOnUtc,
-            p => p.Id);
+            p => p.Id,
+            cancellationToken: cancellationToken);
     }
 
-    public async Task<PaymentReadDto?> GetByIdAsync(int id)
+    public async Task<PaymentReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
         return await _uow.GetRepository<Payment>().Query()
             .AsNoTracking()
             .Where(p => p.Id == id)
             .ProjectTo<PaymentReadDto>(_mapper.ConfigurationProvider)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<PaymentReadDto> CreateAsync(PaymentCreateDto dto, string actor)
+    public async Task<PaymentReadDto> CreateAsync(
+        PaymentCreateDto dto,
+        string actor,
+        CancellationToken cancellationToken = default)
     {
-        await using var transaction = await _uow.BeginTransactionAsync();
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
 
-        var lease = await _uow.GetRepository<Lease>().Query().FirstOrDefaultAsync(l => l.Id == dto.LeaseId);
+        var lease = await _uow.GetRepository<Lease>().Query()
+            .FirstOrDefaultAsync(l => l.Id == dto.LeaseId, cancellationToken);
         if (lease is null) throw new ArgumentException("Lease does not exist.");
 
         var now = DateTime.UtcNow;
@@ -78,70 +86,89 @@ public class PaymentService : IPaymentService
         if (dto.Amount <= 0) throw new ArgumentException("Amount must be positive.");
 
         var entity = _mapper.Map<Payment>(dto);
-        await _uow.GetRepository<Payment>().AddAsync(entity);
-        await _uow.SaveChangesAsync();
-
-        await _audit.WriteAsync(actor, "Created", nameof(Payment), entity.Id, $"Payment {entity.Amount} for Lease {entity.LeaseId}");
+        await _uow.GetRepository<Payment>().AddAsync(entity, cancellationToken);
+        await _uow.SaveChangesAsync(cancellationToken);
+        await _audit.WriteAsync(
+            actor,
+            "Created",
+            nameof(Payment),
+            entity.Id,
+            $"Payment {entity.Amount} for Lease {entity.LeaseId}",
+            cancellationToken);
 
         if (transaction is not null)
-            await transaction.CommitAsync();
+            await transaction.CommitAsync(cancellationToken);
 
         return _mapper.Map<PaymentReadDto>(entity);
     }
 
-    public async Task<PaymentReadDto?> UpdateAsync(int id, PaymentUpdateDto dto, string actor)
+    public async Task<PaymentReadDto?> UpdateAsync(
+        int id,
+        PaymentUpdateDto dto,
+        string actor,
+        CancellationToken cancellationToken = default)
     {
-        await using var transaction = await _uow.BeginTransactionAsync();
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
 
         var repo = _uow.GetRepository<Payment>();
-        var entity = await repo.GetByIdAsync(id);
+        var entity = await repo.GetByIdAsync(id, cancellationToken);
         if (entity is null) return null;
         if (dto.Amount <= 0) throw new ArgumentException("Amount must be positive.");
 
         _mapper.Map(dto, entity);
         repo.Update(entity);
-        await _uow.SaveChangesAsync();
-
-        await _audit.WriteAsync(actor, "Updated", nameof(Payment), id, $"Payment {entity.Amount} updated");
+        await _uow.SaveChangesWithAuditAsync(
+            _audit,
+            actor,
+            "Updated",
+            nameof(Payment),
+            id,
+            $"Payment {entity.Amount} updated",
+            cancellationToken);
 
         if (transaction is not null)
-            await transaction.CommitAsync();
+            await transaction.CommitAsync(cancellationToken);
 
         return _mapper.Map<PaymentReadDto>(entity);
     }
 
-    public async Task<bool> DeleteAsync(int id, string actor)
+    public async Task<bool> DeleteAsync(int id, string actor, CancellationToken cancellationToken = default)
     {
-        await using var transaction = await _uow.BeginTransactionAsync();
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
 
         var repo = _uow.GetRepository<Payment>();
-        var entity = await repo.GetByIdAsync(id);
+        var entity = await repo.GetByIdAsync(id, cancellationToken);
         if (entity is null) return false;
 
         repo.Remove(entity);
-        await _uow.SaveChangesAsync();
-
-        await _audit.WriteAsync(actor, "Deleted", nameof(Payment), id, $"Payment {id} deleted");
+        await _uow.SaveChangesWithAuditAsync(
+            _audit,
+            actor,
+            "Deleted",
+            nameof(Payment),
+            id,
+            $"Payment {id} deleted",
+            cancellationToken);
 
         if (transaction is not null)
-            await transaction.CommitAsync();
+            await transaction.CommitAsync(cancellationToken);
 
         return true;
     }
 
-    public async Task<decimal> GetTotalPaidAsync(int leaseId)
+    public async Task<decimal> GetTotalPaidAsync(int leaseId, CancellationToken cancellationToken = default)
     {
-        await EnsureLeaseExistsAsync(leaseId);
+        await EnsureLeaseExistsAsync(leaseId, cancellationToken);
 
         return await _uow.GetRepository<Payment>().Query()
             .Where(p => p.LeaseId == leaseId)
             .Select(p => p.Amount)
-            .SumAsync();
+            .SumAsync(cancellationToken);
     }
 
-    private async Task EnsureLeaseExistsAsync(int leaseId)
+    private async Task EnsureLeaseExistsAsync(int leaseId, CancellationToken cancellationToken)
     {
-        var exists = await _uow.GetRepository<Lease>().Query().AnyAsync(l => l.Id == leaseId);
+        var exists = await _uow.GetRepository<Lease>().Query().AnyAsync(l => l.Id == leaseId, cancellationToken);
         if (!exists) throw new KeyNotFoundException($"Lease {leaseId} does not exist.");
     }
 }

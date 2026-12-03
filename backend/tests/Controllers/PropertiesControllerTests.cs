@@ -40,7 +40,7 @@ public class PropertiesControllerTests
         var controller = CreateController(mock.Object);
 
         // Act
-        var result = await controller.GetAll(paging);
+        var result = await controller.GetAll(paging, TestContext.Current.CancellationToken);
 
         // Assert
         var ok = result.Result as OkObjectResult;
@@ -58,7 +58,7 @@ public class PropertiesControllerTests
         var controller = CreateController(mock.Object);
 
         // Act
-        var result = await controller.GetById(5);
+        var result = await controller.GetById(5, TestContext.Current.CancellationToken);
 
         // Assert
         result.Result.Should().BeOfType<NotFoundResult>();
@@ -86,7 +86,7 @@ public class PropertiesControllerTests
         var controller = CreateController(mock.Object);
 
         // Act
-        var result = await controller.Create(input);
+        var result = await controller.Create(input, TestContext.Current.CancellationToken);
 
         // Assert
         var createdAt = result.Result as CreatedAtActionResult;
@@ -104,7 +104,7 @@ public class PropertiesControllerTests
         var controller = CreateController(mock.Object);
 
         // Act
-        var result = await controller.Delete(7);
+        var result = await controller.Delete(7, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().BeOfType<NoContentResult>();
@@ -120,7 +120,7 @@ public class PropertiesControllerTests
         var controller = CreateController(mock.Object);
 
         // Act
-        var result = await controller.Delete(8);
+        var result = await controller.Delete(8, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().BeOfType<NotFoundResult>();

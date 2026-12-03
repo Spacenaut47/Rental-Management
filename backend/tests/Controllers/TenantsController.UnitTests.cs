@@ -55,7 +55,7 @@ namespace backend.Tests.Controllers
             var controller = CreateController();
 
             // Act
-            var result = await controller.GetAll(paging);
+            var result = await controller.GetAll(paging, TestContext.Current.CancellationToken);
 
             // Assert
             var ok = result.Result as OkObjectResult;
@@ -75,7 +75,7 @@ namespace backend.Tests.Controllers
 
             var controller = CreateController();
 
-            var result = await controller.GetById(1);
+            var result = await controller.GetById(1, TestContext.Current.CancellationToken);
 
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
@@ -89,7 +89,7 @@ namespace backend.Tests.Controllers
 
             var controller = CreateController();
 
-            var result = await controller.GetById(99);
+            var result = await controller.GetById(99, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<NotFoundResult>();
         }
@@ -103,7 +103,7 @@ namespace backend.Tests.Controllers
 
             var controller = CreateController();
 
-            var result = await controller.Create(dto);
+            var result = await controller.Create(dto, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<BadRequestObjectResult>();
         }
@@ -120,7 +120,7 @@ namespace backend.Tests.Controllers
 
             var controller = CreateController();
 
-            var result = await controller.Create(dto);
+            var result = await controller.Create(dto, TestContext.Current.CancellationToken);
 
             var createdAt = result.Result as CreatedAtActionResult;
             createdAt.Should().NotBeNull();
@@ -137,7 +137,7 @@ namespace backend.Tests.Controllers
 
             var controller = CreateController();
 
-            var result = await controller.Update(1, dto);
+            var result = await controller.Update(1, dto, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<BadRequestObjectResult>();
         }
@@ -154,7 +154,7 @@ namespace backend.Tests.Controllers
 
             var controller = CreateController();
 
-            var result = await controller.Update(1, dto);
+            var result = await controller.Update(1, dto, TestContext.Current.CancellationToken);
 
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
@@ -171,7 +171,7 @@ namespace backend.Tests.Controllers
 
             var controller = CreateController();
 
-            var result = await controller.Update(1, dto);
+            var result = await controller.Update(1, dto, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<NotFoundResult>();
         }
@@ -183,7 +183,7 @@ namespace backend.Tests.Controllers
 
             var controller = CreateController();
 
-            var result = await controller.Delete(1);
+            var result = await controller.Delete(1, TestContext.Current.CancellationToken);
 
             result.Should().BeOfType<NoContentResult>();
         }
@@ -195,7 +195,7 @@ namespace backend.Tests.Controllers
 
             var controller = CreateController();
 
-            var result = await controller.Delete(1);
+            var result = await controller.Delete(1, TestContext.Current.CancellationToken);
 
             result.Should().BeOfType<NotFoundResult>();
         }

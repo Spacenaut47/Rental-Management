@@ -78,7 +78,7 @@ namespace backend.Tests.Services.UnitTests
             var service = new PropertyService(_uowMock.Object, _mapperMock.Object);
 
             // Act
-            var created = await service.CreateAsync(dto);
+            var created = await service.CreateAsync(dto, TestContext.Current.CancellationToken);
 
             // Assert
             created.Should().NotBeNull();
@@ -111,7 +111,7 @@ namespace backend.Tests.Services.UnitTests
             };
 
             // Act
-            var res = await service.UpdateAsync(missingId, dto);
+            var res = await service.UpdateAsync(missingId, dto, TestContext.Current.CancellationToken);
 
             // Assert
             res.Should().BeNull();
@@ -175,7 +175,7 @@ namespace backend.Tests.Services.UnitTests
             };
 
             // Act
-            var updated = await service.UpdateAsync(existing.Id, dto);
+            var updated = await service.UpdateAsync(existing.Id, dto, TestContext.Current.CancellationToken);
 
             // Assert
             updated.Should().NotBeNull();
@@ -209,7 +209,7 @@ namespace backend.Tests.Services.UnitTests
             var service = new PropertyService(_uowMock.Object, _mapperMock.Object);
 
             // Act
-            var ok = await service.DeleteAsync(existing.Id);
+            var ok = await service.DeleteAsync(existing.Id, TestContext.Current.CancellationToken);
 
             // Assert
             ok.Should().BeTrue();
@@ -228,7 +228,7 @@ namespace backend.Tests.Services.UnitTests
             var service = new PropertyService(_uowMock.Object, _mapperMock.Object);
 
             // Act
-            var ok = await service.DeleteAsync(999);
+            var ok = await service.DeleteAsync(999, TestContext.Current.CancellationToken);
 
             // Assert
             ok.Should().BeFalse();

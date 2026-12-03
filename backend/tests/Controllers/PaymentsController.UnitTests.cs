@@ -46,7 +46,7 @@ namespace backend.Tests.Controllers
             var controller = CreateController();
 
             // Act
-            var result = await controller.GetForLease(paging, 1);
+            var result = await controller.GetForLease(paging, 1, TestContext.Current.CancellationToken);
 
             // Assert
             var ok = result.Result as OkObjectResult;
@@ -65,7 +65,7 @@ namespace backend.Tests.Controllers
 
             var controller = CreateController();
 
-            var result = await controller.GetTotalPaid(1);
+            var result = await controller.GetTotalPaid(1, TestContext.Current.CancellationToken);
 
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
@@ -84,7 +84,7 @@ namespace backend.Tests.Controllers
             };
             _serviceMock.Setup(s => s.GetByIdAsync(7)).ReturnsAsync(payment);
 
-            var result = await CreateController().GetById(7);
+            var result = await CreateController().GetById(7, TestContext.Current.CancellationToken);
 
             var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
             ok.Value.Should().BeSameAs(payment);
@@ -96,7 +96,7 @@ namespace backend.Tests.Controllers
         {
             _serviceMock.Setup(s => s.GetByIdAsync(99)).ReturnsAsync((PaymentReadDto?)null);
 
-            var result = await CreateController().GetById(99);
+            var result = await CreateController().GetById(99, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<NotFoundResult>();
         }
@@ -110,7 +110,7 @@ namespace backend.Tests.Controllers
 
             var controller = CreateController();
 
-            var result = await controller.Create(dto);
+            var result = await controller.Create(dto, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<BadRequestObjectResult>();
         }
@@ -126,7 +126,7 @@ namespace backend.Tests.Controllers
 
             var controller = CreateController();
 
-            var result = await controller.Create(dto);
+            var result = await controller.Create(dto, TestContext.Current.CancellationToken);
 
             var createdAt = result.Result as CreatedAtActionResult;
             createdAt.Should().NotBeNull();
@@ -141,7 +141,7 @@ namespace backend.Tests.Controllers
             _updateValidatorMock.Setup(v => v.ValidateAsync(dto, default)).ReturnsAsync(new ValidationResult());
             _serviceMock.Setup(s => s.UpdateAsync(99, dto, "testuser")).ReturnsAsync((PaymentReadDto?)null);
 
-            var result = await CreateController().Update(99, dto);
+            var result = await CreateController().Update(99, dto, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<NotFoundResult>();
         }
@@ -151,7 +151,7 @@ namespace backend.Tests.Controllers
         {
             _serviceMock.Setup(s => s.DeleteAsync(7, "testuser")).ReturnsAsync(true);
 
-            var result = await CreateController().Delete(7);
+            var result = await CreateController().Delete(7, TestContext.Current.CancellationToken);
 
             result.Should().BeOfType<NoContentResult>();
         }

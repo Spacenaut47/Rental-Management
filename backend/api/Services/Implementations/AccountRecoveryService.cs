@@ -118,9 +118,9 @@ public class AccountRecoveryService : IAccountRecoveryService
             throw new ArgumentException("Password reset link is invalid or has expired.");
         }
 
-        _hasher.CreatePasswordHash(newPassword, out var passwordHash, out var passwordSalt);
-        reset.User.PasswordHash = passwordHash;
-        reset.User.PasswordSalt = passwordSalt;
+        reset.User.PasswordHash = _hasher.HashPassword(newPassword);
+        reset.User.LegacyPasswordHash = [];
+        reset.User.LegacyPasswordSalt = [];
         reset.User.UpdatedAt = now;
         _uow.Users.Update(reset.User);
 

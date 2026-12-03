@@ -45,7 +45,7 @@ function stubInvitations() {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const url = new URL(raw, "http://localhost");
-    const method = init?.method ?? "GET";
+    const method = init?.method ?? (input instanceof Request ? input.method : "GET");
 
     if (url.pathname === "/api/tenants") return jsonResponse(paged([tenant]));
     if (url.pathname === "/api/tenant-invitations" && method === "GET") {
@@ -93,8 +93,14 @@ describe("InvitationsPage", () => {
     expect(await screen.findByText("Invitation created.")).toBeInTheDocument();
     expect(screen.getByLabelText("Invitation link")).toHaveValue(createdInvitation.acceptUrl);
 
-    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    const postCall = fetchMock.mock.calls.find(([input, init]) => {
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      return method === "POST";
+    });
     expect(postCall).toBeDefined();
-    expect(JSON.parse(String(postCall?.[1]?.body))).toEqual({ tenantId: 5 });
+    const body =
+      postCall?.[1]?.body ??
+      (postCall?.[0] instanceof Request ? await postCall[0].clone().json() : undefined);
+    expect(body).toEqual({ tenantId: 5 });
   });
 });

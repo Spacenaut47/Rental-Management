@@ -23,6 +23,16 @@ export type AuthResponse = {
     role?: RoleType;
 };
 
+export type ClientLogBatchRequest = {
+    entries: Array<ClientLogEntry>;
+};
+
+export type ClientLogEntry = {
+    level: string;
+    message: string;
+    timestampUtc?: null | string;
+};
+
 export type DashboardAnalyticsDto = {
     days?: number | string;
     collected?: number | string;
@@ -565,6 +575,29 @@ export type GetApiAuthMeResponses = {
      * OK
      */
     200: unknown;
+};
+
+export type PostApiClientLogsData = {
+    body: ClientLogBatchRequest;
+    path?: never;
+    query?: never;
+    url: '/api/client-logs';
+};
+
+export type PostApiClientLogsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+};
+
+export type PostApiClientLogsError = PostApiClientLogsErrors[keyof PostApiClientLogsErrors];
+
+export type PostApiClientLogsResponses = {
+    /**
+     * Accepted
+     */
+    202: unknown;
 };
 
 export type GetApiDashboardSummaryData = {

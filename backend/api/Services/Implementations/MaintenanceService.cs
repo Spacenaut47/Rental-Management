@@ -37,7 +37,8 @@ public class MaintenanceService : IMaintenanceService
         PagedQuery paging,
         int? propertyId = null,
         int? unitId = null,
-        int? tenantId = null)
+        int? tenantId = null,
+        CancellationToken cancellationToken = default)
     {
         paging.Normalize();
         var query = _uow.GetRepository<MaintenanceRequest>().Query().AsNoTracking();
@@ -58,35 +59,42 @@ public class MaintenanceService : IMaintenanceService
             _mapper.ConfigurationProvider,
             SortMap,
             m => m.CreatedAtUtc,
-            m => m.Id);
+            m => m.Id,
+            cancellationToken: cancellationToken);
     }
 
-    public async Task<MaintenanceReadDto?> GetByIdAsync(int id)
+    public async Task<MaintenanceReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
         var q = _uow.GetRepository<MaintenanceRequest>().Query()
             .AsNoTracking()
             .Where(m => m.Id == id);
 
         return await q.ProjectTo<MaintenanceReadDto>(_mapper.ConfigurationProvider)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<MaintenanceReadDto> CreateAsync(MaintenanceCreateDto dto, string actor)
+    public async Task<MaintenanceReadDto> CreateAsync(
+        MaintenanceCreateDto dto,
+        string actor,
+        CancellationToken cancellationToken = default)
     {
-        await using var transaction = await _uow.BeginTransactionAsync();
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
 
-        var propertyExists = await _uow.GetRepository<Property>().Query().AnyAsync(p => p.Id == dto.PropertyId);
+        var propertyExists = await _uow.GetRepository<Property>().Query()
+            .AnyAsync(p => p.Id == dto.PropertyId, cancellationToken);
         if (!propertyExists)
             throw new ArgumentException("Property does not exist.");
         if (dto.UnitId.HasValue)
         {
-            var unit = await _uow.GetRepository<Unit>().Query().FirstOrDefaultAsync(u => u.Id == dto.UnitId.Value);
+            var unit = await _uow.GetRepository<Unit>().Query()
+                .FirstOrDefaultAsync(u => u.Id == dto.UnitId.Value, cancellationToken);
             if (unit is null) throw new ArgumentException("Unit does not exist.");
             if (unit.PropertyId != dto.PropertyId) throw new ArgumentException("Unit does not belong to the specified property.");
         }
         if (dto.TenantId.HasValue)
         {
-            var tenantExists = await _uow.GetRepository<Tenant>().Query().AnyAsync(t => t.Id == dto.TenantId.Value);
+            var tenantExists = await _uow.GetRepository<Tenant>().Query()
+                .AnyAsync(t => t.Id == dto.TenantId.Value, cancellationToken);
             if (!tenantExists)
                 throw new ArgumentException("Tenant does not exist.");
 
@@ -99,30 +107,40 @@ public class MaintenanceService : IMaintenanceService
                         l.UnitId == dto.UnitId.Value &&
                         l.IsActive &&
                         l.StartDateUtc <= now &&
-                        l.EndDateUtc > now);
+                        l.EndDateUtc > now,
+                        cancellationToken);
                 if (!linked)
                     throw new ArgumentException("Tenant is not associated with the specified unit.");
             }
         }
 
         var entity = _mapper.Map<MaintenanceRequest>(dto);
-        await _uow.GetRepository<MaintenanceRequest>().AddAsync(entity);
-        await _uow.SaveChangesAsync();
-
-        await _audit.WriteAsync(actor, "Created", nameof(MaintenanceRequest), entity.Id, entity.Title);
+        await _uow.GetRepository<MaintenanceRequest>().AddAsync(entity, cancellationToken);
+        await _uow.SaveChangesAsync(cancellationToken);
+        await _audit.WriteAsync(
+            actor,
+            "Created",
+            nameof(MaintenanceRequest),
+            entity.Id,
+            entity.Title,
+            cancellationToken);
 
         if (transaction is not null)
-            await transaction.CommitAsync();
+            await transaction.CommitAsync(cancellationToken);
 
         return _mapper.Map<MaintenanceReadDto>(entity);
     }
 
-    public async Task<MaintenanceReadDto?> UpdateAsync(int id, MaintenanceUpdateDto dto, string actor)
+    public async Task<MaintenanceReadDto?> UpdateAsync(
+        int id,
+        MaintenanceUpdateDto dto,
+        string actor,
+        CancellationToken cancellationToken = default)
     {
-        await using var transaction = await _uow.BeginTransactionAsync();
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
 
         var repo = _uow.GetRepository<MaintenanceRequest>();
-        var existing = await repo.GetByIdAsync(id);
+        var existing = await repo.GetByIdAsync(id, cancellationToken);
         if (existing is null) return null;
 
         if (existing.Status == MaintenanceStatus.Closed && dto.Status != MaintenanceStatus.Closed)
@@ -132,31 +150,41 @@ public class MaintenanceService : IMaintenanceService
         existing.UpdatedAtUtc = DateTime.UtcNow;
 
         repo.Update(existing);
-        await _uow.SaveChangesAsync();
-
-        await _audit.WriteAsync(actor, "Updated", nameof(MaintenanceRequest), id, existing.Title);
+        await _uow.SaveChangesWithAuditAsync(
+            _audit,
+            actor,
+            "Updated",
+            nameof(MaintenanceRequest),
+            id,
+            existing.Title,
+            cancellationToken);
 
         if (transaction is not null)
-            await transaction.CommitAsync();
+            await transaction.CommitAsync(cancellationToken);
 
         return _mapper.Map<MaintenanceReadDto>(existing);
     }
 
-    public async Task<bool> DeleteAsync(int id, string actor)
+    public async Task<bool> DeleteAsync(int id, string actor, CancellationToken cancellationToken = default)
     {
-        await using var transaction = await _uow.BeginTransactionAsync();
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
 
         var repo = _uow.GetRepository<MaintenanceRequest>();
-        var existing = await repo.GetByIdAsync(id);
+        var existing = await repo.GetByIdAsync(id, cancellationToken);
         if (existing is null) return false;
 
         repo.Remove(existing);
-        await _uow.SaveChangesAsync();
-
-        await _audit.WriteAsync(actor, "Deleted", nameof(MaintenanceRequest), id, existing.Title);
+        await _uow.SaveChangesWithAuditAsync(
+            _audit,
+            actor,
+            "Deleted",
+            nameof(MaintenanceRequest),
+            id,
+            existing.Title,
+            cancellationToken);
 
         if (transaction is not null)
-            await transaction.CommitAsync();
+            await transaction.CommitAsync(cancellationToken);
 
         return true;
     }

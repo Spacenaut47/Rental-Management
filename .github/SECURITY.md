@@ -6,7 +6,7 @@ Security fixes are applied to the latest released version.
 
 | Version        | Supported |
 | -------------- | --------- |
-| 1.1.x          | Yes       |
+| 1.3.x          | Yes       |
 | Older releases | No        |
 
 ## Reporting a vulnerability
@@ -23,10 +23,23 @@ Before deploying:
 - Replace the development seed administrator password.
 - Restrict `Cors:AllowedOrigins` to trusted frontend origins.
 - Enforce HTTPS and secure cookie/transport settings at the hosting layer.
+- Passwords use versioned Argon2id hashes. Existing PBKDF2 hashes are upgraded
+  and cleared on successful login; the schema migration is forward-only after
+  accounts begin upgrading. Back up the database before deploying and use a
+  forward fix rather than rolling back after password upgrades have occurred.
 - Store configuration and secrets outside the repository. For Compose, keep the
   local `.env` file private and never commit real values.
-- Restrict filesystem access to the SQLite database and its Compose volume; keep
-  encrypted backups and test restores.
+- Restrict filesystem access to the rental and logging SQLite databases and
+  their Compose volumes; keep encrypted backups and test restores.
+- The anonymous `POST /api/client-logs` endpoint accepts bounded, rate-limited
+  browser log batches so errors can be reported before login. Treat client
+  messages as untrusted; common credential patterns are redacted server-side,
+  but frontend logs must never deliberately include passwords, tokens,
+  authorization headers, payment details, or unnecessary personal data.
+- Keep operational logs privacy-safe: do not log passwords, access tokens,
+  authorization headers, payment details, request bodies, query strings, or
+  unnecessary tenant personal information. Prefer route templates and
+  request/trace identifiers over raw request data.
 - The release workflow publishes the API image to GHCR but does not host a
   running API. Netlify hosts static frontend and Storybook builds only. Deploy
   and secure the API separately, then configure the frontend's API base or a
