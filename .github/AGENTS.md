@@ -11,13 +11,16 @@ user's request first, preserve unrelated work, and keep each change focused.
 - `backend/rental-management.sln` — API and test projects.
 - `backend/Directory.Packages.props` — centrally managed NuGet package versions.
 - `frontend/src` — React + TypeScript application, Redux Toolkit store, RTK
-  Query services, pages, components, and shared utilities.
+  Query services, pages (including the tenant portal), components, and shared
+  utilities.
 - `frontend/src/types/api.generated.ts` — generated client types from the API
   OpenAPI document.
 - `frontend/src/stories` — Storybook stories; `frontend/.storybook` contains
   Storybook configuration.
 - `frontend/tests` — Playwright end-to-end, accessibility, and visual specs.
 - `frontend/src/**/*.test.*` — Vitest unit tests.
+- `docs/tenant-portal.md` — tenant invitation operations, email and
+  account-recovery configuration, and accrued-rent rules.
 - `.github/workflows/ci.yml` and `pr.yml` — push/scheduled/manual and PR
   entrypoints; both call the shared `validate.yml` workflow.
 - `.github/workflows/validate.yml` — backend, frontend, YAML, and container

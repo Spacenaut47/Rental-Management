@@ -35,8 +35,8 @@ separate Netlify site.
 
 ## Layout
 
-- `src/features/auth` — auth state, login/register, route and role guards
-- `src/pages` — feature screens for properties, tenants, units, leases, payments, maintenance, and audit
+- `src/features/auth` — auth state, login, invitation acceptance, password recovery, route and role guards
+- `src/pages` — feature screens for properties, tenants, units, leases, payments, maintenance, audit, the tenant portal, and invitations
 - `src/services` — RTK Query base client and domain endpoints
 - `src/lib` — storage, role normalization, error parsing, constants
 - `src/test` — Vitest setup and render helpers
