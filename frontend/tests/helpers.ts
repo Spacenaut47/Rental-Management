@@ -195,6 +195,8 @@ export async function expectToast(page: Page, text: string | RegExp) {
 }
 
 export async function openCommandPalette(page: Page) {
+  // Keep the pointer off the results list so hover does not override keyboard selection.
+  await page.mouse.move(0, 0);
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
 }
