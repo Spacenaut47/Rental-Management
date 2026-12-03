@@ -74,7 +74,10 @@ public class ExportService : IExportService
         {
             case "properties":
                 {
-                    var items = await GetAllRowsAsync(paging => _properties.GetAllAsync(paging), query, cancellationToken);
+                    var items = await GetAllRowsAsync(
+                        (paging, token) => _properties.GetAllAsync(paging, token),
+                        query,
+                        cancellationToken);
                     headers = PropertyHeaders;
                     rows = items.Select(p => new object?[]
                     {
@@ -85,7 +88,10 @@ public class ExportService : IExportService
                 }
             case "tenants":
                 {
-                    var items = await GetAllRowsAsync(paging => _tenants.GetAllAsync(paging), query, cancellationToken);
+                    var items = await GetAllRowsAsync(
+                        (paging, token) => _tenants.GetAllAsync(paging, token),
+                        query,
+                        cancellationToken);
                     headers = TenantHeaders;
                     rows = items.Select(t => new object?[]
                     {
@@ -95,7 +101,10 @@ public class ExportService : IExportService
                 }
             case "units":
                 {
-                    var items = await GetAllRowsAsync(paging => _units.GetAllAsync(paging, query.PropertyId), query, cancellationToken);
+                    var items = await GetAllRowsAsync(
+                        (paging, token) => _units.GetAllAsync(paging, query.PropertyId, token),
+                        query,
+                        cancellationToken);
                     headers = UnitHeaders;
                     rows = items.Select(u => new object?[]
                     {
@@ -106,7 +115,12 @@ public class ExportService : IExportService
             case "leases":
                 {
                     var items = await GetAllRowsAsync(
-                        paging => _leases.GetAllAsync(paging, query.UnitId, query.TenantId, query.Active),
+                        (paging, token) => _leases.GetAllAsync(
+                            paging,
+                            query.UnitId,
+                            query.TenantId,
+                            query.Active,
+                            token),
                         query,
                         cancellationToken);
                     headers = LeaseHeaders;
@@ -130,7 +144,12 @@ public class ExportService : IExportService
             case "maintenance":
                 {
                     var items = await GetAllRowsAsync(
-                        paging => _maintenance.GetAsync(paging, query.PropertyId, query.UnitId, query.TenantId),
+                        (paging, token) => _maintenance.GetAsync(
+                            paging,
+                            query.PropertyId,
+                            query.UnitId,
+                            query.TenantId,
+                            token),
                         query,
                         cancellationToken);
                     headers = MaintenanceHeaders;
@@ -143,7 +162,10 @@ public class ExportService : IExportService
                 }
             case "audit":
                 {
-                    var items = await GetAllRowsAsync(paging => _audit.GetPagedAsync(paging, query.Entity), query, cancellationToken);
+                    var items = await GetAllRowsAsync(
+                        (paging, token) => _audit.GetPagedAsync(paging, query.Entity, token),
+                        query,
+                        cancellationToken);
                     headers = AuditHeaders;
                     rows = items.Select(a => new object?[]
                     {
@@ -160,7 +182,7 @@ public class ExportService : IExportService
     }
 
     private static async Task<List<TDto>> GetAllRowsAsync<TDto>(
-        Func<PagedQuery, Task<PagedResult<TDto>>> loader,
+        Func<PagedQuery, CancellationToken, Task<PagedResult<TDto>>> loader,
         ExportQuery query,
         CancellationToken cancellationToken)
     {
@@ -177,7 +199,7 @@ public class ExportService : IExportService
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var page = await loader(paging);
+            var page = await loader(paging, cancellationToken);
             rows.AddRange(page.Items);
             if (page.Items.Count == 0 || rows.Count >= page.Total) break;
             paging.Page++;
@@ -191,7 +213,10 @@ public class ExportService : IExportService
         CancellationToken cancellationToken)
     {
         if (query.LeaseId.HasValue)
-            return await GetAllRowsAsync(paging => _payments.GetForLeaseAsync(paging, query.LeaseId.Value), query, cancellationToken);
+            return await GetAllRowsAsync(
+                (paging, token) => _payments.GetForLeaseAsync(paging, query.LeaseId.Value, token),
+                query,
+                cancellationToken);
 
         var normalized = new PagedQuery
         {

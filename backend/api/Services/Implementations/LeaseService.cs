@@ -36,7 +36,8 @@ public class LeaseService : ILeaseService
         PagedQuery paging,
         int? unitId = null,
         int? tenantId = null,
-        bool? active = null)
+        bool? active = null,
+        CancellationToken cancellationToken = default)
     {
         paging.Normalize();
         var query = _uow.GetRepository<Lease>().Query().AsNoTracking();
@@ -66,66 +67,81 @@ public class LeaseService : ILeaseService
             _mapper.ConfigurationProvider,
             SortMap,
             l => l.CreatedAtUtc,
-            l => l.Id);
+            l => l.Id,
+            cancellationToken: cancellationToken);
     }
 
-    public async Task<LeaseReadDto?> GetByIdAsync(int id)
+    public async Task<LeaseReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
         var q = _uow.GetRepository<Lease>().Query().AsNoTracking().Where(l => l.Id == id);
-        return await q.ProjectTo<LeaseReadDto>(_mapper.ConfigurationProvider).FirstOrDefaultAsync();
+        return await q.ProjectTo<LeaseReadDto>(_mapper.ConfigurationProvider).FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<LeaseReadDto> CreateAsync(LeaseCreateDto dto, string actor)
+    public async Task<LeaseReadDto> CreateAsync(
+        LeaseCreateDto dto,
+        string actor,
+        CancellationToken cancellationToken = default)
     {
         if (dto.StartDateUtc >= dto.EndDateUtc)
             throw new ArgumentException("Start date must be before end date.");
 
-        await using var transaction = await _uow.BeginTransactionAsync();
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
 
-        var unitExists = await _uow.GetRepository<Unit>().Query().AnyAsync(u => u.Id == dto.UnitId);
+        var unitExists = await _uow.GetRepository<Unit>().Query().AnyAsync(u => u.Id == dto.UnitId, cancellationToken);
         if (!unitExists) throw new ArgumentException("Unit does not exist.");
 
-        var tenantExists = await _uow.GetRepository<Tenant>().Query().AnyAsync(t => t.Id == dto.TenantId);
+        var tenantExists = await _uow.GetRepository<Tenant>().Query().AnyAsync(t => t.Id == dto.TenantId, cancellationToken);
         if (!tenantExists) throw new ArgumentException("Tenant does not exist.");
 
         var overlap = await _uow.GetRepository<Lease>().Query().AnyAsync(l =>
             l.UnitId == dto.UnitId &&
             l.IsActive &&
             l.StartDateUtc < dto.EndDateUtc &&
-            dto.StartDateUtc < l.EndDateUtc);
+            dto.StartDateUtc < l.EndDateUtc,
+            cancellationToken);
         if (overlap) throw new InvalidOperationException("Unit already has an active overlapping lease.");
 
         var entity = _mapper.Map<Lease>(dto);
         entity.IsActive = true;
 
-        await _uow.GetRepository<Lease>().AddAsync(entity);
-        await _uow.SaveChangesAsync();
-        await _audit.WriteAsync(actor, "Created", nameof(Lease), entity.Id, $"Lease for Unit {entity.UnitId} to Tenant {entity.TenantId}");
+        await _uow.GetRepository<Lease>().AddAsync(entity, cancellationToken);
+        await _uow.SaveChangesAsync(cancellationToken);
+        await _audit.WriteAsync(
+            actor,
+            "Created",
+            nameof(Lease),
+            entity.Id,
+            $"Lease for Unit {entity.UnitId} to Tenant {entity.TenantId}",
+            cancellationToken);
         if (transaction is not null)
-            await transaction.CommitAsync();
+            await transaction.CommitAsync(cancellationToken);
 
         return _mapper.Map<LeaseReadDto>(entity);
     }
 
-    public async Task<LeaseReadDto?> UpdateAsync(int id, LeaseUpdateDto dto, string actor)
+    public async Task<LeaseReadDto?> UpdateAsync(
+        int id,
+        LeaseUpdateDto dto,
+        string actor,
+        CancellationToken cancellationToken = default)
     {
-        await using var transaction = await _uow.BeginTransactionAsync();
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
 
         var repo = _uow.GetRepository<Lease>();
-        var existing = await repo.GetByIdAsync(id);
+        var existing = await repo.GetByIdAsync(id, cancellationToken);
         if (existing is null) return null;
 
         if (dto.StartDateUtc >= dto.EndDateUtc)
             throw new ArgumentException("Start date must be before end date.");
 
         if ((dto.UnitId != existing.UnitId || dto.TenantId != existing.TenantId) &&
-            await _uow.GetRepository<Payment>().Query().AnyAsync(p => p.LeaseId == id))
+            await _uow.GetRepository<Payment>().Query().AnyAsync(p => p.LeaseId == id, cancellationToken))
             throw new InvalidOperationException("Cannot change the unit or tenant on a lease with payment history.");
 
-        var unitExists = await _uow.GetRepository<Unit>().Query().AnyAsync(u => u.Id == dto.UnitId);
+        var unitExists = await _uow.GetRepository<Unit>().Query().AnyAsync(u => u.Id == dto.UnitId, cancellationToken);
         if (!unitExists) throw new ArgumentException("Unit does not exist.");
 
-        var tenantExists = await _uow.GetRepository<Tenant>().Query().AnyAsync(t => t.Id == dto.TenantId);
+        var tenantExists = await _uow.GetRepository<Tenant>().Query().AnyAsync(t => t.Id == dto.TenantId, cancellationToken);
         if (!tenantExists) throw new ArgumentException("Tenant does not exist.");
 
         if (dto.IsActive)
@@ -135,7 +151,8 @@ public class LeaseService : ILeaseService
                 l.UnitId == dto.UnitId &&
                 l.IsActive &&
                 l.StartDateUtc < dto.EndDateUtc &&
-                dto.StartDateUtc < l.EndDateUtc);
+                dto.StartDateUtc < l.EndDateUtc,
+                cancellationToken);
             if (overlap) throw new InvalidOperationException("Unit already has an active overlapping lease.");
         }
 
@@ -144,33 +161,43 @@ public class LeaseService : ILeaseService
         existing.UpdatedAtUtc = DateTime.UtcNow;
 
         repo.Update(existing);
-        await _uow.SaveChangesAsync();
-
-        await _audit.WriteAsync(actor, "Updated", nameof(Lease), existing.Id, $"Lease {existing.Id} updated");
+        await _uow.SaveChangesWithAuditAsync(
+            _audit,
+            actor,
+            "Updated",
+            nameof(Lease),
+            existing.Id,
+            $"Lease {existing.Id} updated",
+            cancellationToken);
         if (transaction is not null)
-            await transaction.CommitAsync();
+            await transaction.CommitAsync(cancellationToken);
 
         return _mapper.Map<LeaseReadDto>(existing);
     }
 
-    public async Task<bool> DeleteAsync(int id, string actor)
+    public async Task<bool> DeleteAsync(int id, string actor, CancellationToken cancellationToken = default)
     {
-        await using var transaction = await _uow.BeginTransactionAsync();
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
 
         var repo = _uow.GetRepository<Lease>();
-        var existing = await repo.GetByIdAsync(id);
+        var existing = await repo.GetByIdAsync(id, cancellationToken);
         if (existing is null) return false;
 
-        var hasPayments = await _uow.GetRepository<Payment>().Query().AnyAsync(p => p.LeaseId == id);
+        var hasPayments = await _uow.GetRepository<Payment>().Query().AnyAsync(p => p.LeaseId == id, cancellationToken);
         if (hasPayments) throw new InvalidOperationException("Cannot delete a lease with payment history.");
 
         repo.Remove(existing);
-        await _uow.SaveChangesAsync();
-
-        await _audit.WriteAsync(actor, "Deleted", nameof(Lease), id, $"Lease {id} deleted");
+        await _uow.SaveChangesWithAuditAsync(
+            _audit,
+            actor,
+            "Deleted",
+            nameof(Lease),
+            id,
+            $"Lease {id} deleted",
+            cancellationToken);
 
         if (transaction is not null)
-            await transaction.CommitAsync();
+            await transaction.CommitAsync(cancellationToken);
 
         return true;
     }

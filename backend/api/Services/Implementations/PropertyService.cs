@@ -29,7 +29,9 @@ public class PropertyService : IPropertyService
         _mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
     }
 
-    public async Task<PagedResult<PropertyReadDto>> GetAllAsync(PagedQuery paging)
+    public async Task<PagedResult<PropertyReadDto>> GetAllAsync(
+        PagedQuery paging,
+        CancellationToken cancellationToken = default)
     {
         paging.Normalize();
         var query = _uow.Properties.Query().AsNoTracking();
@@ -49,56 +51,61 @@ public class PropertyService : IPropertyService
             _mapper.ConfigurationProvider,
             SortMap,
             p => p.CreatedAt,
-            p => p.Id);
+            p => p.Id,
+            cancellationToken: cancellationToken);
     }
 
-    public async Task<PropertyReadDto?> GetByIdAsync(int id)
+    public async Task<PropertyReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
         return await _uow.Properties
             .Query()
             .AsNoTracking()
             .Where(p => p.Id == id)
             .ProjectTo<PropertyReadDto>(_mapper.ConfigurationProvider)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<PropertyReadDto> CreateAsync(PropertyCreateDto dto)
+    public async Task<PropertyReadDto> CreateAsync(PropertyCreateDto dto, CancellationToken cancellationToken = default)
     {
         var entity = _mapper.Map<Property>(dto);
-        await _uow.Properties.AddAsync(entity);
-        await _uow.SaveChangesAsync();
+        await _uow.Properties.AddAsync(entity, cancellationToken);
+        await _uow.SaveChangesAsync(cancellationToken);
         return _mapper.Map<PropertyReadDto>(entity);
     }
 
-    public async Task<PropertyReadDto?> UpdateAsync(int id, PropertyUpdateDto dto)
+    public async Task<PropertyReadDto?> UpdateAsync(
+        int id,
+        PropertyUpdateDto dto,
+        CancellationToken cancellationToken = default)
     {
-        var existing = await _uow.Properties.GetByIdAsync(id);
+        var existing = await _uow.Properties.GetByIdAsync(id, cancellationToken);
         if (existing is null) return null;
 
         _mapper.Map(dto, existing);
         existing.UpdatedAt = DateTime.UtcNow;
 
         _uow.Properties.Update(existing);
-        await _uow.SaveChangesAsync();
+        await _uow.SaveChangesAsync(cancellationToken);
 
         return _mapper.Map<PropertyReadDto>(existing);
     }
 
-    public async Task<bool> DeleteAsync(int id)
+    public async Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default)
     {
-        var existing = await _uow.Properties.GetByIdAsync(id);
+        var existing = await _uow.Properties.GetByIdAsync(id, cancellationToken);
         if (existing is null) return false;
 
-        var hasUnits = await _uow.Units.Query().AnyAsync(u => u.PropertyId == id);
+        var hasUnits = await _uow.Units.Query().AnyAsync(u => u.PropertyId == id, cancellationToken);
         if (hasUnits)
             throw new InvalidOperationException("Cannot delete a property that still has units.");
 
-        var hasMaintenance = await _uow.GetRepository<MaintenanceRequest>().Query().AnyAsync(m => m.PropertyId == id);
+        var hasMaintenance = await _uow.GetRepository<MaintenanceRequest>().Query()
+            .AnyAsync(m => m.PropertyId == id, cancellationToken);
         if (hasMaintenance)
             throw new InvalidOperationException("Cannot delete a property with maintenance requests.");
 
         _uow.Properties.Remove(existing);
-        await _uow.SaveChangesAsync();
+        await _uow.SaveChangesAsync(cancellationToken);
         return true;
     }
 }

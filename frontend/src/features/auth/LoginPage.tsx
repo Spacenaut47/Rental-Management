@@ -51,9 +51,9 @@ export default function LoginPage() {
       subtitle="Sign in to manage your rental portfolio."
       footer={
         <>
-          No account?{" "}
-          <Link to="/register" className="font-medium text-brand hover:underline">
-            Register
+          Have an invitation?{" "}
+          <Link to="/accept-invitation" className="font-medium text-brand hover:underline">
+            Accept invitation
           </Link>
         </>
       }
@@ -98,6 +98,12 @@ export default function LoginPage() {
         <Button disabled={isLoading} className="w-full">
           {isLoading ? "Signing in..." : "Sign In"}
         </Button>
+
+        <p className="text-center text-sm">
+          <Link to="/forgot-password" className="font-medium text-brand hover:underline">
+            Forgot password?
+          </Link>
+        </p>
       </form>
     </AuthShell>
   );

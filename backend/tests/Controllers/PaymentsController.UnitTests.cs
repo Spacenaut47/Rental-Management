@@ -40,13 +40,13 @@ namespace backend.Tests.Controllers
             // Arrange
             var paging = new PagedQuery();
             var payments = new List<PaymentReadDto> { new() { Id = 1, LeaseId = 1, Amount = 100m } };
-            _serviceMock.Setup(s => s.GetForLeaseAsync(paging, 1))
+            _serviceMock.Setup(s => s.GetForLeaseAsync(paging, 1, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new PagedResult<PaymentReadDto> { Items = payments, Total = payments.Count });
 
             var controller = CreateController();
 
             // Act
-            var result = await controller.GetForLease(paging, 1);
+            var result = await controller.GetForLease(paging, 1, TestContext.Current.CancellationToken);
 
             // Assert
             var ok = result.Result as OkObjectResult;
@@ -61,11 +61,11 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task GetTotalPaid_ReturnsOk_WithTotal()
         {
-            _serviceMock.Setup(s => s.GetTotalPaidAsync(1)).ReturnsAsync(123.45m);
+            _serviceMock.Setup(s => s.GetTotalPaidAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(123.45m);
 
             var controller = CreateController();
 
-            var result = await controller.GetTotalPaid(1);
+            var result = await controller.GetTotalPaid(1, TestContext.Current.CancellationToken);
 
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
@@ -82,9 +82,9 @@ namespace backend.Tests.Controllers
                 Amount = 125.50m,
                 Reference = "REF-7"
             };
-            _serviceMock.Setup(s => s.GetByIdAsync(7)).ReturnsAsync(payment);
+            _serviceMock.Setup(s => s.GetByIdAsync(7, It.IsAny<CancellationToken>())).ReturnsAsync(payment);
 
-            var result = await CreateController().GetById(7);
+            var result = await CreateController().GetById(7, TestContext.Current.CancellationToken);
 
             var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
             ok.Value.Should().BeSameAs(payment);
@@ -94,9 +94,9 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task GetById_ReturnsNotFound_WhenMissing()
         {
-            _serviceMock.Setup(s => s.GetByIdAsync(99)).ReturnsAsync((PaymentReadDto?)null);
+            _serviceMock.Setup(s => s.GetByIdAsync(99, It.IsAny<CancellationToken>())).ReturnsAsync((PaymentReadDto?)null);
 
-            var result = await CreateController().GetById(99);
+            var result = await CreateController().GetById(99, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<NotFoundResult>();
         }
@@ -105,12 +105,12 @@ namespace backend.Tests.Controllers
         public async Task Create_ReturnsBadRequest_WhenValidationFails()
         {
             var dto = new PaymentCreateDto { LeaseId = 1, Amount = -1m };
-            _validatorMock.Setup(v => v.ValidateAsync(dto, default))
+            _validatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new ValidationResult(new[] { new ValidationFailure("Amount", "Invalid") }));
 
             var controller = CreateController();
 
-            var result = await controller.Create(dto);
+            var result = await controller.Create(dto, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<BadRequestObjectResult>();
         }
@@ -121,12 +121,12 @@ namespace backend.Tests.Controllers
             var dto = new PaymentCreateDto { LeaseId = 1, Amount = 100m };
             var created = new PaymentReadDto { Id = 7, LeaseId = 1, Amount = 100m };
 
-            _validatorMock.Setup(v => v.ValidateAsync(dto, default)).ReturnsAsync(new ValidationResult());
-            _serviceMock.Setup(s => s.CreateAsync(dto, "testuser")).ReturnsAsync(created);
+            _validatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult());
+            _serviceMock.Setup(s => s.CreateAsync(dto, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(created);
 
             var controller = CreateController();
 
-            var result = await controller.Create(dto);
+            var result = await controller.Create(dto, TestContext.Current.CancellationToken);
 
             var createdAt = result.Result as CreatedAtActionResult;
             createdAt.Should().NotBeNull();
@@ -138,10 +138,10 @@ namespace backend.Tests.Controllers
         public async Task Update_ReturnsNotFound_WhenPaymentMissing()
         {
             var dto = new PaymentUpdateDto { Amount = 50m };
-            _updateValidatorMock.Setup(v => v.ValidateAsync(dto, default)).ReturnsAsync(new ValidationResult());
-            _serviceMock.Setup(s => s.UpdateAsync(99, dto, "testuser")).ReturnsAsync((PaymentReadDto?)null);
+            _updateValidatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult());
+            _serviceMock.Setup(s => s.UpdateAsync(99, dto, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync((PaymentReadDto?)null);
 
-            var result = await CreateController().Update(99, dto);
+            var result = await CreateController().Update(99, dto, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<NotFoundResult>();
         }
@@ -149,9 +149,9 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task Delete_ReturnsNoContent_WhenDeleted()
         {
-            _serviceMock.Setup(s => s.DeleteAsync(7, "testuser")).ReturnsAsync(true);
+            _serviceMock.Setup(s => s.DeleteAsync(7, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
-            var result = await CreateController().Delete(7);
+            var result = await CreateController().Delete(7, TestContext.Current.CancellationToken);
 
             result.Should().BeOfType<NoContentResult>();
         }
