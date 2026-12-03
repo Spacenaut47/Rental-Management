@@ -88,10 +88,10 @@ builder.Services.AddAuthorization(options =>
 {
     Policies.AddRolePolicies(options);
 });
-var authPermitsPerMinute = builder.Configuration.GetValue("RateLimiting:LoginPermitsPerMinute", 5);
-var clientLogPermitsPerMinute = builder.Configuration.GetValue("RateLimiting:ClientLogPermitsPerMinute", 30);
 builder.Services.AddRateLimiter(options =>
 {
+    var authPermitsPerMinute = builder.Configuration.GetValue("RateLimiting:LoginPermitsPerMinute", 5);
+    var clientLogPermitsPerMinute = builder.Configuration.GetValue("RateLimiting:ClientLogPermitsPerMinute", 30);
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy("auth", context => IpRateLimitPolicy.GetPartition(context, authPermitsPerMinute));
     options.AddPolicy("client-logs", context => IpRateLimitPolicy.GetPartition(context, clientLogPermitsPerMinute));
@@ -154,6 +154,13 @@ builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<ISearchService, SearchService>();
 builder.Services.AddScoped<IExportService, ExportService>();
+builder.Services.AddScoped<ITenantInvitationService, TenantInvitationService>();
+builder.Services.AddScoped<ITenantPortalService, TenantPortalService>();
+builder.Services.AddScoped<IAccountRecoveryService, AccountRecoveryService>();
+if (string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:Host"]))
+    builder.Services.AddScoped<IEmailSender, LoggingEmailSender>();
+else
+    builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 
 var app = builder.Build();
 

@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { apiLogin, authHeaders, createMaintenance, createProperty, uiLogin } from "./helpers";
+import {
+  apiLogin,
+  authHeaders,
+  createMaintenance,
+  createProperty,
+  createTenantAccount,
+  uiLogin,
+} from "./helpers";
 
 test.describe("Audit log", () => {
   test("shows audit entries in the admin UI", async ({ page, request }) => {
@@ -60,12 +67,8 @@ test.describe("Audit log", () => {
   test("blocks non-admin roles from audit data", async ({ request }) => {
     expect((await request.get("/api/admin/audit")).status()).toBe(401);
 
-    const username = `auditviewer-${Date.now()}`;
-    const registration = await request.post("/api/auth/register", {
-      data: { username, email: `${username}@test.local`, password: "Viewer@12345" },
-    });
-    const token = (await registration.json()).accessToken;
-    const response = await request.get("/api/admin/audit", { headers: authHeaders(token) });
+    const account = await createTenantAccount(request);
+    const response = await request.get("/api/admin/audit", { headers: authHeaders(account.token) });
     expect(response.status()).toBe(403);
   });
 });

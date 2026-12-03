@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiLogin, authHeaders, unique } from "./helpers";
+import { apiLogin, authHeaders, createTenantAccount } from "./helpers";
 
 test.describe("API contract", () => {
   test("serves the OpenAPI document", async ({ request }) => {
@@ -35,13 +35,8 @@ test.describe("API contract", () => {
   });
 
   test("tenant role is denied staff endpoints", async ({ request }) => {
-    const username = unique("apiviewer");
-    const registration = await request.post("/api/auth/register", {
-      data: { username, email: `${username}@test.local`, password: "Viewer@12345" },
-    });
-    expect(registration.status(), await registration.text()).toBe(200);
-    const token = (await registration.json()).accessToken;
-    const headers = authHeaders(token);
+    const account = await createTenantAccount(request);
+    const headers = authHeaders(account.token);
 
     for (const path of [
       "/api/properties",
