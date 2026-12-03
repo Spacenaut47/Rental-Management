@@ -21,6 +21,7 @@ public class AdminController : ControllerBase
     [ProducesResponseType(typeof(PagedResult<AuditLogReadDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<AuditLogReadDto>>> GetAudit(
         [FromQuery] PagedQuery paging,
-        [FromQuery] string? entity)
-        => Ok(await _service.GetPagedAsync(paging, entity));
+        [FromQuery] string? entity,
+        CancellationToken cancellationToken = default)
+        => Ok(await _service.GetPagedAsync(paging, entity, cancellationToken));
 }

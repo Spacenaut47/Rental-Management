@@ -31,6 +31,14 @@ describe("Sidebar", () => {
     expect(screen.queryByRole("link", { name: "Audit" })).not.toBeInTheDocument();
   });
 
+  it("shows only the tenant portal to tenants", () => {
+    renderWithProviders(<Sidebar />, { auth: authState("Tenant") });
+
+    expect(screen.getByRole("link", { name: "My portal" })).toHaveAttribute("href", "/tenant");
+    expect(screen.queryByRole("link", { name: "Properties" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Audit" })).not.toBeInTheDocument();
+  });
+
   it("marks the current route as active", () => {
     renderWithProviders(<Sidebar />, {
       auth: authState("Admin"),

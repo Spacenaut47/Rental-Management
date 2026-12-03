@@ -12,7 +12,7 @@ public interface IUnitOfWork : IAsyncDisposable
 
     IGenericRepository<T> GetRepository<T>() where T : class;
 
-    Task<int> SaveChangesAsync();
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     Task<IDbContextTransaction?> BeginTransactionAsync(
         IsolationLevel isolationLevel = IsolationLevel.Serializable,
         CancellationToken cancellationToken = default);

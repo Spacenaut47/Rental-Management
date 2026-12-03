@@ -71,21 +71,21 @@ namespace backend.Tests.Services.UnitTests
                     Country = p.Country
                 });
 
-            _propRepoMock.Setup(r => r.AddAsync(It.IsAny<Property>())).Returns(Task.CompletedTask);
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _propRepoMock.Setup(r => r.AddAsync(It.IsAny<Property>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var ctx = CreateUnusedContext();
             var service = new PropertyService(_uowMock.Object, _mapperMock.Object);
 
             // Act
-            var created = await service.CreateAsync(dto);
+            var created = await service.CreateAsync(dto, TestContext.Current.CancellationToken);
 
             // Assert
             created.Should().NotBeNull();
             created.Name.Should().Be(dto.Name);
 
-            _propRepoMock.Verify(r => r.AddAsync(It.Is<Property>(p => p.Name == dto.Name)), Times.Once);
-            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Once);
+            _propRepoMock.Verify(r => r.AddAsync(It.Is<Property>(p => p.Name == dto.Name), It.IsAny<CancellationToken>()), Times.Once);
+            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
             _mapperMock.Verify(m => m.Map<Property>(It.IsAny<PropertyCreateDto>()), Times.Once);
             _mapperMock.Verify(m => m.Map<PropertyReadDto>(It.IsAny<Property>()), Times.Once);
         }
@@ -95,7 +95,7 @@ namespace backend.Tests.Services.UnitTests
         {
             // Arrange
             const int missingId = 999;
-            _propRepoMock.Setup(r => r.GetByIdAsync(missingId)).ReturnsAsync((Property?)null);
+            _propRepoMock.Setup(r => r.GetByIdAsync(missingId, It.IsAny<CancellationToken>())).ReturnsAsync((Property?)null);
 
             var ctx = CreateUnusedContext();
             var service = new PropertyService(_uowMock.Object, _mapperMock.Object);
@@ -111,12 +111,12 @@ namespace backend.Tests.Services.UnitTests
             };
 
             // Act
-            var res = await service.UpdateAsync(missingId, dto);
+            var res = await service.UpdateAsync(missingId, dto, TestContext.Current.CancellationToken);
 
             // Assert
             res.Should().BeNull();
-            _propRepoMock.Verify(r => r.GetByIdAsync(missingId), Times.Once);
-            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Never);
+            _propRepoMock.Verify(r => r.GetByIdAsync(missingId, It.IsAny<CancellationToken>()), Times.Once);
+            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
@@ -134,7 +134,7 @@ namespace backend.Tests.Services.UnitTests
                 Country = "OX"
             };
 
-            _propRepoMock.Setup(r => r.GetByIdAsync(existing.Id)).ReturnsAsync(existing);
+            _propRepoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
 
             _mapperMock.Setup(m => m.Map(It.IsAny<PropertyUpdateDto>(), It.IsAny<Property>()))
                 .Callback((PropertyUpdateDto src, Property dest) =>
@@ -159,7 +159,7 @@ namespace backend.Tests.Services.UnitTests
                     Country = p.Country
                 });
 
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var ctx = CreateUnusedContext();
             var service = new PropertyService(_uowMock.Object, _mapperMock.Object);
@@ -175,14 +175,14 @@ namespace backend.Tests.Services.UnitTests
             };
 
             // Act
-            var updated = await service.UpdateAsync(existing.Id, dto);
+            var updated = await service.UpdateAsync(existing.Id, dto, TestContext.Current.CancellationToken);
 
             // Assert
             updated.Should().NotBeNull();
             updated!.Name.Should().Be("NewName");
 
-            _propRepoMock.Verify(r => r.GetByIdAsync(existing.Id), Times.Once);
-            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Once);
+            _propRepoMock.Verify(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>()), Times.Once);
+            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
             _mapperMock.Verify(m => m.Map(dto, existing), Times.Once);
         }
 
@@ -201,39 +201,39 @@ namespace backend.Tests.Services.UnitTests
                 Country = "X"
             };
 
-            _propRepoMock.Setup(r => r.GetByIdAsync(existing.Id)).ReturnsAsync(existing);
+            _propRepoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
             _propRepoMock.Setup(r => r.Remove(It.IsAny<Property>()));
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var ctx = CreateUnusedContext();
             var service = new PropertyService(_uowMock.Object, _mapperMock.Object);
 
             // Act
-            var ok = await service.DeleteAsync(existing.Id);
+            var ok = await service.DeleteAsync(existing.Id, TestContext.Current.CancellationToken);
 
             // Assert
             ok.Should().BeTrue();
-            _propRepoMock.Verify(r => r.GetByIdAsync(existing.Id), Times.Once);
+            _propRepoMock.Verify(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>()), Times.Once);
             _propRepoMock.Verify(r => r.Remove(It.Is<Property>(p => p.Id == existing.Id)), Times.Once);
-            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Once);
+            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
         public async Task DeleteAsync_ReturnsFalse_WhenMissing()
         {
             // Arrange
-            _propRepoMock.Setup(r => r.GetByIdAsync(999)).ReturnsAsync((Property?)null);
+            _propRepoMock.Setup(r => r.GetByIdAsync(999, It.IsAny<CancellationToken>())).ReturnsAsync((Property?)null);
 
             var ctx = CreateUnusedContext();
             var service = new PropertyService(_uowMock.Object, _mapperMock.Object);
 
             // Act
-            var ok = await service.DeleteAsync(999);
+            var ok = await service.DeleteAsync(999, TestContext.Current.CancellationToken);
 
             // Assert
             ok.Should().BeFalse();
-            _propRepoMock.Verify(r => r.GetByIdAsync(999), Times.Once);
-            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Never);
+            _propRepoMock.Verify(r => r.GetByIdAsync(999, It.IsAny<CancellationToken>()), Times.Once);
+            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
@@ -263,7 +263,7 @@ namespace backend.Tests.Services.UnitTests
             });
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-            _propRepoMock.Setup(r => r.GetByIdAsync(property.Id)).ReturnsAsync(property);
+            _propRepoMock.Setup(r => r.GetByIdAsync(property.Id, It.IsAny<CancellationToken>())).ReturnsAsync(property);
             _uowMock.Setup(u => u.Units).Returns(new GenericRepository<Unit>(db));
             var service = new PropertyService(_uowMock.Object, _mapperMock.Object);
 
@@ -272,7 +272,7 @@ namespace backend.Tests.Services.UnitTests
             await act.Should().ThrowAsync<InvalidOperationException>()
                 .WithMessage("Cannot delete a property that still has units.");
             _propRepoMock.Verify(r => r.Remove(It.IsAny<Property>()), Times.Never);
-            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Never);
+            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
@@ -298,7 +298,7 @@ namespace backend.Tests.Services.UnitTests
             });
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-            _propRepoMock.Setup(r => r.GetByIdAsync(property.Id)).ReturnsAsync(property);
+            _propRepoMock.Setup(r => r.GetByIdAsync(property.Id, It.IsAny<CancellationToken>())).ReturnsAsync(property);
             _uowMock.Setup(u => u.Units).Returns(new GenericRepository<Unit>(db));
             _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>())
                 .Returns(new GenericRepository<MaintenanceRequest>(db));
@@ -309,7 +309,7 @@ namespace backend.Tests.Services.UnitTests
             await act.Should().ThrowAsync<InvalidOperationException>()
                 .WithMessage("Cannot delete a property with maintenance requests.");
             _propRepoMock.Verify(r => r.Remove(It.IsAny<Property>()), Times.Never);
-            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Never);
+            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
     }
 }
