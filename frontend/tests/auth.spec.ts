@@ -82,7 +82,7 @@ test.describe("Authentication", () => {
     await expect(page.getByText(/Invitation for Test Tenant/)).toBeVisible();
 
     await page.getByLabel("Username").fill(signup.username);
-    await page.getByLabel("Password").fill(signup.password);
+    await page.getByLabel("Password", { exact: true }).fill(signup.password);
     await page.getByLabel("Confirm password").fill(signup.password);
     await page.getByRole("button", { name: "Create my account" }).click();
 
@@ -137,7 +137,7 @@ test.describe("Authentication", () => {
       },
     });
     expect(response.status()).toBe(409);
-    expect((await response.json()).message).toBe("Username already exists.");
+    expect((await response.json()).detail).toBe("Username already exists.");
   });
 
   test("API protects auth/me with bearer authentication", async ({ request }) => {
@@ -174,6 +174,6 @@ test.describe("Authentication", () => {
       },
     });
     expect(response.status()).toBe(409);
-    expect((await response.json()).message).toBe("Username already exists.");
+    expect((await response.json()).detail).toBe("Username already exists.");
   });
 });

@@ -73,7 +73,7 @@ export async function createTenantInvitation(
   const adminToken = await apiLogin(request);
   const username = options.username ?? unique("tenantuser");
   const password = options.password ?? "Tenant@12345";
-  const email = options.email ?? `${username}@test.local`;
+  const email = options.email ?? `${unique("tenant")}@test.local`;
 
   const tenant = await createTenant(request, adminToken, email);
   const response = await request.post("/api/tenant-invitations", {
