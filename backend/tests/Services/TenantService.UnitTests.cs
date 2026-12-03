@@ -29,7 +29,7 @@ namespace backend.Tests.Services.UnitTests
             _uowMock.Setup(u => u.GetRepository<Tenant>()).Returns(_tenantRepoMock.Object);
 
             _auditMock.Setup(a =>
-                a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>())
+                a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())
             ).Returns(Task.CompletedTask);
             _auditMock.Setup(a =>
                 a.AddAsync(
@@ -63,8 +63,8 @@ namespace backend.Tests.Services.UnitTests
                 .Returns(new TenantReadDto { Id = 1, FirstName = "John", LastName = "Doe", Email = "j@doe.com" });
 
             _tenantRepoMock.Setup(r => r.Query()).Returns(db.Tenants);
-            _tenantRepoMock.Setup(r => r.AddAsync(It.IsAny<Tenant>())).Returns(Task.CompletedTask);
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _tenantRepoMock.Setup(r => r.AddAsync(It.IsAny<Tenant>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
@@ -74,7 +74,7 @@ namespace backend.Tests.Services.UnitTests
             // Assert
             result.Should().NotBeNull();
             result.Email.Should().Be("j@doe.com");
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(Tenant), 1, It.IsAny<string>()), Times.Once);
+            _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(Tenant), 1, It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -99,7 +99,7 @@ namespace backend.Tests.Services.UnitTests
             };
             _mapperMock.Setup(m => m.Map<Tenant>(dto)).Returns(entity);
             _auditMock
-                .Setup(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>()))
+                .Setup(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new InvalidOperationException("audit unavailable"));
 
             var service = new TenantService(new UnitOfWork(db), _mapperMock.Object, _auditMock.Object);
@@ -135,7 +135,7 @@ namespace backend.Tests.Services.UnitTests
         public async Task UpdateAsync_ReturnsNull_WhenNotFound()
         {
             // Arrange
-            _tenantRepoMock.Setup(r => r.GetByIdAsync(999)).ReturnsAsync((Tenant?)null);
+            _tenantRepoMock.Setup(r => r.GetByIdAsync(999, It.IsAny<CancellationToken>())).ReturnsAsync((Tenant?)null);
 
             var db = CreateInMemoryContext(nameof(UpdateAsync_ReturnsNull_WhenNotFound));
             var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
@@ -153,7 +153,7 @@ namespace backend.Tests.Services.UnitTests
             // Arrange
             var existing = new Tenant { Id = 1, FirstName = "Old", LastName = "User", Email = "old@test.com", NormalizedEmail = "OLD@TEST.COM" };
 
-            _tenantRepoMock.Setup(r => r.GetByIdAsync(existing.Id)).ReturnsAsync(existing);
+            _tenantRepoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
 
             var db = CreateInMemoryContext(nameof(UpdateAsync_Throws_WhenDuplicateEmail));
             db.Tenants.Add(new Tenant { Id = 2, FirstName = "Other", LastName = "User", Email = "dup@test.com", NormalizedEmail = "DUP@TEST.COM" });
@@ -177,7 +177,7 @@ namespace backend.Tests.Services.UnitTests
         {
             // Arrange
             var existing = new Tenant { Id = 3, FirstName = "Old", LastName = "Name", Email = "old@test.com", NormalizedEmail = "OLD@TEST.COM" };
-            _tenantRepoMock.Setup(r => r.GetByIdAsync(existing.Id)).ReturnsAsync(existing);
+            _tenantRepoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
 
             var dto = new TenantUpdateDto { FirstName = "New", LastName = "Name", Email = "old@test.com" };
 
@@ -190,7 +190,7 @@ namespace backend.Tests.Services.UnitTests
             _mapperMock.Setup(m => m.Map<TenantReadDto>(existing))
                 .Returns(new TenantReadDto { Id = 3, FirstName = "New", LastName = "Name", Email = "old@test.com" });
 
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var db = CreateInMemoryContext(nameof(UpdateAsync_UpdatesTenant_WhenValid));
             var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
@@ -214,7 +214,7 @@ namespace backend.Tests.Services.UnitTests
         public async Task DeleteAsync_ReturnsFalse_WhenNotFound()
         {
             // Arrange
-            _tenantRepoMock.Setup(r => r.GetByIdAsync(404)).ReturnsAsync((Tenant?)null);
+            _tenantRepoMock.Setup(r => r.GetByIdAsync(404, It.IsAny<CancellationToken>())).ReturnsAsync((Tenant?)null);
 
             var db = CreateInMemoryContext(nameof(DeleteAsync_ReturnsFalse_WhenNotFound));
             var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
@@ -232,9 +232,9 @@ namespace backend.Tests.Services.UnitTests
             // Arrange
             var existing = new Tenant { Id = 5, FirstName = "Del", LastName = "Me", Email = "del@test.com" };
 
-            _tenantRepoMock.Setup(r => r.GetByIdAsync(existing.Id)).ReturnsAsync(existing);
+            _tenantRepoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
             _tenantRepoMock.Setup(r => r.Remove(existing));
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var db = CreateInMemoryContext(nameof(DeleteAsync_RemovesTenant_WhenFound));
             _tenantRepoMock.Setup(r => r.Query()).Returns(db.Tenants);

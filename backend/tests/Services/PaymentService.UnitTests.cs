@@ -29,7 +29,7 @@ namespace backend.Tests.Services
             _uowMock.Setup(u => u.GetRepository<Payment>()).Returns(_paymentRepoMock.Object);
 
             // default audit behavior
-            _auditMock.Setup(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>()))
+            _auditMock.Setup(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
                 .Returns(Task.CompletedTask);
             _auditMock.Setup(a => a.AddAsync(
                     It.IsAny<string>(),
@@ -68,8 +68,8 @@ namespace backend.Tests.Services
             _mapperMock.Setup(m => m.Map<PaymentReadDto>(It.IsAny<Payment>())).Returns(new PaymentReadDto { Id = 11, LeaseId = 1, Amount = 500m });
 
             // repo/save behaviors
-            _paymentRepoMock.Setup(r => r.AddAsync(It.IsAny<Payment>())).Returns(Task.CompletedTask);
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            _paymentRepoMock.Setup(r => r.AddAsync(It.IsAny<Payment>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var service = new PaymentService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
@@ -79,11 +79,11 @@ namespace backend.Tests.Services
             // Assert
             created.Should().NotBeNull();
             created.Id.Should().Be(11);
-            _paymentRepoMock.Verify(r => r.AddAsync(It.Is<Payment>(p => p.Amount == dto.Amount && p.LeaseId == dto.LeaseId)), Times.Never);
+            _paymentRepoMock.Verify(r => r.AddAsync(It.Is<Payment>(p => p.Amount == dto.Amount && p.LeaseId == dto.LeaseId), It.IsAny<CancellationToken>()), Times.Never);
             db.Payments.Should().NotBeNull();
-            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Once);
-            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Once);
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(Payment), 11, It.IsAny<string>()), Times.Once);
+            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+            _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(Payment), 11, It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]

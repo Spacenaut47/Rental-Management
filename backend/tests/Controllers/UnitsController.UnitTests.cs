@@ -42,7 +42,7 @@ namespace backend.Tests.Controllers
         {
             var paging = new PagedQuery();
             var units = new List<UnitReadDto> { new() { Id = 1, UnitNumber = "101" } };
-            _serviceMock.Setup(s => s.GetAllAsync(paging, null)).ReturnsAsync(new PagedResult<UnitReadDto>
+            _serviceMock.Setup(s => s.GetAllAsync(paging, null, It.IsAny<CancellationToken>())).ReturnsAsync(new PagedResult<UnitReadDto>
             {
                 Items = units,
                 Total = units.Count
@@ -65,7 +65,7 @@ namespace backend.Tests.Controllers
         public async Task GetById_ReturnsOk_WhenFound()
         {
             var unit = new UnitReadDto { Id = 1, UnitNumber = "101" };
-            _serviceMock.Setup(s => s.GetByIdAsync(1)).ReturnsAsync(unit);
+            _serviceMock.Setup(s => s.GetByIdAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(unit);
 
             var controller = CreateController();
 
@@ -79,7 +79,7 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task GetById_ReturnsNotFound_WhenMissing()
         {
-            _serviceMock.Setup(s => s.GetByIdAsync(42)).ReturnsAsync((UnitReadDto?)null);
+            _serviceMock.Setup(s => s.GetByIdAsync(42, It.IsAny<CancellationToken>())).ReturnsAsync((UnitReadDto?)null);
 
             var controller = CreateController();
 
@@ -92,7 +92,7 @@ namespace backend.Tests.Controllers
         public async Task Create_ReturnsBadRequest_WhenValidationFails()
         {
             var dto = new UnitCreateDto { PropertyId = 1, UnitNumber = "X" };
-            _validatorMock.Setup(v => v.ValidateAsync(dto, default))
+            _validatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new ValidationResult(new[] { new ValidationFailure("UnitNumber", "Invalid") }));
 
             var controller = CreateController();
@@ -108,9 +108,9 @@ namespace backend.Tests.Controllers
             var dto = new UnitCreateDto { PropertyId = 1, UnitNumber = "101" };
             var created = new UnitReadDto { Id = 1, UnitNumber = "101" };
 
-            _validatorMock.Setup(v => v.ValidateAsync(dto, default))
+            _validatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new ValidationResult());
-            _serviceMock.Setup(s => s.CreateAsync(dto, "testuser")).ReturnsAsync(created);
+            _serviceMock.Setup(s => s.CreateAsync(dto, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(created);
 
             var controller = CreateController();
 
@@ -126,7 +126,7 @@ namespace backend.Tests.Controllers
         public async Task Update_ReturnsBadRequest_WhenValidationFails()
         {
             var dto = new UnitUpdateDto { PropertyId = 1, UnitNumber = "X" };
-            _validatorMock.Setup(v => v.ValidateAsync(dto, default))
+            _validatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new ValidationResult(new[] { new ValidationFailure("UnitNumber", "Invalid") }));
 
             var controller = CreateController();
@@ -142,8 +142,8 @@ namespace backend.Tests.Controllers
             var dto = new UnitUpdateDto { PropertyId = 1, UnitNumber = "202" };
             var updated = new UnitReadDto { Id = 1, UnitNumber = "202" };
 
-            _validatorMock.Setup(v => v.ValidateAsync(dto, default)).ReturnsAsync(new ValidationResult());
-            _serviceMock.Setup(s => s.UpdateAsync(1, dto, "testuser")).ReturnsAsync(updated);
+            _validatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult());
+            _serviceMock.Setup(s => s.UpdateAsync(1, dto, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(updated);
 
             var controller = CreateController();
 
@@ -159,8 +159,8 @@ namespace backend.Tests.Controllers
         {
             var dto = new UnitUpdateDto { PropertyId = 1, UnitNumber = "X" };
 
-            _validatorMock.Setup(v => v.ValidateAsync(dto, default)).ReturnsAsync(new ValidationResult());
-            _serviceMock.Setup(s => s.UpdateAsync(1, dto, "testuser")).ReturnsAsync((UnitReadDto?)null);
+            _validatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult());
+            _serviceMock.Setup(s => s.UpdateAsync(1, dto, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync((UnitReadDto?)null);
 
             var controller = CreateController();
 
@@ -172,7 +172,7 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task Delete_ReturnsNoContent_WhenDeleted()
         {
-            _serviceMock.Setup(s => s.DeleteAsync(1, "testuser")).ReturnsAsync(true);
+            _serviceMock.Setup(s => s.DeleteAsync(1, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
             var controller = CreateController();
 
@@ -184,7 +184,7 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task Delete_ReturnsNotFound_WhenMissing()
         {
-            _serviceMock.Setup(s => s.DeleteAsync(1, "testuser")).ReturnsAsync(false);
+            _serviceMock.Setup(s => s.DeleteAsync(1, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
             var controller = CreateController();
 

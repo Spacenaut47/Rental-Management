@@ -17,7 +17,10 @@ public class PropertiesControllerTests
     private static PropertiesController CreateController(IPropertyService service)
     {
         var validator = new Mock<IValidator<PropertyCreateDto>>();
-        validator.Setup(v => v.ValidateAsync(It.IsAny<PropertyCreateDto>())).ReturnsAsync(new FluentValidation.Results.ValidationResult());
+        validator.Setup(v => v.ValidateAsync(
+                It.IsAny<PropertyCreateDto>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FluentValidation.Results.ValidationResult());
         return new PropertiesController(service, validator.Object);
     }
 
@@ -31,7 +34,7 @@ public class PropertiesControllerTests
             new PropertyReadDto { Id = 1, Name = "P1", AddressLine1 = "A1", City = "C", State = "S", Zip = "Z", Country = "X" }
         };
         var mock = new Mock<IPropertyService>();
-        mock.Setup(s => s.GetAllAsync(paging)).ReturnsAsync(new PagedResult<PropertyReadDto>
+        mock.Setup(s => s.GetAllAsync(paging, It.IsAny<CancellationToken>())).ReturnsAsync(new PagedResult<PropertyReadDto>
         {
             Items = properties,
             Total = properties.Count
@@ -53,7 +56,7 @@ public class PropertiesControllerTests
     {
         // Arrange
         var mock = new Mock<IPropertyService>();
-        mock.Setup(s => s.GetByIdAsync(5)).ReturnsAsync((PropertyReadDto?)null);
+        mock.Setup(s => s.GetByIdAsync(5, It.IsAny<CancellationToken>())).ReturnsAsync((PropertyReadDto?)null);
 
         var controller = CreateController(mock.Object);
 
@@ -81,7 +84,7 @@ public class PropertiesControllerTests
         var created = new PropertyReadDto { Id = 42, Name = input.Name, AddressLine1 = input.AddressLine1, City = input.City, State = input.State, Zip = input.Zip, Country = input.Country };
 
         var mock = new Mock<IPropertyService>();
-        mock.Setup(s => s.CreateAsync(It.IsAny<PropertyCreateDto>())).ReturnsAsync(created);
+        mock.Setup(s => s.CreateAsync(It.IsAny<PropertyCreateDto>(), It.IsAny<CancellationToken>())).ReturnsAsync(created);
 
         var controller = CreateController(mock.Object);
 
@@ -99,7 +102,7 @@ public class PropertiesControllerTests
     {
         // Arrange
         var mock = new Mock<IPropertyService>();
-        mock.Setup(s => s.DeleteAsync(7)).ReturnsAsync(true);
+        mock.Setup(s => s.DeleteAsync(7, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var controller = CreateController(mock.Object);
 
@@ -115,7 +118,7 @@ public class PropertiesControllerTests
     {
         // Arrange
         var mock = new Mock<IPropertyService>();
-        mock.Setup(s => s.DeleteAsync(8)).ReturnsAsync(false);
+        mock.Setup(s => s.DeleteAsync(8, It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
         var controller = CreateController(mock.Object);
 
