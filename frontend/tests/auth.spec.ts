@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { adminCredentials, apiLogin, authHeaders, unique, uiLogin } from "./helpers";
+import {
+  adminCredentials,
+  apiLogin,
+  authHeaders,
+  createTenantAccount,
+  createTenantInvitation,
+  unique,
+  uiLogin,
+} from "./helpers";
 
 test.describe("Authentication", () => {
   test("logs in through the UI and shows the signed-in user", async ({ page }) => {
@@ -49,30 +57,38 @@ test.describe("Authentication", () => {
     await uiLogin(page);
     await page.getByRole("button", { name: "Logout" }).click();
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByRole("main").getByRole("link", { name: "Register" })).toBeVisible();
+    await expect(
+      page.getByRole("main").getByRole("link", { name: "Accept invitation" }),
+    ).toBeVisible();
   });
 
-  test("registration form blocks weak passwords", async ({ page }) => {
+  test("explains that registration requires a staff invitation", async ({ page }) => {
     await page.goto("/register");
-    await page.getByPlaceholder("e.g., manager1").fill("newuser");
-    await page.getByPlaceholder("you@example.com").fill("newuser@example.com");
-    await page.getByPlaceholder("Strong password").fill("pass");
-    await expect(page.getByText("Password must be at least 8 characters.")).toBeVisible();
-    await expect(page.getByText("Password needs an uppercase letter.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Register" })).toBeDisabled();
+
+    await expect(
+      page.getByRole("heading", { name: "Registration is by invitation" }),
+    ).toBeVisible();
+    await expect(page.getByText("public registration is disabled")).toBeVisible();
+    await expect(page.getByRole("link", { name: "I have an invitation link" })).toBeVisible();
   });
 
-  test("registers through the UI and signs in as a tenant", async ({ page }) => {
-    const username = unique("ui-tenant");
-    await page.goto("/register");
-    await page.getByLabel("Username").fill(username);
-    await page.getByLabel("Email").fill(`${username}@test.local`);
-    await page.getByLabel("Password").fill("Tenant@12345");
-    await page.getByRole("button", { name: "Register" }).click();
+  test("accepts an invitation through the UI and opens the tenant portal", async ({
+    page,
+    request,
+  }) => {
+    const signup = await createTenantInvitation(request);
 
-    await expect(page).toHaveURL(/\/$/);
-    await expect(page.locator("header")).toContainText(username);
-    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await page.goto(`/accept-invitation?token=${encodeURIComponent(signup.invitation.token)}`);
+    await expect(page.getByText(/Invitation for Test Tenant/)).toBeVisible();
+
+    await page.getByLabel("Username").fill(signup.username);
+    await page.getByLabel("Password", { exact: true }).fill(signup.password);
+    await page.getByLabel("Confirm password").fill(signup.password);
+    await page.getByRole("button", { name: "Create my account" }).click();
+
+    await expect(page).toHaveURL(/\/tenant$/);
+    await expect(page.getByRole("heading", { name: "My tenant portal" })).toBeVisible();
+    await expect(page.getByRole("banner")).toContainText(signup.username);
   });
 
   test("API login returns a usable bearer token", async ({ request }) => {
@@ -92,41 +108,36 @@ test.describe("Authentication", () => {
     expect((await response.json()).message).toBe("Invalid credentials.");
   });
 
-  test("API registration creates a tenant account", async ({ request }) => {
+  test("API registration is disabled and never creates an account", async ({ request }) => {
     const username = unique("tenantuser");
-    const password = "Tenant@12345";
     const response = await request.post("/api/auth/register", {
-      data: { username, email: `${username}@test.local`, password },
+      data: { username, email: `${username}@test.local`, password: "Tenant@12345" },
     });
-    expect(response.status(), await response.text()).toBe(200);
-    const body = await response.json();
-    expect(body.username).toBe(username);
-    expect(body.role).toBe(4);
-    expect(body.accessToken).toBeTruthy();
+
+    expect(response.status(), await response.text()).toBe(403);
+    expect((await response.json()).message).toBe(
+      "Public registration is disabled. Tenants must accept a staff invitation.",
+    );
 
     const login = await request.post("/api/auth/login", {
-      data: { usernameOrEmail: username, password },
+      data: { usernameOrEmail: username, password: "Tenant@12345" },
     });
-    expect(login.status()).toBe(200);
+    expect(login.status()).toBe(401);
   });
 
-  test("API registration rejects duplicate username and email", async ({ request }) => {
-    const username = unique("duplicate");
-    const email = `${username}@test.local`;
-    const data = { username, email, password: "Strong@12345" };
-    expect((await request.post("/api/auth/register", { data })).status()).toBe(200);
+  test("invitation acceptance rejects a duplicate username", async ({ request }) => {
+    const existing = await createTenantAccount(request);
+    const second = await createTenantInvitation(request, { username: existing.username });
 
-    const sameUsername = await request.post("/api/auth/register", {
-      data: { ...data, email: `${unique("other")}@test.local` },
+    const response = await request.post("/api/tenant-invitations/accept", {
+      data: {
+        token: second.invitation.token,
+        username: existing.username,
+        password: second.password,
+      },
     });
-    expect(sameUsername.status()).toBe(409);
-    expect((await sameUsername.json()).message).toBe("Username already exists.");
-
-    const sameEmail = await request.post("/api/auth/register", {
-      data: { ...data, username: unique("other") },
-    });
-    expect(sameEmail.status()).toBe(409);
-    expect((await sameEmail.json()).message).toBe("Email already exists.");
+    expect(response.status()).toBe(409);
+    expect((await response.json()).detail).toBe("Username already exists.");
   });
 
   test("API protects auth/me with bearer authentication", async ({ request }) => {
@@ -138,33 +149,31 @@ test.describe("Authentication", () => {
   });
 
   test("API login is case-insensitive", async ({ request }) => {
-    const username = unique("CaseUser");
-    expect(
-      (
-        await request.post("/api/auth/register", {
-          data: { username, email: `${username}@test.local`, password: "Strong@12345" },
-        })
-      ).status(),
-    ).toBe(200);
+    const account = await createTenantAccount(request, { username: unique("CaseUser") });
 
-    expect(
-      (
-        await request.post("/api/auth/login", {
-          data: { usernameOrEmail: username.toUpperCase(), password: "Strong@12345" },
-        })
-      ).status(),
-    ).toBe(200);
+    const response = await request.post("/api/auth/login", {
+      data: {
+        usernameOrEmail: account.username.toUpperCase(),
+        password: account.password,
+      },
+    });
+    expect(response.status()).toBe(200);
   });
 
-  test("API rejects duplicate usernames regardless of case", async ({ request }) => {
-    const username = unique("DupCase");
-    const data = { username, email: `${username}@test.local`, password: "Strong@12345" };
-    expect((await request.post("/api/auth/register", { data })).status()).toBe(200);
+  test("invitation acceptance rejects duplicate usernames regardless of case", async ({
+    request,
+  }) => {
+    const existing = await createTenantAccount(request);
+    const second = await createTenantInvitation(request);
 
-    const duplicate = await request.post("/api/auth/register", {
-      data: { ...data, username: username.toUpperCase(), email: `${unique("other")}@test.local` },
+    const response = await request.post("/api/tenant-invitations/accept", {
+      data: {
+        token: second.invitation.token,
+        username: existing.username.toUpperCase(),
+        password: second.password,
+      },
     });
-    expect(duplicate.status()).toBe(409);
-    expect((await duplicate.json()).message).toBe("Username already exists.");
+    expect(response.status()).toBe(409);
+    expect((await response.json()).detail).toBe("Username already exists.");
   });
 });

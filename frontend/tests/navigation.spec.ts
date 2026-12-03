@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { uiLogin, unique } from "./helpers";
+import { createTenantAccount, uiLogin } from "./helpers";
 
 const protectedRoutes = [
   "/",
@@ -9,6 +9,8 @@ const protectedRoutes = [
   "/leases",
   "/payments",
   "/maintenance",
+  "/invitations",
+  "/tenant",
   "/admin/audit",
 ];
 
@@ -30,6 +32,7 @@ test.describe("Navigation and shell", () => {
       "Leases",
       "Payments",
       "Maintenance",
+      "Invitations",
       "Audit",
     ]) {
       await expect(sidebar.getByRole("link", { name: label, exact: true })).toBeVisible();
@@ -54,24 +57,28 @@ test.describe("Navigation and shell", () => {
     await expect(page.getByText("Welcome! Use the sidebar to navigate.")).toBeVisible();
   });
 
-  test("login page links to registration", async ({ page }) => {
+  test("login page links to invitation acceptance", async ({ page }) => {
     await page.goto("/login");
-    await page.getByRole("main").getByRole("link", { name: "Register" }).click();
-    await expect(page.getByRole("heading", { name: "Register" })).toBeVisible();
+    await page.getByRole("main").getByRole("link", { name: "Accept invitation" }).click();
+    await expect(page.getByRole("heading", { name: "Invitation link" })).toBeVisible();
   });
 
-  test("tenant accounts cannot see manager-only forms", async ({ page, request }) => {
-    const username = unique("viewer");
-    const response = await request.post("/api/auth/register", {
-      data: { username, email: `${username}@test.local`, password: "Viewer@12345" },
-    });
-    expect(response.status(), await response.text()).toBe(200);
+  test("tenant accounts are confined to the tenant portal", async ({ page, request }) => {
+    const account = await createTenantAccount(request);
 
-    await uiLogin(page, { usernameOrEmail: username, password: "Viewer@12345" });
+    await uiLogin(
+      page,
+      { usernameOrEmail: account.username, password: account.password },
+      "My tenant portal",
+    );
+    await expect(page.locator("aside").getByRole("link", { name: "My portal" })).toBeVisible();
+
     await page.goto("/properties");
-    await expect(page.getByRole("heading", { name: "Properties", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Create Property" })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/tenant$/);
+    await expect(page.getByRole("heading", { name: "My tenant portal" })).toBeVisible();
+
     await page.goto("/maintenance");
-    await expect(page.getByRole("button", { name: "Create maintenance request" })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/tenant$/);
+    await expect(page.getByRole("button", { name: "Submit request" })).toBeVisible();
   });
 });

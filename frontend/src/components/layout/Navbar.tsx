@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Building2, LogIn, LogOut, UserPlus } from "lucide-react";
+import { Building2, LogIn, LogOut, Mail } from "lucide-react";
 import Button from "../ui/Button";
 import CommandPalette from "./CommandPalette";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
@@ -21,9 +21,14 @@ export default function Navbar() {
           </span>
         </Link>
         <nav className="flex items-center gap-3 text-sm">
-          <Link to="/properties" className="text-slate-600 transition hover:text-brand">
-            Properties
-          </Link>
+          {user ? (
+            <Link
+              to={user.role === "Tenant" ? "/tenant" : "/properties"}
+              className="text-slate-600 transition hover:text-brand"
+            >
+              {user.role === "Tenant" ? "My portal" : "Properties"}
+            </Link>
+          ) : null}
           {user ? (
             <>
               <CommandPalette />
@@ -45,11 +50,11 @@ export default function Navbar() {
                 Login
               </Link>
               <Link
-                to="/register"
+                to="/accept-invitation"
                 className="flex items-center gap-1.5 text-slate-600 transition hover:text-brand"
               >
-                <UserPlus className="h-4 w-4" aria-hidden="true" />
-                Register
+                <Mail className="h-4 w-4" aria-hidden="true" />
+                Accept invitation
               </Link>
             </>
           )}

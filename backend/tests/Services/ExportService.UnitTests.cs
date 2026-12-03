@@ -27,9 +27,9 @@ public class ExportServiceUnitTests
     {
         const int total = 205;
         var observedPaging = new List<(int Page, int PageSize)>();
-        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>()))
-            .Callback<PagedQuery>(paging => observedPaging.Add((paging.Page, paging.PageSize)))
-            .ReturnsAsync((PagedQuery paging) =>
+        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>()))
+            .Callback<PagedQuery, CancellationToken>((paging, _) => observedPaging.Add((paging.Page, paging.PageSize)))
+            .ReturnsAsync((PagedQuery paging, CancellationToken _) =>
             {
                 var items = Enumerable.Range(1, total)
                     .Skip((paging.Page - 1) * paging.PageSize)

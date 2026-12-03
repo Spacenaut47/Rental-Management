@@ -41,12 +41,12 @@ namespace backend.Tests.Controllers
         {
             var paging = new PagedQuery();
             var leases = new List<LeaseReadDto> { new() { Id = 1, UnitId = 1, TenantId = 1 } };
-            _serviceMock.Setup(s => s.GetAllAsync(paging, null, null, null))
+            _serviceMock.Setup(s => s.GetAllAsync(paging, null, null, null, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new PagedResult<LeaseReadDto> { Items = leases, Total = leases.Count });
 
             var controller = CreateController();
 
-            var result = await controller.GetAll(paging, null, null, null);
+            var result = await controller.GetAll(paging, null, null, null, TestContext.Current.CancellationToken);
 
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
@@ -61,11 +61,11 @@ namespace backend.Tests.Controllers
         public async Task GetById_ReturnsOk_WhenFound()
         {
             var lease = new LeaseReadDto { Id = 1, UnitId = 1, TenantId = 1 };
-            _serviceMock.Setup(s => s.GetByIdAsync(1)).ReturnsAsync(lease);
+            _serviceMock.Setup(s => s.GetByIdAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(lease);
 
             var controller = CreateController();
 
-            var result = await controller.GetById(1);
+            var result = await controller.GetById(1, TestContext.Current.CancellationToken);
 
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
@@ -75,11 +75,11 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task GetById_ReturnsNotFound_WhenMissing()
         {
-            _serviceMock.Setup(s => s.GetByIdAsync(99)).ReturnsAsync((LeaseReadDto?)null);
+            _serviceMock.Setup(s => s.GetByIdAsync(99, It.IsAny<CancellationToken>())).ReturnsAsync((LeaseReadDto?)null);
 
             var controller = CreateController();
 
-            var result = await controller.GetById(99);
+            var result = await controller.GetById(99, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<NotFoundResult>();
         }
@@ -88,12 +88,12 @@ namespace backend.Tests.Controllers
         public async Task Create_ReturnsBadRequest_WhenInvalid()
         {
             var dto = new LeaseCreateDto { UnitId = 1, TenantId = 1, StartDateUtc = System.DateTime.UtcNow, EndDateUtc = System.DateTime.UtcNow.AddMonths(1) };
-            _validatorMock.Setup(v => v.ValidateAsync(dto, default))
+            _validatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new ValidationResult(new[] { new ValidationFailure("UnitId", "Invalid") }));
 
             var controller = CreateController();
 
-            var result = await controller.Create(dto);
+            var result = await controller.Create(dto, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<BadRequestObjectResult>();
         }
@@ -104,12 +104,12 @@ namespace backend.Tests.Controllers
             var dto = new LeaseCreateDto { UnitId = 1, TenantId = 1, StartDateUtc = System.DateTime.UtcNow, EndDateUtc = System.DateTime.UtcNow.AddMonths(1) };
             var created = new LeaseReadDto { Id = 1, UnitId = 1, TenantId = 1 };
 
-            _validatorMock.Setup(v => v.ValidateAsync(dto, default)).ReturnsAsync(new ValidationResult());
-            _serviceMock.Setup(s => s.CreateAsync(dto, "testuser")).ReturnsAsync(created);
+            _validatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult());
+            _serviceMock.Setup(s => s.CreateAsync(dto, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(created);
 
             var controller = CreateController();
 
-            var result = await controller.Create(dto);
+            var result = await controller.Create(dto, TestContext.Current.CancellationToken);
 
             var createdAt = result.Result as CreatedAtActionResult;
             createdAt.Should().NotBeNull();
@@ -121,14 +121,14 @@ namespace backend.Tests.Controllers
         public async Task Update_ReturnsOk_WhenUpdated()
         {
             var dto = new LeaseUpdateDto { UnitId = 1, TenantId = 1, StartDateUtc = System.DateTime.UtcNow, EndDateUtc = System.DateTime.UtcNow.AddMonths(1) };
-            _validatorMock.Setup(v => v.ValidateAsync(It.IsAny<LeaseCreateDto>(), default)).ReturnsAsync(new ValidationResult());
+            _validatorMock.Setup(v => v.ValidateAsync(It.IsAny<LeaseCreateDto>(), It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult());
             var updated = new LeaseReadDto { Id = 1, UnitId = 1, TenantId = 1 };
-            _validatorMock.Setup(v => v.ValidateAsync(It.IsAny<LeaseCreateDto>(), default)).ReturnsAsync(new ValidationResult());
-            _serviceMock.Setup(s => s.UpdateAsync(1, dto, "testuser")).ReturnsAsync(updated);
+            _validatorMock.Setup(v => v.ValidateAsync(It.IsAny<LeaseCreateDto>(), It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult());
+            _serviceMock.Setup(s => s.UpdateAsync(1, dto, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(updated);
 
             var controller = CreateController();
 
-            var result = await controller.Update(1, dto);
+            var result = await controller.Update(1, dto, TestContext.Current.CancellationToken);
 
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
@@ -139,13 +139,13 @@ namespace backend.Tests.Controllers
         public async Task Update_ReturnsNotFound_WhenMissing()
         {
             var dto = new LeaseUpdateDto { UnitId = 1, TenantId = 1, StartDateUtc = System.DateTime.UtcNow, EndDateUtc = System.DateTime.UtcNow.AddMonths(1) };
-            _validatorMock.Setup(v => v.ValidateAsync(It.IsAny<LeaseCreateDto>(), default)).ReturnsAsync(new ValidationResult());
+            _validatorMock.Setup(v => v.ValidateAsync(It.IsAny<LeaseCreateDto>(), It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult());
 
-            _serviceMock.Setup(s => s.UpdateAsync(1, dto, "testuser")).ReturnsAsync((LeaseReadDto?)null);
+            _serviceMock.Setup(s => s.UpdateAsync(1, dto, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync((LeaseReadDto?)null);
 
             var controller = CreateController();
 
-            var result = await controller.Update(1, dto);
+            var result = await controller.Update(1, dto, TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<NotFoundResult>();
         }
@@ -153,11 +153,11 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task Delete_ReturnsNoContent_WhenDeleted()
         {
-            _serviceMock.Setup(s => s.DeleteAsync(1, "testuser")).ReturnsAsync(true);
+            _serviceMock.Setup(s => s.DeleteAsync(1, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
             var controller = CreateController();
 
-            var result = await controller.Delete(1);
+            var result = await controller.Delete(1, TestContext.Current.CancellationToken);
 
             result.Should().BeOfType<NoContentResult>();
         }
@@ -165,11 +165,11 @@ namespace backend.Tests.Controllers
         [Fact]
         public async Task Delete_ReturnsNotFound_WhenMissing()
         {
-            _serviceMock.Setup(s => s.DeleteAsync(1, "testuser")).ReturnsAsync(false);
+            _serviceMock.Setup(s => s.DeleteAsync(1, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
             var controller = CreateController();
 
-            var result = await controller.Delete(1);
+            var result = await controller.Delete(1, TestContext.Current.CancellationToken);
 
             result.Should().BeOfType<NotFoundResult>();
         }
