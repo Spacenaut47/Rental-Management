@@ -30,6 +30,15 @@ namespace backend.Tests.Services.UnitTests
             _auditMock.Setup(a =>
                 a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>())
             ).Returns(Task.CompletedTask);
+            _auditMock.Setup(a =>
+                a.AddAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<CancellationToken>())
+            ).Returns(Task.CompletedTask);
         }
 
         private static backend.Data.AppDbContext CreateInMemoryContext(string dbName)
@@ -112,10 +121,8 @@ namespace backend.Tests.Services.UnitTests
         [Fact]
         public async Task UpdateAsync_ReturnsNull_WhenNotFound()
         {
-            // Arrange
-            _unitRepoMock.Setup(r => r.GetByIdAsync(999)).ReturnsAsync((Unit?)null);
-
             var ctx = CreateInMemoryContext(nameof(UpdateAsync_ReturnsNull_WhenNotFound));
+            _uowMock.Setup(u => u.Units).Returns(new GenericRepository<Unit>(ctx));
             _uowMock.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(ctx));
             _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(new GenericRepository<MaintenanceRequest>(ctx));
             var service = new UnitService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
@@ -135,8 +142,20 @@ namespace backend.Tests.Services.UnitTests
         {
             // Arrange
             var existing = new Unit { Id = 10, PropertyId = 1, UnitNumber = "10A" };
-
-            _unitRepoMock.Setup(r => r.GetByIdAsync(existing.Id)).ReturnsAsync(existing);
+            var now = DateTime.UtcNow;
+            var ctx = CreateInMemoryContext(nameof(UpdateAsync_Updates_WhenExists));
+            ctx.Units.Add(existing);
+            ctx.Leases.Add(new Lease
+            {
+                Id = 1,
+                UnitId = existing.Id,
+                TenantId = 1,
+                IsActive = true,
+                StartDateUtc = now.AddDays(-1),
+                EndDateUtc = now.AddDays(1)
+            });
+            ctx.SaveChanges();
+            _uowMock.Setup(u => u.Units).Returns(new GenericRepository<Unit>(ctx));
 
             _mapperMock.Setup(m => m.Map(It.IsAny<UnitUpdateDto>(), It.IsAny<Unit>()))
                 .Callback((UnitUpdateDto src, Unit dest) =>
@@ -149,7 +168,6 @@ namespace backend.Tests.Services.UnitTests
 
             _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
 
-            var ctx = CreateInMemoryContext(nameof(UpdateAsync_Updates_WhenExists));
             _uowMock.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(ctx));
             _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(new GenericRepository<MaintenanceRequest>(ctx));
             var service = new UnitService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
@@ -162,8 +180,15 @@ namespace backend.Tests.Services.UnitTests
             // Assert
             updated.Should().NotBeNull();
             updated!.UnitNumber.Should().Be("10B");
+            updated.IsOccupied.Should().BeTrue();
 
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Updated", nameof(Unit), existing.Id, It.IsAny<string>()), Times.Once);
+            _auditMock.Verify(a => a.AddAsync(
+                Actor,
+                "Updated",
+                nameof(Unit),
+                existing.Id,
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -186,7 +211,13 @@ namespace backend.Tests.Services.UnitTests
 
             // Assert
             ok.Should().BeTrue();
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Deleted", nameof(Unit), existing.Id, It.IsAny<string>()), Times.Once);
+            _auditMock.Verify(a => a.AddAsync(
+                Actor,
+                "Deleted",
+                nameof(Unit),
+                existing.Id,
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]

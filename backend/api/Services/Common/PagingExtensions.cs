@@ -14,17 +14,18 @@ public static class PagingExtensions
         IReadOnlyDictionary<string, Expression<Func<TEntity, object>>> sortMap,
         Expression<Func<TEntity, object>> defaultSort,
         Expression<Func<TEntity, object>> tieBreaker,
-        bool defaultDescending = true)
+        bool defaultDescending = true,
+        CancellationToken cancellationToken = default)
     {
         paging.Normalize();
 
-        var total = await query.CountAsync();
+        var total = await query.CountAsync(cancellationToken);
         var items = await query
             .ApplySort(paging, sortMap, defaultSort, tieBreaker, defaultDescending)
             .Skip((paging.Page - 1) * paging.PageSize)
             .Take(paging.PageSize)
             .ProjectTo<TDto>(mapperConfiguration)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         return new PagedResult<TDto>
         {

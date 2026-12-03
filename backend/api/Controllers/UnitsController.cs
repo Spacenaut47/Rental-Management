@@ -25,46 +25,54 @@ public class UnitsController : ControllerBase
 
     [HttpGet]
     [ProducesResponseType(typeof(PagedResult<UnitReadDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PagedResult<UnitReadDto>>> GetAll([FromQuery] PagedQuery paging, [FromQuery] int? propertyId)
-        => Ok(await _service.GetAllAsync(paging, propertyId));
+    public async Task<ActionResult<PagedResult<UnitReadDto>>> GetAll(
+        [FromQuery] PagedQuery paging,
+        [FromQuery] int? propertyId,
+        CancellationToken cancellationToken = default)
+        => Ok(await _service.GetAllAsync(paging, propertyId, cancellationToken));
 
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<UnitReadDto>> GetById(int id)
+    public async Task<ActionResult<UnitReadDto>> GetById(int id, CancellationToken cancellationToken = default)
     {
-        var u = await _service.GetByIdAsync(id);
+        var u = await _service.GetByIdAsync(id, cancellationToken);
         return u is null ? NotFound() : Ok(u);
     }
 
     [HttpPost]
     [Authorize(Policy = Policies.ManagerAndUp)]
-    public async Task<ActionResult<UnitReadDto>> Create(UnitCreateDto dto)
+    public async Task<ActionResult<UnitReadDto>> Create(
+        UnitCreateDto dto,
+        CancellationToken cancellationToken = default)
     {
-        var result = await _validator.ValidateAsync(dto);
+        var result = await _validator.ValidateAsync(dto, cancellationToken);
         if (!result.IsValid) return BadRequest(result.Errors);
 
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var created = await _service.CreateAsync(dto, actor);
+        var created = await _service.CreateAsync(dto, actor, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
     [HttpPut("{id:int}")]
     [Authorize(Policy = Policies.ManagerAndUp)]
-    public async Task<ActionResult<UnitReadDto>> Update(int id, UnitUpdateDto dto)
+    public async Task<ActionResult<UnitReadDto>> Update(
+        int id,
+        UnitUpdateDto dto,
+        CancellationToken cancellationToken = default)
     {
-        var result = await _validator.ValidateAsync(dto);
+        var result = await _validator.ValidateAsync(dto, cancellationToken);
         if (!result.IsValid) return BadRequest(result.Errors);
 
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var updated = await _service.UpdateAsync(id, dto, actor);
+        var updated = await _service.UpdateAsync(id, dto, actor, cancellationToken);
         return updated is null ? NotFound() : Ok(updated);
     }
 
     [HttpDelete("{id:int}")]
     [Authorize(Policy = Policies.AdminOnly)]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken = default)
     {
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var ok = await _service.DeleteAsync(id, actor);
+        var ok = await _service.DeleteAsync(id, actor, cancellationToken);
         return ok ? NoContent() : NotFound();
     }
 }

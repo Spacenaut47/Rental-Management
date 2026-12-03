@@ -17,14 +17,19 @@ public class GenericRepository<T> : IGenericRepository<T> where T : class
 
     public IQueryable<T> Query() => _set;
 
-    public async Task<T?> GetByIdAsync(int id) => await _set.FindAsync(id);
+    public async Task<T?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
+        => await _set.FindAsync(new object?[] { id }, cancellationToken);
 
-    public async Task<IReadOnlyList<T>> GetAllAsync() => await _set.AsNoTracking().ToListAsync();
+    public async Task<IReadOnlyList<T>> GetAllAsync(CancellationToken cancellationToken = default)
+        => await _set.AsNoTracking().ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<T>> FindAsync(Expression<Func<T, bool>> predicate)
-        => await _set.AsNoTracking().Where(predicate).ToListAsync();
+    public async Task<IReadOnlyList<T>> FindAsync(
+        Expression<Func<T, bool>> predicate,
+        CancellationToken cancellationToken = default)
+        => await _set.AsNoTracking().Where(predicate).ToListAsync(cancellationToken);
 
-    public async Task AddAsync(T entity) => await _set.AddAsync(entity);
+    public async Task AddAsync(T entity, CancellationToken cancellationToken = default)
+        => await _set.AddAsync(entity, cancellationToken);
 
     public void Update(T entity) => _set.Update(entity);
 

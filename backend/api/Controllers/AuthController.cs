@@ -41,9 +41,9 @@ public class AuthController : ControllerBase
     [HttpPost("register")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
-    public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request)
+    public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request, CancellationToken cancellationToken)
     {
-        var validation = await _registerValidator.ValidateAsync(request);
+        var validation = await _registerValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
             return BadRequest(validation.Errors);
 
@@ -53,10 +53,10 @@ public class AuthController : ControllerBase
         var normalizedUsername = username.ToUpperInvariant();
         var normalizedEmail = email.ToUpperInvariant();
 
-        if ((await userRepo.FindAsync(u => u.NormalizedUsername == normalizedUsername)).Any())
+        if ((await userRepo.FindAsync(u => u.NormalizedUsername == normalizedUsername, cancellationToken)).Any())
             return Conflict(new { message = "Username already exists.", detail = "Username already exists." });
 
-        if ((await userRepo.FindAsync(u => u.NormalizedEmail == normalizedEmail)).Any())
+        if ((await userRepo.FindAsync(u => u.NormalizedEmail == normalizedEmail, cancellationToken)).Any())
             return Conflict(new { message = "Email already exists.", detail = "Email already exists." });
 
         var user = new User
@@ -73,8 +73,8 @@ public class AuthController : ControllerBase
             Role = RoleType.Tenant
         };
 
-        await userRepo.AddAsync(user);
-        await _uow.SaveChangesAsync();
+        await userRepo.AddAsync(user, cancellationToken);
+        await _uow.SaveChangesAsync(cancellationToken);
 
         var (token, expires) = _tokenService.CreateAccessToken(user);
 
@@ -92,16 +92,17 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
-    public async Task<ActionResult<AuthResponse>> Login(LoginRequest request)
+    public async Task<ActionResult<AuthResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
     {
-        var validation = await _loginValidator.ValidateAsync(request);
+        var validation = await _loginValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
             return BadRequest(validation.Errors);
 
         var userRepo = _uow.Users;
         var normalizedIdentifier = request.UsernameOrEmail.Trim().ToUpperInvariant();
         var user = (await userRepo.FindAsync(u =>
-                u.NormalizedUsername == normalizedIdentifier || u.NormalizedEmail == normalizedIdentifier))
+                u.NormalizedUsername == normalizedIdentifier || u.NormalizedEmail == normalizedIdentifier,
+                cancellationToken))
             .FirstOrDefault();
 
         if (user is null)
@@ -124,7 +125,7 @@ public class AuthController : ControllerBase
             user.LegacyPasswordHash = [];
             user.LegacyPasswordSalt = [];
             _uow.Users.Update(user);
-            await _uow.SaveChangesAsync();
+            await _uow.SaveChangesAsync(cancellationToken);
         }
         else if (!_hasher.VerifyPassword(request.Password, user.PasswordHash))
         {
@@ -146,13 +147,13 @@ public class AuthController : ControllerBase
 
     [HttpGet("me")]
     [Authorize]
-    public async Task<IActionResult> Me()
+    public async Task<IActionResult> Me(CancellationToken cancellationToken)
     {
         var idClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrWhiteSpace(idClaim) || !int.TryParse(idClaim, out var userId))
             return Unauthorized();
 
-        var user = await _uow.Users.GetByIdAsync(userId);
+        var user = await _uow.Users.GetByIdAsync(userId, cancellationToken);
         if (user is null) return Unauthorized();
 
         return Ok(new

@@ -66,6 +66,14 @@ namespace backend.Tests.Services
             _auditMock.Setup(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(),
                                                It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>()))
                       .Returns(Task.CompletedTask);
+            _auditMock.Setup(a => a.AddAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
 
             var mapper = CreateRealMapper();
             var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);

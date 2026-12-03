@@ -31,6 +31,15 @@ namespace backend.Tests.Services.UnitTests
             _auditMock.Setup(a =>
                 a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>())
             ).Returns(Task.CompletedTask);
+            _auditMock.Setup(a =>
+                a.AddAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<CancellationToken>())
+            ).Returns(Task.CompletedTask);
         }
 
         private static backend.Data.AppDbContext CreateInMemoryContext(string dbName)
@@ -192,7 +201,13 @@ namespace backend.Tests.Services.UnitTests
             // Assert
             result.Should().NotBeNull();
             result!.FirstName.Should().Be("New");
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Updated", nameof(Tenant), 3, It.IsAny<string>()), Times.Once);
+            _auditMock.Verify(a => a.AddAsync(
+                Actor,
+                "Updated",
+                nameof(Tenant),
+                3,
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -232,7 +247,13 @@ namespace backend.Tests.Services.UnitTests
 
             // Assert
             result.Should().BeTrue();
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Deleted", nameof(Tenant), 5, It.IsAny<string>()), Times.Once);
+            _auditMock.Verify(a => a.AddAsync(
+                Actor,
+                "Deleted",
+                nameof(Tenant),
+                5,
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
     }
 }
