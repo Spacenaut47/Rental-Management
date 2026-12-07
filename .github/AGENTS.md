@@ -29,12 +29,15 @@ user's request first, preserve unrelated work, and keep each change focused.
 - `.github/workflows/labeler.yml` and `.github/labeler.yml` — automatic
   pull-request labels based on changed paths.
 - `.github/workflows/release.yml` — release validation, Netlify deployment,
-  GHCR image publishing, and GitHub Release creation.
+  Railway API deployment, GHCR image publishing, and GitHub Release creation.
+- `.github/workflows/deploy-api.yml` — Railway API deployment; called by the
+  release workflow for tags and runnable manually.
 - `.github/workflows/preview.yml` and `preview-cleanup.yml` — per-pull-request
   frontend and Storybook previews on dedicated Netlify sites, plus cleanup
   when a pull request closes.
 - `.github/SECURITY.md`, `CONTRIBUTING.md`, `ACCESSIBILITY.md`, `PREVIEWS.md`,
-  and `VERSIONING.md` — repository policies and release instructions.
+  `RAILWAY.md`, and `VERSIONING.md` — repository policies, deployment setup,
+  and release instructions.
 - `compose.yaml` — local API/frontend deployment with separate persistent
   SQLite volumes for rental data and Serilog logs; the frontend container
   proxies `/api` to the API container.
@@ -75,10 +78,12 @@ user's request first, preserve unrelated work, and keep each change focused.
   client-side validation or hidden UI controls for access control.
 - Keep CORS origins, JWT signing keys, forwarded-header trust, database
   permissions, and transport security explicit for production deployments.
-- The release workflow deploys the static frontend and Storybook to Netlify and
-  publishes API/frontend images to GHCR. It does not host a running API
-  service. Production API hosting and `/api` routing must be provided and
-  configured separately.
+- The release workflow deploys the static frontend and Storybook to Netlify,
+  publishes API/frontend images to GHCR, and calls `deploy-api.yml` to deploy
+  the API to Railway. The Railway free plan is for demo or low-traffic use and
+  sleeps when idle; see `RAILWAY.md` for limits and required configuration.
+  The frontend uses `VITE_API_BASE` when `RAILWAY_API_URL` is configured and
+  otherwise falls back to a same-origin `/api` proxy.
 - Pull-request previews run only for same-repository pull requests, use the
   dedicated `NETLIFY_PREVIEW_SITE_ID` and `NETLIFY_STORYBOOK_PREVIEW_SITE_ID`
   variables, and never target the production Netlify sites. Preview sites are

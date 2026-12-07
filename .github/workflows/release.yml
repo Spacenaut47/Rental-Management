@@ -46,6 +46,15 @@ jobs:
             exit 1
           fi
 
+  deploy-api:
+    name: Deploy API to Railway
+    needs: [validate, verify-release-tag]
+    uses: ./.github/workflows/deploy-api.yml
+    permissions:
+      contents: read
+    secrets:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+
   deploy-frontend:
     name: Deploy frontend and Storybook to Netlify
     needs: [validate, verify-release-tag]
@@ -67,7 +76,15 @@ jobs:
         run: npm ci --prefix frontend
 
       - name: Build frontend
-        run: npm --prefix frontend run build
+        env:
+          VITE_API_BASE: ${{ vars.RAILWAY_API_URL }}
+        run: |
+          if [[ -n "$VITE_API_BASE" ]]; then
+            export VITE_API_BASE="${VITE_API_BASE%/}/api"
+          else
+            unset VITE_API_BASE
+          fi
+          npm --prefix frontend run build
 
       - name: Build Storybook
         run: npm --prefix frontend run build:storybook
@@ -173,7 +190,7 @@ jobs:
 
   publish:
     name: Create GitHub Release
-    needs: [deploy-frontend, publish-images]
+    needs: [deploy-api, deploy-frontend, publish-images]
     runs-on: ubuntu-latest
     permissions:
       contents: write

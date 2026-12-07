@@ -95,22 +95,25 @@ Audit logging is included for important actions, and data is validated both on t
 | [Dependency review](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/dependency-review.yml) | Pull requests to `main`                     | Fails on high-severity dependency changes and comments on failures.                                                                                                                                  |
 | [Labeler](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/labeler.yml)                     | Pull requests                               | Applies labels based on changed files using `.github/labeler.yml`.                                                                                                                                   |
 | [Release](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/release.yml)                     | `v*` tag push                               | Re-validates the tagged commit, deploys the frontend and Storybook to Netlify, publishes both images to GHCR, and creates the GitHub Release with categorized notes.                                 |
+| [Deploy API](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/deploy-api.yml)               | `v*` tag push (via Release) or manual       | Builds and deploys the API container to Railway, then optionally smoke-tests its health endpoint.                                                                                                   |
 
 - **Frontend deployment:** [rental-management-frontend.netlify.app](https://rental-management-frontend.netlify.app)
 - **Storybook:** [rental-management-storybook.netlify.app](https://rental-management-storybook.netlify.app)
 - **Pull-request previews:** same-repository pull requests that change frontend files get a sticky comment with frontend and Storybook preview URLs. Previews are static; API-backed flows are unavailable. See [PREVIEWS.md](.github/PREVIEWS.md) for setup, security, and cleanup.
+- **API hosting:** deployed to Railway by GitHub Actions. See [RAILWAY.md](.github/RAILWAY.md) for setup, free-plan limits, environment variables, and troubleshooting.
 - **API image:** [`ghcr.io/spacenaut47/rental-management-api`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-api)
 - **Frontend image:** [`ghcr.io/spacenaut47/rental-management-frontend`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-frontend)
 - **Releases:** [github.com/Spacenaut47/Rental-Management/releases](https://github.com/Spacenaut47/Rental-Management/releases)
 
 Stable releases tag both images with `vMAJOR.MINOR.PATCH` and `latest`. The API
-image is published but not hosted by this repository. Netlify receives static
-frontend and Storybook builds; it does not provision or connect a backend
-service. To use the hosted frontend with live data, deploy an API separately
-and configure a reachable HTTPS API base or a same-origin `/api` proxy. The
-frontend build supports `VITE_API_BASE`; the default `/api` requires the host
-to route that path to the API. See [VERSIONING.md](.github/VERSIONING.md) for
-the release checklist and required Netlify settings.
+is deployed to Railway from the `v*` tag workflow or a manual run of the
+**Deploy API** workflow. Netlify receives static frontend and Storybook builds.
+When the `RAILWAY_API_URL` repository variable is set, the production frontend
+is built with `VITE_API_BASE=https://<service>.up.railway.app/api`; otherwise it
+keeps the default `/api` base and requires the host to route that path to the
+API. See [RAILWAY.md](.github/RAILWAY.md) and
+[VERSIONING.md](.github/VERSIONING.md) for the deployment and release
+checklists.
 
 ## Project structure
 
