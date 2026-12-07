@@ -52,8 +52,8 @@ and skips the deployment instead of failing the pull request.
 - The workflow uses the `pull_request` event, not `pull_request_target`.
 - It runs only when the pull request head repository is this repository, so
   forked pull requests cannot access the Netlify token.
-- The workflow grants `contents: read` and adds `issues: write` only to the
-  deploy job so it can update the pull-request comment.
+- The workflow grants `contents: read` and adds `pull-requests: write` only to
+  the deploy job so it can update the pull-request comment.
 - The Netlify token is exposed only to the deploy steps, not to the dependency
   install or build steps.
 - Preview sites are public by default. Treat preview URLs as public and do not
