@@ -41,31 +41,43 @@ jobs:
               return 0
             fi
 
-            local response
-            response="$(curl --fail --silent --show-error \
-              -H "Authorization: Bearer ${NETLIFY_AUTH_TOKEN}" \
-              "https://api.netlify.com/api/v1/sites/${site_id}/deploys?branch=${PR_ALIAS}&per_page=100")"
-
-            local ids
-            ids="$(jq -r --arg alias "$PR_ALIAS" '.[] | select(.branch == $alias) | .id' <<< "$response")"
-            if [[ -z "$ids" ]]; then
-              echo "No ${label} preview deploys found for ${PR_ALIAS}."
-              return 0
-            fi
-
-            local deleted=0
-            while IFS= read -r deploy_id; do
-              [[ -z "$deploy_id" ]] && continue
-              if curl --fail --silent --show-error \
-                -X DELETE \
+            local total_deleted=0
+            while :; do
+              local response
+              response="$(curl --fail --silent --show-error \
                 -H "Authorization: Bearer ${NETLIFY_AUTH_TOKEN}" \
-                "https://api.netlify.com/api/v1/deploys/${deploy_id}"; then
-                deleted=$((deleted + 1))
-              else
-                echo "::warning::Failed to delete ${label} deploy ${deploy_id}."
+                "https://api.netlify.com/api/v1/sites/${site_id}/deploys?branch=${PR_ALIAS}&per_page=100")"
+
+              local ids
+              ids="$(jq -r --arg alias "$PR_ALIAS" '.[] | select(.branch == $alias) | .id' <<< "$response")"
+              if [[ -z "$ids" ]]; then
+                break
               fi
-            done <<< "$ids"
-            echo "Deleted ${deleted} ${label} preview deploy(s) for ${PR_ALIAS}."
+
+              local deleted=0
+              while IFS= read -r deploy_id; do
+                [[ -z "$deploy_id" ]] && continue
+                if curl --fail --silent --show-error \
+                  -X DELETE \
+                  -H "Authorization: Bearer ${NETLIFY_AUTH_TOKEN}" \
+                  "https://api.netlify.com/api/v1/deploys/${deploy_id}"; then
+                  deleted=$((deleted + 1))
+                else
+                  echo "::warning::Failed to delete ${label} deploy ${deploy_id}."
+                fi
+              done <<< "$ids"
+
+              total_deleted=$((total_deleted + deleted))
+              if (( deleted == 0 )); then
+                break
+              fi
+            done
+
+            if (( total_deleted == 0 )); then
+              echo "No ${label} preview deploys found for ${PR_ALIAS}."
+            else
+              echo "Deleted ${total_deleted} ${label} preview deploy(s) for ${PR_ALIAS}."
+            fi
           }
 
           delete_alias_deploys "$NETLIFY_PREVIEW_SITE_ID" "frontend"
