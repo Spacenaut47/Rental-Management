@@ -29,9 +29,15 @@ Playwright end-to-end, accessibility, and visual tests run in GitHub Actions on
 pull requests. Do not run Playwright locally; review the pull request checks
 and uploaded artifacts instead.
 
+Same-repository pull requests that change frontend files get a sticky comment
+with frontend and Storybook preview URLs. The frontend preview is a static
+build, so API-backed flows are unavailable. See `../.github/PREVIEWS.md` for
+setup, security, and cleanup.
+
 To run Storybook locally, use `npm run storybook` and open
 `http://127.0.0.1:6006`. The release workflow deploys its static build to a
-separate Netlify site.
+separate Netlify site, and pull requests get Storybook previews on a separate
+preview site.
 
 ## Layout
 

@@ -52,6 +52,13 @@ Before deploying:
   and secure the API separately, then configure the frontend's API base or a
   same-origin `/api` proxy; do not assume the Netlify site is connected to an
   API service.
+- Pull-request previews deploy only same-repository frontend and Storybook
+  builds to dedicated Netlify preview sites. Fork pull requests are skipped and
+  never receive the Netlify token. Preview URLs are public; do not include
+  secrets, production data, or personal information in preview builds. Use a
+  Netlify token that can access only the preview sites where possible, and
+  never point the preview variables at the production site IDs. See
+  [PREVIEWS.md](PREVIEWS.md).
 - Review audit logs and retained access records regularly.
 
 ## Development defaults
