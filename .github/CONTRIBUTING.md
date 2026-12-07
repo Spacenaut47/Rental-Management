@@ -69,12 +69,19 @@ only in Actions, not on local machines. Dependency review checks pull requests
 for high-severity dependency changes, and the labeler applies labels from
 changed-file patterns in `.github/labeler.yml`.
 
+Same-repository pull requests that change frontend files also run the Preview
+workflow. It deploys the frontend and Storybook to dedicated Netlify preview
+sites and updates one sticky comment with both URLs. Fork pull requests are
+skipped. The frontend preview is a static build, so API-backed flows are not
+available. See [PREVIEWS.md](PREVIEWS.md) for configuration and cleanup.
+
 ## Pull requests
 
 - Keep changes focused and include tests for behavior changes.
 - Preserve existing accessible names, DOM ids, and public routes unless the change is intentional.
 - Apply the most relevant release-note label (`breaking-change`, `bug`, `enhancement`, `documentation`, or `dependencies`) and use a clear, user-facing title.
-- Update `README.md`, `ACCESSIBILITY.md`, or `.github/SECURITY.md` when the change affects those areas.
+- Review the sticky preview comment for the frontend and Storybook builds. Previews are static and do not include a hosted API.
+- Update `README.md`, `ACCESSIBILITY.md`, `PREVIEWS.md`, or `.github/SECURITY.md` when the change affects those areas.
 - Do not commit secrets, generated build output, or local database files.
 
 ## Releases
@@ -85,4 +92,6 @@ frontend and Storybook to separate Netlify sites, publishing of the API and
 frontend images to GHCR, and GitHub Release creation with categorized notes.
 The API image is published, not deployed as a running backend service. Netlify
 requires the `NETLIFY_AUTH_TOKEN` secret and both `NETLIFY_SITE_ID` and
-`NETLIFY_STORYBOOK_SITE_ID` repository variables.
+`NETLIFY_STORYBOOK_SITE_ID` repository variables. Pull-request previews use
+separate `NETLIFY_PREVIEW_SITE_ID` and `NETLIFY_STORYBOOK_PREVIEW_SITE_ID`
+variables and never deploy to the production sites; see [PREVIEWS.md](PREVIEWS.md).

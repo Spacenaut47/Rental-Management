@@ -54,6 +54,11 @@ built-in `GITHUB_TOKEN`. The API image is published, not deployed to a running
 backend host; production API hosting and frontend routing must be configured
 separately.
 
+Pull-request previews are separate from release deployments. They use the
+`NETLIFY_PREVIEW_SITE_ID` and `NETLIFY_STORYBOOK_PREVIEW_SITE_ID` repository
+variables and never target the production site IDs. See
+[PREVIEWS.md](PREVIEWS.md) for setup, security, and cleanup.
+
 Example:
 
 ```bash

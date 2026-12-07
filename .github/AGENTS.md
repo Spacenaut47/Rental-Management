@@ -30,8 +30,11 @@ user's request first, preserve unrelated work, and keep each change focused.
   pull-request labels based on changed paths.
 - `.github/workflows/release.yml` — release validation, Netlify deployment,
   GHCR image publishing, and GitHub Release creation.
-- `.github/SECURITY.md`, `CONTRIBUTING.md`, `ACCESSIBILITY.md`, and
-  `VERSIONING.md` — repository policies and release instructions.
+- `.github/workflows/preview.yml` and `preview-cleanup.yml` — per-pull-request
+  frontend and Storybook previews on dedicated Netlify sites, plus cleanup
+  when a pull request closes.
+- `.github/SECURITY.md`, `CONTRIBUTING.md`, `ACCESSIBILITY.md`, `PREVIEWS.md`,
+  and `VERSIONING.md` — repository policies and release instructions.
 - `compose.yaml` — local API/frontend deployment with separate persistent
   SQLite volumes for rental data and Serilog logs; the frontend container
   proxies `/api` to the API container.
@@ -76,6 +79,11 @@ user's request first, preserve unrelated work, and keep each change focused.
   publishes API/frontend images to GHCR. It does not host a running API
   service. Production API hosting and `/api` routing must be provided and
   configured separately.
+- Pull-request previews run only for same-repository pull requests, use the
+  dedicated `NETLIFY_PREVIEW_SITE_ID` and `NETLIFY_STORYBOOK_PREVIEW_SITE_ID`
+  variables, and never target the production Netlify sites. Preview sites are
+  public; do not expose secrets, production data, or personal information.
+  See `PREVIEWS.md`.
 - The API Dockerfile uses the repository root as its build context. If shared
   project files or package metadata move, update its `COPY` and restore steps
   together; validate both the normal .NET build and container integration job.
