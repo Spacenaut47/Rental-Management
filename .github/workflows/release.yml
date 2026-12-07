@@ -48,7 +48,8 @@ jobs:
 
   deploy-api:
     name: Deploy API to Railway
-    needs: [validate, verify-release-tag]
+    needs: [validate, verify-release-tag, publish-images]
+    if: ${{ !contains(github.ref_name, '-') }}
     uses: ./.github/workflows/deploy-api.yml
     permissions:
       contents: read

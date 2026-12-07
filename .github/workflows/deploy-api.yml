@@ -20,10 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
       - name: Check Railway configuration
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
@@ -59,12 +55,7 @@ jobs:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_SERVICE: ${{ vars.RAILWAY_SERVICE }}
         run: |
-          set -euo pipefail
-          ref="${GITHUB_REF_NAME:-${GITHUB_SHA::7}}"
-          railway up \
-            --ci \
-            --service "$RAILWAY_SERVICE" \
-            --message "GitHub ${ref}"
+          railway redeploy -y -s "$RAILWAY_SERVICE" --from-source
 
       - name: Smoke test deployed API
         env:
