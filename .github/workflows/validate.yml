@@ -210,8 +210,9 @@ jobs:
             https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
             --output /tmp/actionlint.tar.gz
           tar -xzf /tmp/actionlint.tar.gz -C /usr/local/bin actionlint
+          shellcheck_asset="shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
           curl --fail --location \
-            "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" \
+            "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/${shellcheck_asset}" \
             --output /tmp/shellcheck.tar.xz
           tar -xJf /tmp/shellcheck.tar.xz -C /tmp
           install -m 0755 "/tmp/shellcheck-${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
