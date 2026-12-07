@@ -2,17 +2,7 @@ name: Deploy API
 
 on:
   workflow_dispatch:
-    inputs:
-      image:
-        description: Public container image to deploy (tag or digest)
-        required: true
-        type: string
   workflow_call:
-    inputs:
-      image:
-        description: Public container image to deploy (tag or digest)
-        required: true
-        type: string
     secrets:
       RAILWAY_TOKEN:
         required: true
@@ -34,11 +24,10 @@ jobs:
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_SERVICE: ${{ vars.RAILWAY_SERVICE }}
-          IMAGE: ${{ inputs.image }}
         run: |
           set -euo pipefail
           missing=0
-          for name in RAILWAY_TOKEN RAILWAY_SERVICE IMAGE; do
+          for name in RAILWAY_TOKEN RAILWAY_SERVICE; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Configure ${name}. See .github/RAILWAY.md."
               missing=1
@@ -65,20 +54,8 @@ jobs:
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_SERVICE: ${{ vars.RAILWAY_SERVICE }}
-          IMAGE: ${{ inputs.image }}
-          SERVICE_CONNECT_MUTATION: "mutation($id: String!, $input: ServiceConnectInput!) { serviceConnect(id: $id, input: $input) { id } }"
         run: |
-          set -euo pipefail
-          service_ref="$RAILWAY_SERVICE"
-          service_id="$(railway service list --json | jq -r --arg service "$service_ref" '.[] | select(.id == $service or .name == $service) | .id' | head -n 1)"
-          if [[ -z "$service_id" ]]; then
-            echo "::error::Railway service '${service_ref}' was not found."
-            exit 1
-          fi
-
-          variables="$(jq -n --arg id "$service_id" --arg image "$IMAGE" '{id: $id, input: {image: $image}}')"
-          railway api "$SERVICE_CONNECT_MUTATION" --variables "$variables"
-          railway redeploy -y -s "$service_ref" --from-source
+          railway redeploy -y -s "$RAILWAY_SERVICE" --from-source
 
       - name: Smoke test deployed API
         env:

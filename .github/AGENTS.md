@@ -80,9 +80,9 @@ user's request first, preserve unrelated work, and keep each change focused.
   permissions, and transport security explicit for production deployments.
 - The release workflow deploys the static frontend and Storybook to Netlify,
   publishes API/frontend images to public GHCR, and calls `deploy-api.yml` to
-  deploy the API image digest to Railway. The Railway free plan is for demo or
-  low-traffic use and sleeps when idle; see `RAILWAY.md` for limits and
-  required configuration.
+  redeploy stable releases to Railway from public GHCR `latest`. The Railway
+  free plan is for demo or low-traffic use and sleeps when idle; see
+  `RAILWAY.md` for limits and required configuration.
   The frontend uses `VITE_API_BASE` when `RAILWAY_API_URL` is configured and
   otherwise falls back to a same-origin `/api` proxy.
 - Pull-request previews run only for same-repository pull requests, use the

@@ -49,11 +49,10 @@ jobs:
   deploy-api:
     name: Deploy API to Railway
     needs: [validate, verify-release-tag, publish-images]
+    if: ${{ !contains(github.ref_name, '-') }}
     uses: ./.github/workflows/deploy-api.yml
     permissions:
       contents: read
-    with:
-      image: ghcr.io/spacenaut47/rental-management-api@${{ needs.publish-images.outputs.api-image-digest }}
     secrets:
       RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
 
@@ -140,8 +139,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    outputs:
-      api-image-digest: ${{ steps.api.outputs.digest }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -166,7 +163,6 @@ jobs:
             type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
 
       - name: Build and push API image
-        id: api
         uses: docker/build-push-action@v7
         with:
           context: .

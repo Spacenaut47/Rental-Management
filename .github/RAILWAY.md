@@ -7,11 +7,12 @@ not used for pull-request previews.
 ## How it works
 
 - [`.github/workflows/release.yml`](workflows/release.yml) builds the API image
-  **once**, pushes it to public GHCR, and records its immutable digest.
+  **once**, pushes it to public GHCR, and adds `latest` on stable releases.
 - [`.github/workflows/deploy-api.yml`](workflows/deploy-api.yml) is called by
-  the Release workflow for `v*` tags and can also be run manually. It points
-  Railway at that public GHCR image (tag or digest), redeploys, and optionally
-  smoke-tests `/health/logging`. Railway does not rebuild the repo.
+  the Release workflow for stable `v*` tags and can also be run manually. It
+  runs `railway redeploy --from-source`, which pulls the service's configured
+  public GHCR image, then optionally smoke-tests `/health/logging`. Railway
+  does not rebuild the repo.
 - The Release workflow also builds the production frontend with `VITE_API_BASE`
   derived from the `RAILWAY_API_URL` repository variable.
 - The SQLite business database and Serilog database share the single free-plan
@@ -40,8 +41,7 @@ production tenant data:
 1. Create a project named `rental-management` with the `production`
    environment.
 2. Add a **Docker image** service named `api`. Use image
-   `ghcr.io/spacenaut47/rental-management-api`. Releases update it to an
-   immutable digest.
+   `ghcr.io/spacenaut47/rental-management-api:latest`.
 3. In the service settings, create a volume named `api-data` with the free-plan
    size (0.5 GB) and mount it at `/data`.
 4. Set the healthcheck path to `/health/logging` and the timeout to at least
@@ -128,16 +128,15 @@ from the token's scope. The smoke test runs only when `RAILWAY_API_URL` is set.
 
 ## Deploying
 
-- Push a `v*` release tag. The Release workflow calls **Deploy API** and does
-  not publish the GitHub Release unless the API deploy succeeds.
-- To deploy the current branch without releasing, run
+- Push a stable `v*` release tag. The Release workflow calls **Deploy API** and
+  does not publish the GitHub Release unless the API deploy succeeds.
+- Pre-releases publish versioned GHCR images but do not redeploy `latest`.
+- To redeploy the currently configured source without releasing, run
   **Actions → Deploy API → Run workflow**.
 - The Release workflow first builds and pushes
-  `ghcr.io/spacenaut47/rental-management-api`, then passes its immutable digest
-  to **Deploy API**.
-- Manual runs require an `image`, such as
-  `ghcr.io/spacenaut47/rental-management-api:v1.5.0`, and must point at a
-  public GHCR tag or digest.
+  `ghcr.io/spacenaut47/rental-management-api`, including `latest` on stable
+  releases, then triggers a redeploy from source. `latest` must point at the
+  image just pushed by this release.
 - The workflow exits non-zero if image deployment or smoke testing fails.
 - The smoke test calls `/health/logging` with retries so a cold start can wake
   the service. A `200` means the application and log database are healthy.
@@ -190,7 +189,7 @@ proxy. Keep both settings together.
 | Browser CORS error | `Cors__AllowedOrigins__0` exactly matches the frontend scheme, host, and port. |
 | `/health/logging` returns 503 | The log database is missing or at its size cap; inspect `/data` and the 128 MB limit. |
 | Login rate limiting affects all users | Forwarded headers are disabled or untrusted, so every request shares the proxy IP. |
-| Deploy fails before pull | `RAILWAY_TOKEN`, `RAILWAY_SERVICE`, image name/digest, or GHCR public visibility is wrong. |
+| Deploy fails before pull | `RAILWAY_TOKEN`, `RAILWAY_SERVICE`, image source, `latest`, or GHCR public visibility is wrong. |
 | Admin password unchanged | Seeding only creates the admin account; update the password through the application. |
 
 This repository does not use `railway.json` or `railway.toml`; service settings
