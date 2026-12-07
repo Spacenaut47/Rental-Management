@@ -1,7 +1,11 @@
+# Shared by the frontend and Storybook deploys. A full resource-loading CSP is
+# intentionally omitted because Storybook uses inline bootstrap markup and
+# same-origin iframes. The Docker frontend gets stricter headers from
+# frontend/nginx.conf.
 [build]
   base = "frontend"
   command = "npm run build"
-  publish = "frontend/dist"
+  publish = "dist"
 
 [build.environment]
   NODE_VERSION = "26"
@@ -10,3 +14,23 @@
   from = "/*"
   to = "/index.html"
   status = 200
+
+# Vite and Storybook asset filenames are content-hashed.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# Serve fresh HTML so new preview and production deploys appear immediately.
+[[headers]]
+  for = "/*.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "frame-ancestors 'self'"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"

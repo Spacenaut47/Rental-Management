@@ -23,8 +23,8 @@ user's request first, preserve unrelated work, and keep each change focused.
   account-recovery configuration, and accrued-rent rules.
 - `.github/workflows/ci.yml` and `pr.yml` — push/scheduled/manual and PR
   entrypoints; both call the shared `validate.yml` workflow.
-- `.github/workflows/validate.yml` — backend, frontend, YAML, and container
-  validation.
+- `.github/workflows/validate.yml` — backend, frontend, YAML/ShellCheck, and
+  container validation.
 - `.github/workflows/dependency-review.yml` — pull-request dependency review.
 - `.github/workflows/labeler.yml` and `.github/labeler.yml` — automatic
   pull-request labels based on changed paths.
@@ -120,8 +120,8 @@ validate browser behavior. Never report Playwright as passing based on a local
 run or skip a failing CI check without explaining the blocker.
 
 For workflow or configuration changes, preserve least-privilege
-`permissions`, avoid exposing secrets to untrusted code, and keep both
-`actionlint` and `yamllint` clean. Changes to the shared validation workflow
+`permissions`, avoid exposing secrets to untrusted code, and keep `actionlint`,
+ShellCheck, and `yamllint` clean. Changes to the shared validation workflow
 affect PRs, CI, and releases, so verify all relevant callers and job
 dependencies. Container integration and image scans run in GitHub Actions.
 The dependency-review workflow rejects high-severity dependency changes, and

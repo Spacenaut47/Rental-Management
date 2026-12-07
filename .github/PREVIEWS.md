@@ -15,12 +15,21 @@ each preview run.
 The frontend preview is a static production build. This repository does not
 host an API, so API-backed flows such as sign-in and data management are not
 available in the preview. Use the Storybook preview for component review and
-interaction checks.
+interaction checks. The workflow verifies both preview URLs return a successful
+HTTP response before it updates the pull-request comment.
+
+Both preview sites use the root `netlify.toml`, so its SPA fallback, cache
+headers, and baseline security headers apply to previews as well. A full
+resource-loading CSP and cross-origin frame blocking remain Docker-only because
+Storybook needs inline scripts and same-origin framing. The shared configuration
+still blocks external framing.
 
 ## Triggers and scope
 
 - Same-repository pull requests targeting `main` that change `frontend/**`,
   `netlify.toml`, or `.github/workflows/preview.yml`.
+- Maintainers can run the Preview workflow manually with a pull request number
+  when a fresh preview is needed.
 - Fork pull requests are skipped. They do not receive repository secrets.
 - The preview check is not required; a Netlify outage or missing preview
   configuration does not block merging.
@@ -38,11 +47,13 @@ Add these repository Actions variables:
 - `NETLIFY_PREVIEW_SITE_ID` — frontend preview site ID.
 - `NETLIFY_STORYBOOK_PREVIEW_SITE_ID` — Storybook preview site ID.
 
-Add `NETLIFY_PREVIEW_AUTH_TOKEN` as a repository Actions secret for stronger
-isolation: use a token from a Netlify account or team that can access only the
-preview sites. If it is not set, the workflow falls back to the existing
-`NETLIFY_AUTH_TOKEN`. Never point the preview variables at `NETLIFY_SITE_ID` or
-`NETLIFY_STORYBOOK_SITE_ID`; release deployments own those production sites.
+Netlify personal access tokens inherit access to every team the account can
+access, so a preview token is only isolated when it belongs to a separate
+Netlify account that can access only the preview sites. Add that token as
+`NETLIFY_PREVIEW_AUTH_TOKEN`. If it is not set, the workflow falls back to the
+existing `NETLIFY_AUTH_TOKEN`. Never point the preview variables at
+`NETLIFY_SITE_ID` or `NETLIFY_STORYBOOK_SITE_ID`; release deployments own those
+production sites.
 
 If either preview variable is missing, the Preview workflow records a notice
 and skips the deployment instead of failing the pull request.
@@ -66,9 +77,10 @@ and skips the deployment instead of failing the pull request.
 
 - Netlify serves the most recent deploy for the `pr-<number>` alias, so each
   preview run replaces the preview content at the same URL.
-- When a pull request closes, the Preview cleanup workflow deletes deploys with
-  that alias from both preview sites. Cleanup is best-effort; a failed cleanup
-  does not fail the closed pull request.
+- When a pull request closes, the Preview cleanup workflow deletes all deploys
+  with that alias from both preview sites, paging through results as needed.
+  Cleanup is best-effort; a failed cleanup does not fail the closed pull
+  request.
 - Netlify may retain deploy history according to the site's plan. If cleanup
   fails, remove the remaining `pr-<number>` deploys from the Netlify dashboard
   or with the Netlify API.
