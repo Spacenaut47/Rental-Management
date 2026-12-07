@@ -36,23 +36,24 @@ as a pre-release.
 4. Create and push an annotated `vMAJOR.MINOR.PATCH` tag on the verified
    `main` commit. The Release workflow reruns validation, checks the tag and
    branch, deploys the frontend and Storybook to separate Netlify sites,
-   publishes the API and frontend images to GHCR, and creates the GitHub
-   Release with categorized notes. The API image is published, not deployed as
-   a running backend service. Do not reuse or move a published tag.
+   publishes the API and frontend images to GHCR, deploys the API to Railway,
+   and creates the GitHub Release with categorized notes. Do not reuse or move
+   a published tag.
 5. Confirm the published release points to the intended commit and is marked
    stable or pre-release as appropriate. For a release candidate, use a
    SemVer suffix such as `v1.1.0-rc.1`; the workflow marks it as a pre-release.
 
-The workflow requires the `NETLIFY_AUTH_TOKEN` repository Actions secret and
-the `NETLIFY_SITE_ID` and `NETLIFY_STORYBOOK_SITE_ID` repository Actions
-variables. It deploys the frontend and Storybook to their respective Netlify
-sites and publishes the API and frontend Docker images to GitHub Container
+The workflow requires the `NETLIFY_AUTH_TOKEN` and `RAILWAY_TOKEN` repository
+Actions secrets plus the `NETLIFY_SITE_ID`, `NETLIFY_STORYBOOK_SITE_ID`, and
+`RAILWAY_SERVICE` repository Actions variables. The Railway project and
+environment come from the project token's scope. `RAILWAY_API_URL` is optional
+but must be set for the production frontend to call the Railway API. It deploys the frontend and Storybook to their respective
+Netlify sites, publishes the API and frontend Docker images to GitHub Container
 Registry (`ghcr.io/spacenaut47/rental-management-api` and
-`ghcr.io/spacenaut47/rental-management-frontend`). Stable tags also receive a
-`latest` image tag; pre-releases do not. GHCR publishing uses the workflow's
-built-in `GITHUB_TOKEN`. The API image is published, not deployed to a running
-backend host; production API hosting and frontend routing must be configured
-separately.
+`ghcr.io/spacenaut47/rental-management-frontend`), and deploys the API to
+Railway. Stable tags also receive a `latest` image tag; pre-releases do not.
+GHCR publishing uses the workflow's built-in `GITHUB_TOKEN`. See
+[RAILWAY.md](RAILWAY.md) for Railway service setup and free-plan limits.
 
 Pull-request previews are separate from release deployments. They use the
 `NETLIFY_PREVIEW_SITE_ID` and `NETLIFY_STORYBOOK_PREVIEW_SITE_ID` repository
