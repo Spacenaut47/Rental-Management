@@ -19,6 +19,12 @@ Vite listens on `http://127.0.0.1:5173` and proxies `/api` to `http://127.0.0.1:
 The API base defaults to `/api`; set `VITE_API_BASE` at build time when the
 deployment uses a different API URL or proxy.
 
+Production releases reuse the frontend build from CI. A `main` push builds
+`dist` with `VITE_API_BASE` derived from `RAILWAY_API_URL`, and the Release
+workflow deploys that artifact to Netlify; it does not rebuild the frontend.
+The GHCR frontend image is published separately and still serves the SPA with
+the container Nginx `/api` proxy.
+
 The client forwards standard console levels and uncaught browser errors to
 `POST /api/client-logs` in bounded batches. This uses the configured API base,
 so development and the Docker deployment send logs through their existing
@@ -35,9 +41,9 @@ build, so API-backed flows are unavailable. See `../.github/PREVIEWS.md` for
 setup, security, and cleanup.
 
 To run Storybook locally, use `npm run storybook` and open
-`http://127.0.0.1:6006`. The release workflow deploys its static build to a
-separate Netlify site, and pull requests get Storybook previews on a separate
-preview site.
+`http://127.0.0.1:6006`. The Release workflow deploys the CI-built Storybook
+artifact to a separate Netlify site, and pull requests get Storybook previews on
+a separate preview site.
 
 ## Layout
 

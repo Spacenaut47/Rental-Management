@@ -2,6 +2,17 @@ name: Validate
 
 on:
   workflow_call:
+    inputs:
+      frontend_api_base:
+        description: API origin baked into the production frontend build.
+        required: false
+        type: string
+        default: ""
+      artifact_retention_days:
+        description: Retention in days for build artifacts used by releases.
+        required: false
+        type: number
+        default: 7
 
 permissions:
   contents: read
@@ -67,9 +78,9 @@ jobs:
       - name: Upload backend artifact
         uses: actions/upload-artifact@v7
         with:
-          name: backend-artifact
+          name: backend-publish
           path: backend-publish
-          retention-days: 7
+          retention-days: ${{ inputs.artifact_retention_days }}
           if-no-files-found: error
 
   frontend:
@@ -128,7 +139,17 @@ jobs:
 
       - name: Build
         working-directory: frontend
-        run: npm run build
+        env:
+          VITE_API_BASE: ${{ inputs.frontend_api_base }}
+        run: |
+          if [[ -n "${VITE_API_BASE:-}" ]]; then
+            base="${VITE_API_BASE%/}"
+            if [[ "$base" != */api ]]; then
+              base="${base}/api"
+            fi
+            export VITE_API_BASE="$base"
+          fi
+          npm run build
 
       - name: Unit tests and coverage
         working-directory: frontend
@@ -184,9 +205,17 @@ jobs:
       - name: Upload frontend artifact
         uses: actions/upload-artifact@v7
         with:
-          name: frontend-artifact
+          name: frontend-dist
           path: frontend/dist
-          retention-days: 7
+          retention-days: ${{ inputs.artifact_retention_days }}
+          if-no-files-found: error
+
+      - name: Upload Storybook artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: storybook-static
+          path: frontend/storybook-static
+          retention-days: ${{ inputs.artifact_retention_days }}
           if-no-files-found: error
 
   yaml:

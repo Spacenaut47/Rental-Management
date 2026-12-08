@@ -6,6 +6,7 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - "frontend/**"
+      - ".github/actions/deploy-netlify/**"
       - ".github/workflows/preview.yml"
       - "netlify.toml"
   workflow_dispatch:
@@ -36,6 +37,7 @@ jobs:
       same_repo: ${{ steps.pr.outputs.same_repo }}
       pr_number: ${{ steps.pr.outputs.number }}
       head_sha: ${{ steps.pr.outputs.head_sha }}
+      short_sha: ${{ steps.pr.outputs.short_sha }}
     steps:
       - name: Resolve pull request
         id: pr
@@ -81,6 +83,7 @@ jobs:
           {
             echo "number=${pr_number}"
             echo "head_sha=${head_sha}"
+            echo "short_sha=${head_sha:0:7}"
             echo "same_repo=${same_repo}"
           } >> "$GITHUB_OUTPUT"
 
@@ -131,66 +134,25 @@ jobs:
 
       - name: Deploy frontend preview
         id: frontend
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_PREVIEW_AUTH_TOKEN || secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_PREVIEW_SITE_ID: ${{ vars.NETLIFY_PREVIEW_SITE_ID }}
-          PR_ALIAS: pr-${{ needs.configuration.outputs.pr_number }}
-          PR_NUMBER: ${{ needs.configuration.outputs.pr_number }}
-          HEAD_SHA: ${{ needs.configuration.outputs.head_sha }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$NETLIFY_AUTH_TOKEN" ]]; then
-            echo "::error::Add NETLIFY_PREVIEW_AUTH_TOKEN or NETLIFY_AUTH_TOKEN as a repository Actions secret."
-            exit 1
-          fi
-
-          npx --yes netlify-cli@27.22.0 deploy \
-            --no-build \
-            --dir frontend/dist \
-            --site "$NETLIFY_PREVIEW_SITE_ID" \
-            --alias "$PR_ALIAS" \
-            --message "PR #${PR_NUMBER} frontend preview (${HEAD_SHA:0:7})" \
-            --json > frontend-preview.json
-
-          site_name="$(jq -r '.site_name' frontend-preview.json)"
-          if [[ -z "$site_name" || "$site_name" == "null" ]]; then
-            echo "::error::Netlify did not return a site name for the frontend preview."
-            exit 1
-          fi
-
-          {
-            echo "url=https://${PR_ALIAS}--${site_name}.netlify.app"
-            echo "deploy_url=$(jq -r '.deploy_url' frontend-preview.json)"
-          } >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/deploy-netlify
+        with:
+          auth_token: ${{ secrets.NETLIFY_PREVIEW_AUTH_TOKEN || secrets.NETLIFY_AUTH_TOKEN }}
+          site_id: ${{ vars.NETLIFY_PREVIEW_SITE_ID }}
+          directory: frontend/dist
+          message: "PR #${{ needs.configuration.outputs.pr_number }} frontend preview (${{ needs.configuration.outputs.short_sha }})"
+          prod: "false"
+          alias: pr-${{ needs.configuration.outputs.pr_number }}
 
       - name: Deploy Storybook preview
         id: storybook
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_PREVIEW_AUTH_TOKEN || secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_STORYBOOK_PREVIEW_SITE_ID: ${{ vars.NETLIFY_STORYBOOK_PREVIEW_SITE_ID }}
-          PR_ALIAS: pr-${{ needs.configuration.outputs.pr_number }}
-          PR_NUMBER: ${{ needs.configuration.outputs.pr_number }}
-          HEAD_SHA: ${{ needs.configuration.outputs.head_sha }}
-        run: |
-          set -euo pipefail
-          npx --yes netlify-cli@27.22.0 deploy \
-            --no-build \
-            --dir frontend/storybook-static \
-            --site "$NETLIFY_STORYBOOK_PREVIEW_SITE_ID" \
-            --alias "$PR_ALIAS" \
-            --message "PR #${PR_NUMBER} Storybook preview (${HEAD_SHA:0:7})" \
-            --json > storybook-preview.json
-
-          site_name="$(jq -r '.site_name' storybook-preview.json)"
-          if [[ -z "$site_name" || "$site_name" == "null" ]]; then
-            echo "::error::Netlify did not return a site name for the Storybook preview."
-            exit 1
-          fi
-
-          {
-            echo "url=https://${PR_ALIAS}--${site_name}.netlify.app"
-            echo "deploy_url=$(jq -r '.deploy_url' storybook-preview.json)"
-          } >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/deploy-netlify
+        with:
+          auth_token: ${{ secrets.NETLIFY_PREVIEW_AUTH_TOKEN || secrets.NETLIFY_AUTH_TOKEN }}
+          site_id: ${{ vars.NETLIFY_STORYBOOK_PREVIEW_SITE_ID }}
+          directory: frontend/storybook-static
+          message: "PR #${{ needs.configuration.outputs.pr_number }} Storybook preview (${{ needs.configuration.outputs.short_sha }})"
+          prod: "false"
+          alias: pr-${{ needs.configuration.outputs.pr_number }}
 
       - name: Verify preview URLs
         env:
