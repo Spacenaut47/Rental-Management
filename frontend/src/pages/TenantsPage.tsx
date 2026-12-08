@@ -256,7 +256,7 @@ export default function TenantsPage() {
       <div className="panel">
         <h2 className="panel-title">
           <span>Tenants List</span>
-          <span aria-hidden="true" className="sort-hint text-slate-500">
+          <span aria-hidden="true" className="sort-hint text-muted">
             {sortBy === "createdAt" && sortDir === "desc" ? "Newest first" : "Custom order"}
           </span>
         </h2>
@@ -358,7 +358,7 @@ export default function TenantsPage() {
           <form onSubmit={submit}>
             <TenantFields form={form} setForm={setForm} />
             {error && (
-              <p role="alert" className="mt-3 text-sm text-red-600">
+              <p role="alert" className="mt-3 text-sm text-danger">
                 {error}
               </p>
             )}

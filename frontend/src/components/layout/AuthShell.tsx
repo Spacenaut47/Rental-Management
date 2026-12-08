@@ -16,12 +16,12 @@ export default function AuthShell({ title, subtitle, children, footer }: AuthShe
           <span className="mb-4 grid h-10 w-10 place-items-center rounded-xl bg-brand text-white shadow-sm">
             <Building2 className="h-5 w-5" aria-hidden="true" />
           </span>
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-          <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
+          <h1 className="page-title">{title}</h1>
+          <p className="mt-1 text-sm text-muted">{subtitle}</p>
         </div>
         {children}
         {footer ? (
-          <div className="mt-5 border-t border-line pt-4 text-sm text-slate-500">{footer}</div>
+          <div className="mt-5 border-t border-line pt-4 text-sm text-muted">{footer}</div>
         ) : null}
       </div>
     </main>

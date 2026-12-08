@@ -73,7 +73,7 @@ function MaintenanceFields({
   return (
     <>
       {!editing && (
-        <div className="mb-4 rounded-md border bg-gray-50 p-3">
+        <div className="mb-4 rounded-md border border-line bg-surface-muted p-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="field">
               <label htmlFor="mnt-prop-select" className="field-label">
@@ -424,7 +424,7 @@ export default function MaintenancePage() {
       <div className="panel">
         <h2 className="panel-title">
           <span>Requests List</span>
-          <span aria-hidden="true" className="sort-hint text-slate-500">
+          <span aria-hidden="true" className="sort-hint text-muted">
             {sortBy === "createdAtUtc" && sortDir === "desc" ? "Newest first" : "Custom order"}
           </span>
         </h2>
@@ -446,7 +446,7 @@ export default function MaintenancePage() {
                 <RowEditButton label={`Edit request ${item.id}`} onClick={() => openEdit(item)}>
                   <span className="row-title block">
                     #{item.id} — {item.title || "(no title)"}{" "}
-                    <span className="text-sm text-slate-500">• Priority {item.priority} • </span>
+                    <span className="text-sm text-muted">• Priority {item.priority} • </span>
                     <span
                       className={`status-badge ${item.status >= 4 ? "status-active" : "status-inactive"}`}
                     >
@@ -605,7 +605,7 @@ export default function MaintenancePage() {
               editing={editing !== "new"}
             />
             {error && (
-              <p role="alert" className="mt-3 text-sm text-red-600">
+              <p role="alert" className="mt-3 text-sm text-danger">
                 {error}
               </p>
             )}

@@ -99,8 +99,8 @@ export default function TenantPortalPage() {
   return (
     <div className="space-y-4 p-4">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">My tenant portal</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="page-title">My tenant portal</h1>
+        <p className="text-sm text-muted">
           View your lease and payment details, and contact staff about maintenance.
         </p>
       </header>
@@ -110,30 +110,26 @@ export default function TenantPortalPage() {
           My profile
         </h2>
         <div className="p-5">
-          {profile.isLoading ? <p className="text-sm text-slate-500">Loading profile...</p> : null}
+          {profile.isLoading ? <p className="text-sm text-muted">Loading profile...</p> : null}
           {profile.isError ? (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className="text-sm text-danger-dark">
               {getErrorMessage(profile.error, "Profile could not be loaded.")}
             </p>
           ) : null}
           {profile.data ? (
             <form onSubmit={savePhone} className="grid gap-4 sm:grid-cols-2">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Name</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">Name</p>
                 <p className="font-medium">
                   {profile.data.firstName} {profile.data.lastName}
                 </p>
               </div>
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Email
-                </p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">Email</p>
                 <p className="font-medium break-all">{profile.data.email}</p>
               </div>
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Account
-                </p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">Account</p>
                 <p className="font-medium">{profile.data.username}</p>
               </div>
               <div className="field">
@@ -151,12 +147,12 @@ export default function TenantPortalPage() {
               </div>
               <div className="sm:col-span-2">
                 {profileNotice ? (
-                  <p role="status" className="mb-2 text-sm text-emerald-700">
+                  <p role="status" className="mb-2 text-sm text-success-dark">
                     {profileNotice}
                   </p>
                 ) : null}
                 {updateState.isError ? (
-                  <p role="alert" className="mb-2 text-sm text-red-700">
+                  <p role="alert" className="mb-2 text-sm text-danger-dark">
                     {getErrorMessage(updateState.error, "Contact details could not be saved.")}
                   </p>
                 ) : null}
@@ -174,14 +170,14 @@ export default function TenantPortalPage() {
           My lease
         </h2>
         <div className="p-5">
-          {leases.isLoading ? <p className="text-sm text-slate-500">Loading lease...</p> : null}
+          {leases.isLoading ? <p className="text-sm text-muted">Loading lease...</p> : null}
           {leases.isError ? (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className="text-sm text-danger-dark">
               {getErrorMessage(leases.error, "Lease details could not be loaded.")}
             </p>
           ) : null}
           {leases.data?.length === 0 ? (
-            <p className="text-sm text-slate-500">No lease is currently linked to your account.</p>
+            <p className="text-sm text-muted">No lease is currently linked to your account.</p>
           ) : null}
           <div className="space-y-3">
             {(leases.data ?? []).map((lease) => (
@@ -193,8 +189,8 @@ export default function TenantPortalPage() {
                   <span
                     className={`rounded-full px-2.5 py-1 text-xs font-medium ${
                       lease.isActive
-                        ? "bg-emerald-50 text-emerald-700"
-                        : "bg-slate-100 text-slate-600"
+                        ? "bg-success-soft text-success-dark"
+                        : "bg-surface-muted text-muted"
                     }`}
                   >
                     {lease.isActive ? "Active" : "Not active"}
@@ -202,17 +198,17 @@ export default function TenantPortalPage() {
                 </div>
                 <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
                   <div>
-                    <dt className="text-slate-500">Term</dt>
+                    <dt className="text-muted">Term</dt>
                     <dd>
                       {formatDate(lease.startDateUtc)} to {formatDate(lease.endDateUtc)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Monthly rent</dt>
+                    <dt className="text-muted">Monthly rent</dt>
                     <dd>{money.format(lease.monthlyRent)}</dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Security deposit</dt>
+                    <dt className="text-muted">Security deposit</dt>
                     <dd>{money.format(lease.securityDeposit)}</dd>
                   </div>
                 </dl>
@@ -227,21 +223,21 @@ export default function TenantPortalPage() {
           Rent balance
         </h2>
         <div className="p-5">
-          {rent.isLoading ? <p className="text-sm text-slate-500">Loading balance...</p> : null}
+          {rent.isLoading ? <p className="text-sm text-muted">Loading balance...</p> : null}
           {rent.isError ? (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className="text-sm text-danger-dark">
               {getErrorMessage(rent.error, "Rent balance could not be loaded.")}
             </p>
           ) : null}
           {rent.data?.length === 0 ? (
-            <p className="text-sm text-slate-500">No rent balance is available for your account.</p>
+            <p className="text-sm text-muted">No rent balance is available for your account.</p>
           ) : null}
           <div className="space-y-4">
             {(rent.data ?? []).map((summary) => (
               <article key={summary.leaseId} className="rounded-lg border border-line p-4">
                 <h3 className="font-semibold">Unit {summary.unitNumber}</h3>
                 {!summary.isComplete ? (
-                  <p role="alert" className="mt-2 text-sm text-amber-700">
+                  <p role="alert" className="mt-2 text-sm text-warning-dark">
                     {summary.incompleteReason ??
                       "This historical balance could not be calculated from the available lease data."}
                   </p>
@@ -249,23 +245,23 @@ export default function TenantPortalPage() {
                   <>
                     <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-4">
                       <div>
-                        <dt className="text-slate-500">Accrued</dt>
+                        <dt className="text-muted">Accrued</dt>
                         <dd>{money.format(summary.totalCharged)}</dd>
                       </div>
                       <div>
-                        <dt className="text-slate-500">Paid</dt>
+                        <dt className="text-muted">Paid</dt>
                         <dd>{money.format(summary.totalPaid)}</dd>
                       </div>
                       <div>
-                        <dt className="text-slate-500">Balance due</dt>
+                        <dt className="text-muted">Balance due</dt>
                         <dd className="font-semibold">{money.format(summary.balanceDue)}</dd>
                       </div>
                       <div>
-                        <dt className="text-slate-500">Credit</dt>
+                        <dt className="text-muted">Credit</dt>
                         <dd>{money.format(summary.creditBalance)}</dd>
                       </div>
                     </dl>
-                    <p className="mt-2 text-xs text-slate-500">
+                    <p className="mt-2 text-xs text-muted">
                       Calculated as of {formatDate(summary.asOfUtc)} using monthly charges, prorated
                       partial months, and oldest-charge-first payment allocation.
                     </p>
@@ -282,22 +278,20 @@ export default function TenantPortalPage() {
           Payment history
         </h2>
         <div className="p-5">
-          {payments.isLoading ? (
-            <p className="text-sm text-slate-500">Loading payments...</p>
-          ) : null}
+          {payments.isLoading ? <p className="text-sm text-muted">Loading payments...</p> : null}
           {payments.isError ? (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className="text-sm text-danger-dark">
               {getErrorMessage(payments.error, "Payment history could not be loaded.")}
             </p>
           ) : null}
           {payments.data?.length === 0 ? (
-            <p className="text-sm text-slate-500">No payments have been recorded yet.</p>
+            <p className="text-sm text-muted">No payments have been recorded yet.</p>
           ) : null}
           {payments.data && payments.data.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-line text-slate-500">
+                  <tr className="border-b border-line text-muted">
                     <th scope="col" className="py-2 pr-4 font-medium">
                       Date
                     </th>
@@ -337,16 +331,14 @@ export default function TenantPortalPage() {
           Maintenance requests
         </h2>
         <div className="space-y-5 p-5">
-          {maintenance.isLoading ? (
-            <p className="text-sm text-slate-500">Loading requests...</p>
-          ) : null}
+          {maintenance.isLoading ? <p className="text-sm text-muted">Loading requests...</p> : null}
           {maintenance.isError ? (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className="text-sm text-danger-dark">
               {getErrorMessage(maintenance.error, "Maintenance requests could not be loaded.")}
             </p>
           ) : null}
           {maintenance.data?.length === 0 ? (
-            <p className="text-sm text-slate-500">You have no maintenance requests yet.</p>
+            <p className="text-sm text-muted">You have no maintenance requests yet.</p>
           ) : null}
           <div className="space-y-3">
             {(maintenance.data ?? []).map((request) => (
@@ -357,14 +349,14 @@ export default function TenantPortalPage() {
                     {maintenanceStatuses[request.status] ?? "Unknown"}
                   </span>
                 </div>
-                <p className="mt-1 text-sm text-slate-600">
+                <p className="mt-1 text-sm text-muted">
                   {request.propertyName}
                   {request.unitNumber ? ` · Unit ${request.unitNumber}` : ""}
                 </p>
                 {request.description ? (
-                  <p className="mt-2 text-sm text-slate-700">{request.description}</p>
+                  <p className="mt-2 text-sm text-ink-soft">{request.description}</p>
                 ) : null}
-                <p className="mt-2 text-xs text-slate-500">
+                <p className="mt-2 text-xs text-muted">
                   Submitted {formatDate(request.createdAtUtc)}
                 </p>
               </article>
@@ -374,7 +366,7 @@ export default function TenantPortalPage() {
           <form onSubmit={submitMaintenance} className="space-y-3 border-t border-line pt-5">
             <h3 className="font-semibold">Submit a request</h3>
             {activeUnits.length === 0 ? (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-muted">
                 A request can be submitted when you have an active lease.
               </p>
             ) : null}
@@ -424,12 +416,12 @@ export default function TenantPortalPage() {
               />
             </div>
             {maintenanceNotice ? (
-              <p role="status" className="text-sm text-emerald-700">
+              <p role="status" className="text-sm text-success-dark">
                 {maintenanceNotice}
               </p>
             ) : null}
             {createState.isError ? (
-              <p role="alert" className="text-sm text-red-700">
+              <p role="alert" className="text-sm text-danger-dark">
                 {getErrorMessage(createState.error, "The request could not be submitted.")}
               </p>
             ) : null}

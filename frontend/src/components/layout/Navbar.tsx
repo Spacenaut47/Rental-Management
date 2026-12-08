@@ -12,7 +12,10 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-20 h-14 border-b border-line bg-surface/90 backdrop-blur">
       <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-4 px-4">
-        <Link to="/" className="flex items-center gap-2 font-semibold tracking-tight">
+        <Link
+          to="/"
+          className="flex items-center gap-2 font-display text-[1.15rem] font-semibold tracking-tight"
+        >
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand text-white shadow-sm">
             <Building2 className="h-4 w-4" aria-hidden="true" />
           </span>
@@ -24,7 +27,7 @@ export default function Navbar() {
           {user ? (
             <Link
               to={user.role === "Tenant" ? "/tenant" : "/properties"}
-              className="text-slate-600 transition hover:text-brand"
+              className="text-muted transition hover:text-brand"
             >
               {user.role === "Tenant" ? "My portal" : "Properties"}
             </Link>
@@ -32,7 +35,7 @@ export default function Navbar() {
           {user ? (
             <>
               <CommandPalette />
-              <span className="hidden text-slate-500 sm:inline">
+              <span className="hidden text-muted sm:inline">
                 Hi, {user.username} ({user.role})
               </span>
               <Button variant="secondary" onClick={() => dispatch(logout())}>
@@ -44,14 +47,14 @@ export default function Navbar() {
             <>
               <Link
                 to="/login"
-                className="flex items-center gap-1.5 text-slate-600 transition hover:text-brand"
+                className="flex items-center gap-1.5 text-muted transition hover:text-brand"
               >
                 <LogIn className="h-4 w-4" aria-hidden="true" />
                 Login
               </Link>
               <Link
                 to="/accept-invitation"
-                className="flex items-center gap-1.5 text-slate-600 transition hover:text-brand"
+                className="flex items-center gap-1.5 text-muted transition hover:text-brand"
               >
                 <Mail className="h-4 w-4" aria-hidden="true" />
                 Accept invitation

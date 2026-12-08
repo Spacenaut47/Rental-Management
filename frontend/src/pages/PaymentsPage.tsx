@@ -313,11 +313,11 @@ export default function PaymentsPage() {
       <div className="panel">
         <h2 className="panel-title">
           <span>Payments for Lease #{selectedLeaseId}</span>
-          <span aria-hidden="true" className="sort-hint text-slate-500">
+          <span aria-hidden="true" className="sort-hint text-muted">
             {sortBy === "paidOnUtc" && sortDir === "desc" ? "Newest first" : "Custom order"}
           </span>
         </h2>
-        <div className="border-b border-line px-5 py-3 text-sm text-slate-500">
+        <div className="border-b border-line px-5 py-3 text-sm text-muted">
           Total paid: ₹{total ?? 0}
         </div>
         {isLoading ? (
@@ -441,12 +441,12 @@ export default function PaymentsPage() {
           onClose={closeEditor}
         >
           <form onSubmit={submit}>
-            <div className="border-b border-line px-5 py-3 text-sm text-slate-500">
+            <div className="border-b border-line px-5 py-3 text-sm text-muted">
               Lease #{selectedLeaseId}
             </div>
             <PaymentFields form={form} setForm={setForm} />
             {error && (
-              <p role="alert" className="mt-3 text-sm text-red-600">
+              <p role="alert" className="mt-3 text-sm text-danger">
                 {error}
               </p>
             )}
