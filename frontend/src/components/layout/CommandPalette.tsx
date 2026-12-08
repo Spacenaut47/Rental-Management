@@ -119,13 +119,13 @@ export default function CommandPalette() {
           setActive(0);
           setOpen(true);
         }}
-        className="hidden items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-500 ring-1 ring-line transition hover:text-brand sm:flex"
+        className="hidden items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-muted ring-1 ring-line transition hover:text-brand sm:flex"
       >
         <Search className="h-3.5 w-3.5" aria-hidden="true" />
         Open command palette{" "}
         <kbd
           aria-hidden="true"
-          className="rounded bg-slate-100 px-1.5 py-0.5 font-sans text-[10px] text-slate-700"
+          className="rounded bg-surface-muted px-1.5 py-0.5 font-sans text-[10px] text-ink-soft"
         >
           Ctrl K
         </kbd>
@@ -165,17 +165,17 @@ export default function CommandPalette() {
                 className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition ${
                   index === selected
                     ? "bg-brand-soft text-brand-dark"
-                    : "text-slate-600 hover:bg-slate-100"
+                    : "text-muted hover:bg-surface-muted"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                <span className="shrink-0 text-xs text-slate-600">{item.hint}</span>
+                <span className="shrink-0 text-xs text-muted">{item.hint}</span>
               </button>
             );
           })}
           {results.length === 0 ? (
-            <p className="px-3 py-4 text-sm text-slate-500">No sections or records found.</p>
+            <p className="px-3 py-4 text-sm text-muted">No sections or records found.</p>
           ) : null}
         </div>
       </Modal>

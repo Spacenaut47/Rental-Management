@@ -89,7 +89,7 @@ export default function LoginPage() {
         {localError ? (
           <p
             role="alert"
-            className="rounded-lg bg-red-50 px-3 py-2 text-sm whitespace-pre-line text-red-700"
+            className="rounded-lg bg-danger-soft px-3 py-2 text-sm whitespace-pre-line text-danger-dark"
           >
             {localError}
           </p>

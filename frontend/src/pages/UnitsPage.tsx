@@ -64,7 +64,7 @@ function UnitFields({
 
   return (
     <>
-      <div className="mb-3 rounded-md border bg-gray-50 p-3 text-sm">
+      <div className="mb-3 rounded-md border border-line bg-surface-muted p-3 text-sm">
         <label htmlFor="unit-prop-select" className="mb-2 block font-medium">
           Property
         </label>
@@ -344,7 +344,7 @@ export default function UnitsPage() {
       <div className="panel">
         <h2 className="panel-title">
           <span>Units List</span>
-          <span aria-hidden="true" className="sort-hint text-slate-500">
+          <span aria-hidden="true" className="sort-hint text-muted">
             Unit order
           </span>
         </h2>
@@ -465,7 +465,7 @@ export default function UnitsPage() {
           <form onSubmit={submit}>
             <UnitFields form={form} setForm={setForm} properties={properties} />
             {error && (
-              <p role="alert" className="mt-3 text-sm text-red-600">
+              <p role="alert" className="mt-3 text-sm text-danger">
                 {error}
               </p>
             )}

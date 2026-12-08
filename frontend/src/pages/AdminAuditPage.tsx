@@ -108,16 +108,16 @@ export default function AdminAuditPage() {
             <div className="panel">
               <div className="panel-title">
                 <span>Audit entries</span>
-                <span aria-hidden="true" className="sort-hint text-slate-500">
+                <span aria-hidden="true" className="sort-hint text-muted">
                   Newest first
                 </span>
               </div>
-              <div className="border-b border-line px-5 py-3 text-sm text-slate-500">
+              <div className="border-b border-line px-5 py-3 text-sm text-muted">
                 Total: {data.total}
               </div>
               <ul className="list">
                 {entries.length === 0 ? (
-                  <li className="px-5 py-4 text-sm text-slate-500">No audit entries.</li>
+                  <li className="px-5 py-4 text-sm text-muted">No audit entries.</li>
                 ) : (
                   entries.map((entry) => (
                     <li key={entry.id} className="list-row">

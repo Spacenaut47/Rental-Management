@@ -11,9 +11,9 @@ export default function StatCard({ label, value, hint, icon: Icon }: StatCardPro
   return (
     <div className="panel flex items-center justify-between gap-4 p-4">
       <div>
-        <p className="text-sm text-slate-500">{label}</p>
+        <p className="text-sm text-muted">{label}</p>
         <p className="mt-1 text-2xl font-semibold tabular-nums">{value ?? "—"}</p>
-        <p className="mt-1 text-xs text-slate-500">{hint}</p>
+        <p className="mt-1 text-xs text-muted">{hint}</p>
       </div>
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-dark">
         <Icon className="h-5 w-5" aria-hidden="true" />
