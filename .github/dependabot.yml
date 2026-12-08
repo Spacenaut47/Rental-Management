@@ -4,8 +4,8 @@ updates:
     directory: /frontend
     target-branch: main
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 10
+      interval: daily
+    open-pull-requests-limit: 50
     labels:
       - dependencies
       - npm
@@ -17,8 +17,8 @@ updates:
     directory: /backend
     target-branch: main
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 10
+      interval: daily
+    open-pull-requests-limit: 50
     labels:
       - dependencies
       - nuget
@@ -29,8 +29,8 @@ updates:
     directory: /
     target-branch: main
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 10
+      interval: daily
+    open-pull-requests-limit: 50
     labels:
       - dependencies
       - ci
@@ -41,7 +41,8 @@ updates:
     directory: /backend/api
     target-branch: main
     schedule:
-      interval: weekly
+      interval: daily
+    open-pull-requests-limit: 50
     labels:
       - dependencies
       - docker
@@ -52,7 +53,8 @@ updates:
     directory: /frontend
     target-branch: main
     schedule:
-      interval: weekly
+      interval: daily
+    open-pull-requests-limit: 50
     labels:
       - dependencies
       - docker
