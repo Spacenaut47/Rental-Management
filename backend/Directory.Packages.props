@@ -16,7 +16,7 @@
     <PackageVersion Include="Scalar.AspNetCore" Version="3.2.1" />
     <PackageVersion Include="Serilog.Extensions.Hosting" Version="11.0.0" />
     <PackageVersion Include="Serilog.Settings.Configuration" Version="11.0.0" />
-    <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
+    <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
     <PackageVersion Include="Serilog.Sinks.SQLite" Version="7.0.0" />
     <PackageVersion Include="Isopoh.Cryptography.Argon2" Version="2.0.0" />
 
