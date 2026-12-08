@@ -60,14 +60,16 @@ Do not edit the generated file by hand.
 
 ## Continuous integration
 
-GitHub Actions validates pushes to `main`/`master`, pull requests against
+GitHub Actions validates pushes to `main`, pull requests against
 `main`, nightly scheduled runs, and manual dispatches. The CI and PR workflows
 call the shared validation workflow. It runs backend tests, frontend format,
 lint, build, unit/coverage, Storybook and API drift checks, Playwright checks,
 YAML linting, and Docker Compose smoke tests and image scans. Playwright runs
-only in Actions, not on local machines. Dependency review checks pull requests
-for high-severity dependency changes, and the labeler applies labels from
-changed-file patterns in `.github/labeler.yml`.
+only in Actions, not on local machines. On `main` pushes, CI also publishes
+`sha-<commit>` API/frontend images and release metadata so tag releases can
+promote the tested digests instead of rebuilding. Dependency review checks pull
+requests for high-severity dependency changes, and the labeler applies labels
+from changed-file patterns in `.github/labeler.yml`.
 
 Same-repository pull requests that change frontend files also run the Preview
 workflow. It deploys the frontend and Storybook to dedicated Netlify preview

@@ -87,33 +87,39 @@ Audit logging is included for important actions, and data is validated both on t
 
 | Workflow                                                                                                                | Trigger                                     | What it does                                                                                                                                                                                         |
 | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [CI](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/ci.yml)                               | Push to `main` or `master`, nightly, manual | Runs the full validation suite: backend tests, frontend format/lint/build/unit/coverage, API drift, Storybook, Playwright E2E and visual regression, Compose smoke tests, and container image scans. |
+| [CI](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/ci.yml)                               | Push to `main`, nightly, manual            | Runs the full validation suite. On `main` pushes it also builds the production frontend and Storybook artifacts, publishes `sha-<commit>` API/frontend images to GHCR, scans those image digests, and uploads release metadata. |
 | [PR](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/pr.yml)                               | Pull requests to `main`                     | Runs the same validation suite before merge.                                                                                                                                                         |
 | [Preview](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/preview.yml)                     | Pull requests to `main` (same-repo)         | Builds and deploys per-pull-request frontend and Storybook previews to dedicated Netlify sites and comments the URLs on the pull request.                                                            |
 | [Preview cleanup](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/preview-cleanup.yml)     | Pull request closed                         | Removes the closed pull request's preview deploys from the preview sites.                                                                                                                            |
 | [CodeQL](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/codeql.yml)                       | Push and pull requests to `main`, weekly    | Static analysis for GitHub Actions, C#, and JavaScript/TypeScript.                                                                                                                                   |
 | [Dependency review](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/dependency-review.yml) | Pull requests to `main`                     | Fails on high-severity dependency changes and comments on failures.                                                                                                                                  |
 | [Labeler](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/labeler.yml)                     | Pull requests                               | Applies labels based on changed files using `.github/labeler.yml`.                                                                                                                                   |
-| [Release](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/release.yml)                     | `v*` tag push                               | Re-validates the tagged commit, deploys the frontend and Storybook to Netlify, publishes both images to GHCR, and creates the GitHub Release with categorized notes.                                 |
-| [Deploy API](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/deploy-api.yml)               | `v*` tag push (via Release) or manual       | Builds and deploys the API container to Railway, then optionally smoke-tests its health endpoint.                                                                                                   |
+| [Release](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/release.yml)                     | `v*` tag push                               | Reuses the successful CI run for the tagged commit, promotes its image digests to `vX.Y.Z` and `latest`, deploys Netlify and (for stable tags) Railway, and creates the GitHub Release. No revalidation or rebuild. |
+| [Deploy API](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/deploy-api.yml)               | Called by Release or manual                 | Redeploys the Railway API from public GHCR `latest`, then smoke-tests its health endpoint.                                                                                                            |
 
 - **Frontend deployment:** [rental-management-frontend.netlify.app](https://rental-management-frontend.netlify.app)
 - **Storybook:** [rental-management-storybook.netlify.app](https://rental-management-storybook.netlify.app)
 - **Pull-request previews:** same-repository pull requests that change frontend files get a sticky comment with frontend and Storybook preview URLs. Previews are static; API-backed flows are unavailable. See [PREVIEWS.md](.github/PREVIEWS.md) for setup, security, and cleanup.
 - **API hosting:** deployed to Railway by GitHub Actions. See [RAILWAY.md](.github/RAILWAY.md) for setup, free-plan limits, environment variables, and troubleshooting.
-- **API image:** [`ghcr.io/spacenaut47/rental-management-api`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-api)
-- **Frontend image:** [`ghcr.io/spacenaut47/rental-management-frontend`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-frontend)
+- **API image:** [`ghcr.io/spacenaut47/rental-management-api`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-api) (published for each `main` commit)
+- **Frontend image:** [`ghcr.io/spacenaut47/rental-management-frontend`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-frontend) (published for parity; the Netlify frontend deploys the CI-built static artifact, not this image)
 - **Releases:** [github.com/Spacenaut47/Rental-Management/releases](https://github.com/Spacenaut47/Rental-Management/releases)
 
-Stable releases tag both images with `vMAJOR.MINOR.PATCH` and `latest`. The API
-is deployed to Railway from the `v*` tag workflow or a manual run of the
-**Deploy API** workflow. Netlify receives static frontend and Storybook builds.
-When the `RAILWAY_API_URL` repository variable is set, the production frontend
-is built with `VITE_API_BASE=https://<service>.up.railway.app/api`; otherwise it
-keeps the default `/api` base and requires the host to route that path to the
-API. See [RAILWAY.md](.github/RAILWAY.md) and
-[VERSIONING.md](.github/VERSIONING.md) for the deployment and release
-checklists.
+CI on `main` validates the commit, builds the production frontend and
+Storybook, publishes `sha-<commit>` API/frontend images, scans the digests, and
+stores release metadata. A `v*` tag release reuses that CI run instead of
+revalidating or rebuilding. It promotes the same image digests to
+`vMAJOR.MINOR.PATCH` and, for stable releases, `latest`, deploys the CI-built
+frontend and Storybook to Netlify, and redeploys the API to Railway from public
+GHCR `latest`.
+
+When the `RAILWAY_API_URL` repository variable is set, CI builds the production
+frontend with `VITE_API_BASE=https://<service>.up.railway.app/api`. Main CI
+fails before publishing release metadata if it is missing, because the frontend
+artifact would not be production-ready. CI artifacts are retained for 30 days,
+so create release tags while the matching CI run's artifacts are available. See
+[RAILWAY.md](.github/RAILWAY.md) and [VERSIONING.md](.github/VERSIONING.md) for
+the deployment and release checklists.
 
 ## Project structure
 

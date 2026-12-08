@@ -12,11 +12,12 @@ each preview run.
 | Frontend  | `frontend/dist`             | `https://pr-<number>--<frontend-site>.netlify.app`  |
 | Storybook | `frontend/storybook-static` | `https://pr-<number>--<storybook-site>.netlify.app` |
 
-The frontend preview is a static production build. This repository does not
-host an API, so API-backed flows such as sign-in and data management are not
-available in the preview. Use the Storybook preview for component review and
-interaction checks. The workflow verifies both preview URLs return a successful
-HTTP response before it updates the pull-request comment.
+The frontend preview is a static build using the default same-origin `/api`
+base, and the preview sites do not proxy `/api` to the Railway API. API-backed
+flows such as sign-in and data management are therefore unavailable in the
+preview. Use the Storybook preview for component review and interaction checks.
+The workflow verifies both preview URLs return a successful HTTP response before
+it updates the pull-request comment.
 
 Both preview sites use the root `netlify.toml`, so its SPA fallback, cache
 headers, and baseline security headers apply to previews as well. A full
@@ -27,7 +28,8 @@ still blocks external framing.
 ## Triggers and scope
 
 - Same-repository pull requests targeting `main` that change `frontend/**`,
-  `netlify.toml`, or `.github/workflows/preview.yml`.
+  `netlify.toml`, `.github/actions/deploy-netlify/**`, or
+  `.github/workflows/preview.yml`.
 - Maintainers can run the Preview workflow manually with a pull request number
   when a fresh preview is needed.
 - Fork pull requests are skipped. They do not receive repository secrets.

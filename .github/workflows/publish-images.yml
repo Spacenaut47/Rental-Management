@@ -1,0 +1,196 @@
+name: Publish images
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Exact container tag to publish, such as sha-<commit>.
+        required: true
+        type: string
+      latest:
+        description: Also tag the images as latest.
+        required: false
+        type: boolean
+        default: false
+      scan:
+        description: Scan the pushed digests for critical vulnerabilities.
+        required: false
+        type: boolean
+        default: false
+      api_image:
+        description: API image repository.
+        required: false
+        type: string
+        default: ghcr.io/spacenaut47/rental-management-api
+      frontend_image:
+        description: Frontend image repository.
+        required: false
+        type: string
+        default: ghcr.io/spacenaut47/rental-management-frontend
+    outputs:
+      api_image:
+        description: API image repository.
+        value: ${{ jobs.api.outputs.image }}
+      api_ref:
+        description: API image reference with the published tag.
+        value: ${{ jobs.api.outputs.ref }}
+      api_digest:
+        description: Published API image digest.
+        value: ${{ jobs.api.outputs.digest }}
+      frontend_image:
+        description: Frontend image repository.
+        value: ${{ jobs.frontend.outputs.image }}
+      frontend_ref:
+        description: Frontend image reference with the published tag.
+        value: ${{ jobs.frontend.outputs.ref }}
+      frontend_digest:
+        description: Published frontend image digest.
+        value: ${{ jobs.frontend.outputs.digest }}
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.ref.outputs.image }}
+      ref: ${{ steps.ref.outputs.ref }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate API image metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ inputs.api_image }}
+          tags: |
+            type=raw,value=${{ inputs.tag }}
+            type=raw,value=latest,enable=${{ inputs.latest }}
+
+      - name: Build and push API image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: backend/api/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Record API image reference
+        id: ref
+        env:
+          API_IMAGE: ${{ inputs.api_image }}
+          API_TAG: ${{ inputs.tag }}
+        run: |
+          {
+            echo "image=${API_IMAGE}"
+            echo "ref=${API_IMAGE}:${API_TAG}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Scan API image digest
+        if: ${{ inputs.scan }}
+        env:
+          API_IMAGE: ${{ inputs.api_image }}
+          API_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker_args=(--rm -v "$HOME/.cache/trivy:/root/.cache/")
+          if [[ -f "$HOME/.docker/config.json" ]]; then
+            docker_args+=(-v "$HOME/.docker/config.json:/root/.docker/config.json:ro")
+          fi
+          docker run "${docker_args[@]}" \
+            aquasec/trivy:0.76.2 image \
+            --image-src remote \
+            --exit-code 1 --severity CRITICAL --ignore-unfixed --scanners vuln \
+            "${API_IMAGE}@${API_DIGEST}"
+
+  frontend:
+    name: Frontend image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.ref.outputs.image }}
+      ref: ${{ steps.ref.outputs.ref }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate frontend image metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ inputs.frontend_image }}
+          tags: |
+            type=raw,value=${{ inputs.tag }}
+            type=raw,value=latest,enable=${{ inputs.latest }}
+
+      - name: Build and push frontend image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: ./frontend
+          file: frontend/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Record frontend image reference
+        id: ref
+        env:
+          FRONTEND_IMAGE: ${{ inputs.frontend_image }}
+          FRONTEND_TAG: ${{ inputs.tag }}
+        run: |
+          {
+            echo "image=${FRONTEND_IMAGE}"
+            echo "ref=${FRONTEND_IMAGE}:${FRONTEND_TAG}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Scan frontend image digest
+        if: ${{ inputs.scan }}
+        env:
+          FRONTEND_IMAGE: ${{ inputs.frontend_image }}
+          FRONTEND_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker_args=(--rm -v "$HOME/.cache/trivy:/root/.cache/")
+          if [[ -f "$HOME/.docker/config.json" ]]; then
+            docker_args+=(-v "$HOME/.docker/config.json:/root/.docker/config.json:ro")
+          fi
+          docker run "${docker_args[@]}" \
+            aquasec/trivy:0.76.2 image \
+            --image-src remote \
+            --exit-code 1 --severity CRITICAL --ignore-unfixed --scanners vuln \
+            "${FRONTEND_IMAGE}@${FRONTEND_DIGEST}"

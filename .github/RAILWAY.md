@@ -6,15 +6,22 @@ not used for pull-request previews.
 
 ## How it works
 
-- [`.github/workflows/release.yml`](workflows/release.yml) builds the API image
-  **once**, pushes it to public GHCR, and adds `latest` on stable releases.
-- [`.github/workflows/deploy-api.yml`](workflows/deploy-api.yml) is called by
-  the Release workflow for stable `v*` tags and can also be run manually. It
-  runs `railway redeploy --from-source`, which pulls the service's configured
-  public GHCR image, then optionally smoke-tests `/health/logging`. Railway
-  does not rebuild the repo.
-- The Release workflow also builds the production frontend with `VITE_API_BASE`
-  derived from the `RAILWAY_API_URL` repository variable.
+- A merge to `main` runs [CI](workflows/ci.yml). CI validates the commit,
+  builds the production frontend, publishes API and frontend images tagged
+  `sha-<commit>` to public GHCR, scans those image digests, and records the
+  digests in the `release-metadata` artifact.
+- Pushing a `v*` release tag starts [Release](workflows/release.yml). Release
+  does not revalidate or rebuild. It finds the successful CI run for the tagged
+  commit, downloads the CI artifacts, and promotes the exact image digests to
+  `vX.Y.Z` and, for stable releases, `latest`.
+- [Deploy API](workflows/deploy-api.yml) is called by the Release workflow for
+  stable tags and can also be run manually. It runs
+  `railway redeploy --from-source`, which pulls the service's configured public
+  GHCR `latest` image, then smoke-tests `/health/logging`. Railway does not
+  rebuild the repository.
+- The Release workflow deploys the CI-built frontend and Storybook artifacts to
+  Netlify. The production frontend was built with `VITE_API_BASE` derived from
+  the `RAILWAY_API_URL` repository variable.
 - The SQLite business database and Serilog database share the single free-plan
   volume mounted at `/data`.
 
@@ -40,14 +47,20 @@ production tenant data:
 
 1. Create a project named `rental-management` with the `production`
    environment.
-2. Add a **Docker image** service named `api`. Use image
+2. Add a **Docker image** service named `Rental-Management`. Use image
    `ghcr.io/spacenaut47/rental-management-api:latest`.
-3. In the service settings, create a volume named `api-data` with the free-plan
-   size (0.5 GB) and mount it at `/data`.
+3. In the service settings, create a volume named `rental-management-volume`
+   with the free-plan size (0.5 GB) and mount it at `/data`.
 4. Set the healthcheck path to `/health/logging` and the timeout to at least
    120 seconds. Startup applies EF migrations and seeds the database.
 5. Generate a public domain. Set its target port to `80`.
 6. Leave serverless/sleep enabled on the Free plan.
+
+The service source is configured in the Railway dashboard. The project token
+used by GitHub Actions can redeploy and manage variables in its environment,
+but it cannot change the service source; source changes require account-level
+access. Remove a stale `RAILWAY_DOCKERFILE_PATH` service variable if it was left
+over from an earlier repository-build setup.
 
 ### 2. Make the GHCR image public
 
@@ -58,14 +71,14 @@ https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-managemen
 ```
 
 Package settings → **Change visibility → Public**. The package must have at
-least one `v*` release image. With a public image, Railway needs no registry
-credentials. (Private GHCR can be used by configuring Railway registry read
-credentials instead.)
+least one release image. With a public image, Railway needs no registry
+credentials. Private GHCR can be used by configuring Railway registry read
+credentials instead, but that is outside this workflow.
 
 ### 3. Configure service variables
 
-Add these variables to the `api` service. Variables with `__` map to nested
-.NET configuration keys.
+Add these variables to the `Rental-Management` service. Variables with `__` map
+to nested .NET configuration keys.
 
 | Variable | Value |
 | --- | --- |
@@ -106,7 +119,8 @@ Email__Smtp__Password
 
 Create a **project token** for the `production` environment in the project
 settings. Project tokens can deploy and manage variables inside that
-environment but cannot perform account-level actions.
+environment but cannot perform account-level actions or change the service
+source.
 
 ### 5. Configure GitHub
 
@@ -120,31 +134,39 @@ Repository **variables**:
 
 | Name | Value |
 | --- | --- |
-| `RAILWAY_SERVICE` | `api` |
+| `RAILWAY_SERVICE` | `Rental-Management` |
 | `RAILWAY_API_URL` | `https://<service>.up.railway.app` (no `/api` suffix) |
 
 The workflow requires the token and service. The project and environment come
-from the token's scope. The smoke test runs only when `RAILWAY_API_URL` is set.
+from the token's scope. The **Deploy API** smoke test runs only when
+`RAILWAY_API_URL` is set; the Release workflow requires it so CI can bake the
+production API base into the frontend artifact.
 
 ## Deploying
 
-- Push a stable `v*` release tag. The Release workflow calls **Deploy API** and
-  does not publish the GitHub Release unless the API deploy succeeds.
-- Pre-releases publish versioned GHCR images but do not redeploy `latest`.
-- To redeploy the currently configured source without releasing, run
+- Push a stable `v*` release tag after the tagged commit has a successful CI
+  run. Release promotes the CI image digest to `latest`, then **Deploy API**
+  redeploys the service. Release does not publish the GitHub Release unless the
+  API deploy succeeds.
+- Pre-releases promote only the versioned image tag; they do not move `latest`
+  or redeploy the Railway API. The Netlify frontend and Storybook deployment is
+  still part of the release workflow.
+- To redeploy the currently configured `latest` image without releasing, run
   **Actions → Deploy API → Run workflow**.
-- The Release workflow first builds and pushes
-  `ghcr.io/spacenaut47/rental-management-api`, including `latest` on stable
-  releases, then triggers a redeploy from source. `latest` must point at the
-  image just pushed by this release.
-- The workflow exits non-zero if image deployment or smoke testing fails.
+- CI artifacts, including `release-metadata`, are retained for 30 days. Create
+  release tags while the matching CI artifacts are available. If they expire
+  before the release, re-run the original `main` push CI run for the commit and
+  then re-run Release. If that is not possible, push a new commit and tag it
+  with a new version; do not move or reuse a published tag.
+- The workflow exits non-zero if image promotion, deployment, or smoke testing
+  fails.
 - The smoke test calls `/health/logging` with retries so a cold start can wake
   the service. A `200` means the application and log database are healthy.
 
-If `RAILWAY_API_URL` is set before a release, the production frontend is built
-with `VITE_API_BASE=https://<service>.up.railway.app/api`. If it is not set, the
-frontend keeps its default `/api` base and relies on a same-origin proxy, which
-Netlify does not provide.
+If `RAILWAY_API_URL` is set, the production frontend is built with
+`VITE_API_BASE=https://<service>.up.railway.app/api`. If it is not set, main CI
+fails before publishing release metadata because the frontend artifact would
+not be production-ready.
 
 ## Operational notes
 
@@ -189,6 +211,9 @@ proxy. Keep both settings together.
 | Browser CORS error | `Cors__AllowedOrigins__0` exactly matches the frontend scheme, host, and port. |
 | `/health/logging` returns 503 | The log database is missing or at its size cap; inspect `/data` and the 128 MB limit. |
 | Login rate limiting affects all users | Forwarded headers are disabled or untrusted, so every request shares the proxy IP. |
+| Release fails before deploy | The tagged commit has no successful `CI` push run, CI is still running past the timeout, or the CI artifacts expired. Re-run the push CI run and then re-run Release. |
+| Release fails with `frontend_api_base` mismatch | `RAILWAY_API_URL` changed after CI built the frontend. Re-run the push CI run for the commit with the current URL, then re-run Release. |
+| Railway pulls the old image | Check that the Release promotion step updated `latest`, then run **Deploy API** again. |
 | Deploy fails before pull | `RAILWAY_TOKEN`, `RAILWAY_SERVICE`, image source, `latest`, or GHCR public visibility is wrong. |
 | Admin password unchanged | Seeding only creates the admin account; update the password through the application. |
 

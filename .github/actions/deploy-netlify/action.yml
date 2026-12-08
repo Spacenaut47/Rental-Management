@@ -1,0 +1,104 @@
+name: Deploy to Netlify
+description: Deploy a built directory to a Netlify site with the pinned CLI.
+
+inputs:
+  auth_token:
+    description: Netlify personal access token.
+    required: true
+  site_id:
+    description: Target Netlify site ID.
+    required: true
+  directory:
+    description: Directory containing the built site.
+    required: true
+  message:
+    description: Netlify deploy message.
+    required: true
+  prod:
+    description: Deploy to the site's production URL.
+    required: false
+    default: "true"
+  alias:
+    description: Optional deploy alias, such as pr-123.
+    required: false
+    default: ""
+
+outputs:
+  url:
+    description: Public URL for the deploy, including the alias when set.
+    value: ${{ steps.deploy.outputs.url }}
+  deploy_url:
+    description: Unique Netlify deploy URL.
+    value: ${{ steps.deploy.outputs.deploy_url }}
+  site_name:
+    description: Netlify site name.
+    value: ${{ steps.deploy.outputs.site_name }}
+
+runs:
+  using: composite
+  steps:
+    - name: Deploy to Netlify
+      id: deploy
+      shell: bash
+      env:
+        NETLIFY_AUTH_TOKEN: ${{ inputs.auth_token }}
+        NETLIFY_SITE_ID: ${{ inputs.site_id }}
+        DEPLOY_DIRECTORY: ${{ inputs.directory }}
+        DEPLOY_MESSAGE: ${{ inputs.message }}
+        DEPLOY_PROD: ${{ inputs.prod }}
+        DEPLOY_ALIAS: ${{ inputs.alias }}
+      run: |
+        set -euo pipefail
+
+        if [[ -z "$NETLIFY_AUTH_TOKEN" ]]; then
+          echo "::error::Add NETLIFY_AUTH_TOKEN as a repository Actions secret."
+          exit 1
+        fi
+        if [[ -z "$NETLIFY_SITE_ID" ]]; then
+          echo "::error::Add the target Netlify site ID as a repository Actions variable."
+          exit 1
+        fi
+        if [[ ! -d "$DEPLOY_DIRECTORY" ]]; then
+          echo "::error::The deploy directory '$DEPLOY_DIRECTORY' does not exist."
+          exit 1
+        fi
+
+        output_file="${RUNNER_TEMP}/netlify-deploy-${RANDOM}.json"
+        args=(
+          --no-build
+          --dir "$DEPLOY_DIRECTORY"
+          --site "$NETLIFY_SITE_ID"
+          --message "$DEPLOY_MESSAGE"
+          --json
+        )
+        if [[ "$DEPLOY_PROD" == "true" ]]; then
+          args+=(--prod)
+        fi
+        if [[ -n "$DEPLOY_ALIAS" ]]; then
+          args+=(--alias "$DEPLOY_ALIAS")
+        fi
+
+        npx --yes netlify-cli@27.22.0 deploy "${args[@]}" > "$output_file"
+
+        site_name="$(jq -r '.site_name // ""' "$output_file")"
+        deploy_url="$(jq -r '.deploy_url // ""' "$output_file")"
+        if [[ -z "$site_name" || "$site_name" == "null" || -z "$deploy_url" || "$deploy_url" == "null" ]]; then
+          echo "::error::Netlify did not return a site name and deploy URL."
+          cat "$output_file"
+          exit 1
+        fi
+
+        if [[ -n "$DEPLOY_ALIAS" ]]; then
+          url="https://${DEPLOY_ALIAS}--${site_name}.netlify.app"
+        else
+          url="$(jq -r '.url // ""' "$output_file")"
+          if [[ -z "$url" || "$url" == "null" ]]; then
+            url="https://${site_name}.netlify.app"
+          fi
+        fi
+
+        {
+          echo "url=${url}"
+          echo "deploy_url=${deploy_url}"
+          echo "site_name=${site_name}"
+        } >> "$GITHUB_OUTPUT"

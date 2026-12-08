@@ -22,16 +22,25 @@ user's request first, preserve unrelated work, and keep each change focused.
 - `docs/tenant-portal.md` — tenant invitation operations, email and
   account-recovery configuration, and accrued-rent rules.
 - `.github/workflows/ci.yml` and `pr.yml` — push/scheduled/manual and PR
-  entrypoints; both call the shared `validate.yml` workflow.
+  entrypoints; both call the shared `validate.yml` workflow. CI on `main` also
+  publishes `sha-<commit>` images and release metadata.
 - `.github/workflows/validate.yml` — backend, frontend, YAML/ShellCheck, and
-  container validation.
+  container validation; uploads frontend, Storybook, and backend artifacts.
+- `.github/workflows/publish-images.yml` — reusable API/frontend image build,
+  push, digest scan, and digest output workflow.
+- `.github/workflows/verify-release-tag.yml` — reusable SemVer, annotated-tag,
+  and `main` ancestry verification.
+- `.github/actions/deploy-netlify/action.yml` — shared Netlify CLI deployment
+  used by release and preview workflows.
 - `.github/workflows/dependency-review.yml` — pull-request dependency review.
 - `.github/workflows/labeler.yml` and `.github/labeler.yml` — automatic
   pull-request labels based on changed paths.
-- `.github/workflows/release.yml` — release validation, Netlify deployment,
-  Railway API deployment, GHCR image publishing, and GitHub Release creation.
-- `.github/workflows/deploy-api.yml` — Railway API deployment; called by the
-  release workflow for tags and runnable manually.
+- `.github/workflows/release.yml` — reuses the successful CI run for a release
+  tag, promotes its image digests, deploys Netlify and Railway, and creates the
+  GitHub Release.
+- `.github/workflows/deploy-api.yml` — redeploys the Railway API from public
+  GHCR `latest`; called by the release workflow for stable tags and runnable
+  manually.
 - `.github/workflows/preview.yml` and `preview-cleanup.yml` — per-pull-request
   frontend and Storybook previews on dedicated Netlify sites, plus cleanup
   when a pull request closes.
@@ -78,13 +87,18 @@ user's request first, preserve unrelated work, and keep each change focused.
   client-side validation or hidden UI controls for access control.
 - Keep CORS origins, JWT signing keys, forwarded-header trust, database
   permissions, and transport security explicit for production deployments.
-- The release workflow deploys the static frontend and Storybook to Netlify,
-  publishes API/frontend images to public GHCR, and calls `deploy-api.yml` to
-  redeploy stable releases to Railway from public GHCR `latest`. The Railway
-  free plan is for demo or low-traffic use and sleeps when idle; see
-  `RAILWAY.md` for limits and required configuration.
+- The release workflow is build-once: CI on `main` builds the production
+  frontend and Storybook, publishes `sha-<commit>` API/frontend images to public
+  GHCR, scans the digests, and stores release metadata. Release tags reuse that
+  CI run, promote the same image digests to `v*`/`latest`, deploy the CI-built
+  Netlify artifacts, redeploy stable releases to Railway from public GHCR
+  `latest`, and create the GitHub Release. Do not add validation or image
+  rebuilds back to the tag workflow. The Railway free plan is for demo or
+  low-traffic use and sleeps when idle; see `RAILWAY.md` for limits and required
+  configuration.
   The frontend uses `VITE_API_BASE` when `RAILWAY_API_URL` is configured and
-  otherwise falls back to a same-origin `/api` proxy.
+  otherwise falls back to a same-origin `/api` proxy. Main CI requires
+  `RAILWAY_API_URL` so the uploaded release artifact is production-ready.
 - Pull-request previews run only for same-repository pull requests, use the
   dedicated `NETLIFY_PREVIEW_SITE_ID` and `NETLIFY_STORYBOOK_PREVIEW_SITE_ID`
   variables, and never target the production Netlify sites. Preview sites are

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   schedule:
     - cron: "23 3 * * *"
   workflow_dispatch:
@@ -12,8 +12,97 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 jobs:
   validate:
     uses: ./.github/workflows/validate.yml
+    with:
+      frontend_api_base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RAILWAY_API_URL || '' }}
+      artifact_retention_days: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 30 || 7 }}
+
+  publish-images:
+    name: Publish commit images
+    needs: validate
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/publish-images.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      tag: sha-${{ github.sha }}
+      scan: true
+
+  release-metadata:
+    name: Record release metadata
+    needs: [validate, publish-images]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Write release metadata
+        env:
+          API_IMAGE: ${{ needs.publish-images.outputs.api_image }}
+          API_REF: ${{ needs.publish-images.outputs.api_ref }}
+          API_DIGEST: ${{ needs.publish-images.outputs.api_digest }}
+          FRONTEND_IMAGE: ${{ needs.publish-images.outputs.frontend_image }}
+          FRONTEND_REF: ${{ needs.publish-images.outputs.frontend_ref }}
+          FRONTEND_DIGEST: ${{ needs.publish-images.outputs.frontend_digest }}
+          RAILWAY_API_URL: ${{ vars.RAILWAY_API_URL }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$RAILWAY_API_URL" ]]; then
+            echo "::error::Set RAILWAY_API_URL as a repository Actions variable before releasing."
+            exit 1
+          fi
+
+          for name in API_IMAGE API_REF API_DIGEST FRONTEND_IMAGE FRONTEND_REF FRONTEND_DIGEST; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Build metadata is missing ${name}; the image publish job did not return it."
+              exit 1
+            fi
+          done
+
+          api_base="${RAILWAY_API_URL%/}"
+          if [[ "$api_base" != */api ]]; then
+            api_base="${api_base}/api"
+          fi
+
+          jq -n \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg commit_sha "$GITHUB_SHA" \
+            --arg short_sha "${GITHUB_SHA:0:7}" \
+            --arg ci_run_id "$GITHUB_RUN_ID" \
+            --arg ci_run_url "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --arg frontend_api_base "$api_base" \
+            --arg api_image "$API_IMAGE" \
+            --arg api_ref "$API_REF" \
+            --arg api_digest "$API_DIGEST" \
+            --arg frontend_image "$FRONTEND_IMAGE" \
+            --arg frontend_ref "$FRONTEND_REF" \
+            --arg frontend_digest "$FRONTEND_DIGEST" \
+            '{
+              repository: $repository,
+              commit_sha: $commit_sha,
+              short_sha: $short_sha,
+              ci_run_id: $ci_run_id,
+              ci_run_url: $ci_run_url,
+              frontend_api_base: $frontend_api_base,
+              api_image: $api_image,
+              api_ref: $api_ref,
+              api_digest: $api_digest,
+              frontend_image: $frontend_image,
+              frontend_ref: $frontend_ref,
+              frontend_digest: $frontend_digest
+            }' > release-metadata.json
+
+      - name: Upload release metadata
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-metadata
+          path: release-metadata.json
+          retention-days: 30
+          if-no-files-found: error
