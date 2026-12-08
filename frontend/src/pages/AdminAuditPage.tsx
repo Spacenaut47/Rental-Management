@@ -128,7 +128,7 @@ export default function AdminAuditPage() {
                         onChange={() => toggle(entry.id)}
                         className="shrink-0"
                       />
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <div className="row-title">
                           {entry.action} • {entry.entityName}
                           {entry.entityId ? ` #${entry.entityId}` : ""}
