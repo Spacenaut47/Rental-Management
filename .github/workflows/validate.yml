@@ -139,9 +139,11 @@ jobs:
 
       - name: Build
         working-directory: frontend
+        shell: bash
         env:
           VITE_API_BASE: ${{ inputs.frontend_api_base }}
         run: |
+          set -euo pipefail
           if [[ -n "${VITE_API_BASE:-}" ]]; then
             base="${VITE_API_BASE%/}"
             if [[ "$base" != */api ]]; then
@@ -150,6 +152,10 @@ jobs:
             export VITE_API_BASE="$base"
           fi
           npm run build
+          if [[ -n "${VITE_API_BASE:-}" ]] && ! grep -R -q -F -- "$VITE_API_BASE" dist; then
+            echo "::error::The built frontend does not contain VITE_API_BASE=${VITE_API_BASE}."
+            exit 1
+          fi
 
       - name: Unit tests and coverage
         working-directory: frontend
