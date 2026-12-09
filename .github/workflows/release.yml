@@ -238,7 +238,7 @@ jobs:
           node-version-file: frontend/.nvmrc
 
       - name: Download frontend build from CI
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: frontend-dist
           path: frontend/dist
@@ -246,7 +246,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Download Storybook build from CI
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: storybook-static
           path: frontend/storybook-static
