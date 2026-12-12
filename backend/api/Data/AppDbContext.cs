@@ -110,6 +110,35 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<MaintenanceRequest>()
             .HasIndex(m => new { m.PropertyId, m.UnitId, m.TenantId });
 
+        // ----- Query indexes (each mirrors an actual service query pattern) -----
+        // Dashboard date-range payment aggregates (covering: PaidOnUtc + Amount).
+        modelBuilder.Entity<Payment>()
+            .HasIndex(p => new { p.PaidOnUtc, p.Amount });
+
+        // Lease payment history ordered by PaidOnUtc (also backs the portal
+        // payments join ordered by PaidOnUtc within each lease).
+        modelBuilder.Entity<Payment>()
+            .HasIndex(p => new { p.LeaseId, p.PaidOnUtc });
+
+        // Tenant lease history ordered by start date (portal leases).
+        modelBuilder.Entity<Lease>()
+            .HasIndex(l => new { l.TenantId, l.StartDateUtc });
+
+        // Tenant maintenance history and property-filtered lists, both
+        // newest-first by CreatedAtUtc.
+        modelBuilder.Entity<MaintenanceRequest>()
+            .HasIndex(m => new { m.TenantId, m.CreatedAtUtc });
+
+        modelBuilder.Entity<MaintenanceRequest>()
+            .HasIndex(m => new { m.PropertyId, m.CreatedAtUtc });
+
+        // Audit log: global chronological listing and entity-filtered listing.
+        modelBuilder.Entity<AuditLog>()
+            .HasIndex(a => a.AtUtc);
+
+        modelBuilder.Entity<AuditLog>()
+            .HasIndex(a => new { a.EntityName, a.AtUtc });
+
         modelBuilder.Entity<MaintenanceRequest>()
             .HasOne(m => m.Property)
             .WithMany()

@@ -506,6 +506,61 @@ public sealed class TenantPortalIntegrationTests(ApiIntegrationFactory factory)
         await db.SaveChangesAsync(CancellationToken);
     }
 
+    [Fact]
+    public async Task PortalPaymentsAndMaintenance_SupportOptionalPaging()
+    {
+        var admin = await LoginAsAdminAsync();
+        var propertyId = await CreatePropertyAsync(admin);
+        var unitId = await CreateUnitAsync(admin, propertyId);
+
+        var email = $"tenant-{Guid.NewGuid():N}@test.local";
+        var tenantId = await CreateTenantAsync(admin, email);
+        var invitation = await CreateInvitationAsync(admin, tenantId);
+        var tenantToken = await AcceptInvitationAsync(invitation.GetProperty("token").GetString()!);
+        await CreateLeaseAsync(admin, unitId, tenantId);
+
+        var leaseList = await GetJsonAsync("/api/leases?unitId=" + unitId, admin);
+        var leaseId = leaseList.GetProperty("items")[0].GetProperty("id").GetInt32();
+
+        for (var i = 0; i < 3; i++)
+        {
+            using var payment = await SendAsync(
+                HttpMethod.Post,
+                "/api/payments",
+                admin,
+                new { leaseId, amount = 100m + i, method = 1 });
+            Assert.Equal(HttpStatusCode.Created, payment.StatusCode);
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var request = await SendAsync(
+                HttpMethod.Post,
+                "/api/tenant-portal/maintenance",
+                tenantToken,
+                new { unitId, title = $"Paging request {i}", description = "test" });
+            Assert.Equal(HttpStatusCode.Created, request.StatusCode);
+        }
+
+        // Unpaged calls preserve the previous full-history behavior.
+        var allPayments = await GetJsonAsync("/api/tenant-portal/payments", tenantToken);
+        Assert.Equal(3, allPayments.GetArrayLength());
+
+        var paymentPage1 = await GetJsonAsync("/api/tenant-portal/payments?page=1&pageSize=2", tenantToken);
+        var paymentPage2 = await GetJsonAsync("/api/tenant-portal/payments?page=2&pageSize=2", tenantToken);
+        Assert.Equal(2, paymentPage1.GetArrayLength());
+        Assert.Equal(1, paymentPage2.GetArrayLength());
+        var paymentIds = paymentPage1.EnumerateArray().Concat(paymentPage2.EnumerateArray())
+            .Select(p => p.GetProperty("id").GetInt32()).ToArray();
+        Assert.Equal(3, paymentIds.Distinct().Count());
+
+        var allMaintenance = await GetJsonAsync("/api/tenant-portal/maintenance", tenantToken);
+        Assert.Equal(2, allMaintenance.GetArrayLength());
+
+        var maintenancePage = await GetJsonAsync("/api/tenant-portal/maintenance?page=1&pageSize=1", tenantToken);
+        Assert.Equal(1, maintenancePage.GetArrayLength());
+    }
+
     private async Task<string> LoginAsAdminAsync()
     {
         using var response = await SendAsync(

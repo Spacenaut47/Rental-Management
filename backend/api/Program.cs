@@ -53,6 +53,7 @@ builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddDbContext<AppDbContext>(opt =>
 {
     opt.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=app.db;");
+    opt.AddInterceptors(new SqlitePragmaConnectionInterceptor());
 });
 
 
