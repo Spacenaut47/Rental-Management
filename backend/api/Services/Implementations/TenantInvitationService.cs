@@ -8,6 +8,7 @@ using backend.Dtos.TenantInvitations;
 using backend.Repositories.Interfaces;
 using backend.Services.Auth;
 using backend.Services.Interfaces;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services.Implementations;
@@ -15,6 +16,10 @@ namespace backend.Services.Implementations;
 public class TenantInvitationService : ITenantInvitationService
 {
     private static readonly TimeSpan DefaultLifetime = TimeSpan.FromDays(7);
+
+    private const string PendingInvitationMessage =
+        "An invitation is already pending for this email address. " +
+        "Resend the existing invitation instead of creating a new one.";
 
     private readonly IUnitOfWork _uow;
     private readonly IPasswordHasher _hasher;
@@ -89,21 +94,35 @@ public class TenantInvitationService : ITenantInvitationService
             ?? throw new KeyNotFoundException($"Tenant {tenantId} does not exist.");
 
         await EnsureTenantCanBeInvitedAsync(tenant);
-        await RevokeActiveInvitationsAsync(tenant.Id);
+
+        // Reject duplicates instead of silently revoking the pending link:
+        // resending is the explicit way to reissue (see ResendAsync). The
+        // check runs inside the Serializable transaction begun above, which
+        // serializes concurrent creators on SQLite, and is keyed by the
+        // normalized email across all tenant records rather than TenantId.
+        await EnsureNoPendingInvitationAsync(NormalizeEmail(tenant.Email));
 
         var (invitation, token) = BuildInvitation(tenant, actor);
-        await _uow.GetRepository<TenantInvitation>().AddAsync(invitation);
-        await _uow.SaveChangesAsync();
+        try
+        {
+            await _uow.GetRepository<TenantInvitation>().AddAsync(invitation);
+            await _uow.SaveChangesAsync();
 
-        await _audit.WriteAsync(
-            actor,
-            "Created",
-            nameof(TenantInvitation),
-            invitation.Id,
-            invitation.Email);
+            await _audit.WriteAsync(
+                actor,
+                "Created",
+                nameof(TenantInvitation),
+                invitation.Id,
+                invitation.Email);
 
-        if (transaction is not null)
-            await transaction.CommitAsync();
+            if (transaction is not null)
+                await transaction.CommitAsync();
+        }
+        catch (DbUpdateException ex) when (IsConstraintConflict(ex))
+        {
+            // A concurrent request created the pending invitation first.
+            throw new InvalidOperationException(PendingInvitationMessage, ex);
+        }
 
         await TrySendInvitationEmailAsync(invitation, token);
 
@@ -132,7 +151,7 @@ public class TenantInvitationService : ITenantInvitationService
             ?? throw new KeyNotFoundException("The invited tenant no longer exists.");
 
         await EnsureTenantCanBeInvitedAsync(tenant);
-        await RevokeActiveInvitationsAsync(tenant.Id);
+        await RevokeActiveInvitationsAsync(NormalizeEmail(tenant.Email));
 
         var (invitation, token) = BuildInvitation(tenant, actor);
         await _uow.GetRepository<TenantInvitation>().AddAsync(invitation);
@@ -301,12 +320,26 @@ public class TenantInvitationService : ITenantInvitationService
                 "An account with the tenant email already exists. Resolve the existing account before inviting.");
     }
 
-    private async Task RevokeActiveInvitationsAsync(int tenantId)
+    private async Task EnsureNoPendingInvitationAsync(string normalizedEmail)
+    {
+        var now = DateTime.UtcNow;
+        var pending = await _uow.GetRepository<TenantInvitation>().Query()
+            .AnyAsync(i =>
+                i.NormalizedEmail == normalizedEmail &&
+                i.AcceptedAtUtc == null &&
+                i.RevokedAtUtc == null &&
+                i.ExpiresAtUtc > now);
+
+        if (pending)
+            throw new InvalidOperationException(PendingInvitationMessage);
+    }
+
+    private async Task RevokeActiveInvitationsAsync(string normalizedEmail)
     {
         var now = DateTime.UtcNow;
         var active = await _uow.GetRepository<TenantInvitation>().Query()
             .Where(i =>
-                i.TenantId == tenantId &&
+                i.NormalizedEmail == normalizedEmail &&
                 i.AcceptedAtUtc == null &&
                 i.RevokedAtUtc == null &&
                 i.ExpiresAtUtc > now)
@@ -319,6 +352,11 @@ public class TenantInvitationService : ITenantInvitationService
 
         await _uow.SaveChangesAsync();
     }
+
+    private static string NormalizeEmail(string email) => email.Trim().ToUpperInvariant();
+
+    private static bool IsConstraintConflict(DbUpdateException exception)
+        => exception.InnerException is SqliteException { SqliteErrorCode: 19 };
 
     private async Task<TenantInvitation?> FindByTokenAsync(string token, bool tracking)
     {
@@ -342,7 +380,7 @@ public class TenantInvitationService : ITenantInvitationService
         {
             TenantId = tenant.Id,
             Email = tenant.Email,
-            NormalizedEmail = tenant.NormalizedEmail,
+            NormalizedEmail = NormalizeEmail(tenant.Email),
             TokenHash = HashToken(token),
             CreatedBy = actor,
             CreatedAtUtc = DateTime.UtcNow,

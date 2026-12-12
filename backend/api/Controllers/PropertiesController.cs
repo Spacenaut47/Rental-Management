@@ -3,6 +3,7 @@ using backend.Dtos.Properties;
 using backend.Security;
 using backend.Services.Interfaces;
 using FluentValidation;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -46,7 +47,8 @@ public class PropertiesController : ControllerBase
         var result = await _createValidator.ValidateAsync(dto, cancellationToken);
         if (!result.IsValid) return BadRequest(result.Errors);
 
-        var created = await _service.CreateAsync(dto, cancellationToken);
+        var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        var created = await _service.CreateAsync(dto, actor, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
@@ -60,7 +62,8 @@ public class PropertiesController : ControllerBase
         var result = await _createValidator.ValidateAsync(dto, cancellationToken);
         if (!result.IsValid) return BadRequest(result.Errors);
 
-        var updated = await _service.UpdateAsync(id, dto, cancellationToken);
+        var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        var updated = await _service.UpdateAsync(id, dto, actor, cancellationToken);
         return updated is null ? NotFound() : Ok(updated);
     }
 
@@ -68,7 +71,8 @@ public class PropertiesController : ControllerBase
     [Authorize(Policy = Policies.AdminOnly)]
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken = default)
     {
-        var ok = await _service.DeleteAsync(id, cancellationToken);
+        var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        var ok = await _service.DeleteAsync(id, actor, cancellationToken);
         return ok ? NoContent() : NotFound();
     }
 }

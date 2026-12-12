@@ -101,6 +101,18 @@ export default function InvitationsPage() {
   };
 
   const mutationError = createState.error ?? resendState.error ?? revokeState.error ?? null;
+  const mutationErrorMessage = mutationError
+    ? getErrorMessage(mutationError, "The invitation action failed.")
+    : null;
+  const selectedTenant = tenantOptions.find((tenant) => String(tenant.id) === tenantId);
+  const pendingDuplicate =
+    createState.error && mutationErrorMessage?.includes("already pending") && selectedTenant
+      ? invitations.data?.items.find(
+          (invitation) =>
+            invitation.status === "Pending" &&
+            invitation.email.toLowerCase() === selectedTenant.email.toLowerCase(),
+        )
+      : undefined;
 
   return (
     <div className="p-4">
@@ -171,7 +183,19 @@ export default function InvitationsPage() {
           role="alert"
           className="mb-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-dark"
         >
-          {getErrorMessage(mutationError, "The invitation action failed.")}
+          {mutationErrorMessage}{" "}
+          {pendingDuplicate ? (
+            <Button
+              type="button"
+              variant="secondary"
+              className="ml-2 px-2 py-1 text-xs"
+              aria-label={`Resend invitation for ${pendingDuplicate.email}`}
+              disabled={resendState.isLoading}
+              onClick={() => void resend(pendingDuplicate.id)}
+            >
+              Resend invitation
+            </Button>
+          ) : null}
         </p>
       ) : null}
 

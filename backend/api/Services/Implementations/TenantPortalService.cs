@@ -129,25 +129,47 @@ public class TenantPortalService : ITenantPortalService
             .ThenByDescending(l => l.Id)
             .ToListAsync();
 
+        var leaseIds = leases.Select(l => l.Id).ToList();
+        var payments = await _uow.GetRepository<Payment>().Query()
+            .AsNoTracking()
+            .Where(p => leaseIds.Contains(p.LeaseId))
+            .Select(p => new
+            {
+                p.LeaseId,
+                p.Id,
+                p.PaidOnUtc,
+                p.Amount
+            })
+            .ToListAsync();
+
+        var paymentsByLease = payments
+            .GroupBy(p => p.LeaseId)
+            .ToDictionary(
+                group => group.Key,
+                group => group
+                    .Select(p => new RentPaymentInput
+                    {
+                        Id = p.Id,
+                        PaidOnUtc = p.PaidOnUtc,
+                        Amount = p.Amount
+                    })
+                    .ToList());
+
         var summaries = new List<TenantPortalRentSummaryDto>();
         foreach (var lease in leases)
         {
-            var payments = await _uow.GetRepository<Payment>().Query()
-                .AsNoTracking()
-                .Where(p => p.LeaseId == lease.Id)
-                .Select(p => new RentPaymentInput
-                {
-                    Id = p.Id,
-                    PaidOnUtc = p.PaidOnUtc,
-                    Amount = p.Amount
-                })
-                .ToListAsync();
+            // A lease that was terminated early stops accruing rent at the
+            // termination time even though its scheduled end date is later.
+            var accrualEndUtc =
+                lease.TerminatedAtUtc is { } terminatedAtUtc && terminatedAtUtc < lease.EndDateUtc
+                    ? terminatedAtUtc
+                    : lease.EndDateUtc;
 
             var result = RentAccrualCalculator.Calculate(
                 lease.StartDateUtc,
-                lease.EndDateUtc,
+                accrualEndUtc,
                 lease.MonthlyRent,
-                payments,
+                paymentsByLease.GetValueOrDefault(lease.Id) ?? [],
                 asOf);
 
             summaries.Add(new TenantPortalRentSummaryDto

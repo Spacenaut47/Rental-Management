@@ -1,4 +1,3 @@
-using System.Text;
 using backend.Dtos.Exports;
 using backend.Security;
 using backend.Services.Common;
@@ -21,6 +20,7 @@ public class ExportsController : ControllerBase
     [HttpGet("audit")]
     [Authorize(Policy = Policies.AdminOnly)]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public Task<IActionResult> ExportAudit(
         [FromQuery] ExportQuery query,
         CancellationToken cancellationToken = default)
@@ -29,6 +29,7 @@ public class ExportsController : ControllerBase
     [HttpGet("{entity}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Export(
         string entity,
         [FromQuery] ExportQuery query,
@@ -37,7 +38,17 @@ public class ExportsController : ControllerBase
         if (!ExportEntities.IsSupported(entity))
             return BadRequest($"Unsupported export entity '{entity}'.");
 
-        var result = await _service.ExportAsync(entity, query ?? new ExportQuery(), cancellationToken);
-        return File(Encoding.UTF8.GetBytes(result.Content), "text/csv", result.FileName);
+        // Stream straight to the response so large exports are never buffered
+        // in memory. The row-limit check runs before the first byte is written,
+        // so an over-limit export still receives the standard 409 problem.
+        // Headers must be set before streaming starts; the service returns the
+        // same file-name convention for non-HTTP callers.
+        var entityKey = ExportEntities.Normalize(entity);
+        var fileName = $"{entityKey}-{DateTime.UtcNow:yyyyMMdd}.csv";
+        Response.ContentType = "text/csv";
+        Response.Headers.ContentDisposition = $"attachment; filename=\"{fileName}\"";
+
+        await _service.ExportAsync(entity, query ?? new ExportQuery(), Response.Body, cancellationToken);
+        return new EmptyResult();
     }
 }

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import StatCard from "../components/ui/StatCard";
+import { formatCurrency, formatWholeCurrency } from "../lib/currency";
 import {
   useGetDashboardAnalyticsQuery,
   useGetDashboardSummaryQuery,
@@ -41,13 +42,6 @@ const quickLinks: QuickLink[] = [
     icon: Wrench,
   },
 ];
-
-const money = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 0,
-});
-const preciseMoney = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 function RevenueChart({ points }: { points: number[] }) {
   const width = 640;
@@ -128,7 +122,9 @@ export default function Dashboard() {
     {
       label: "Payments received",
       value: summary ? Number(summary.totalPayments) : undefined,
-      hint: summary ? `${money.format(Number(summary.monthlyRent))} monthly rent` : "Loading…",
+      hint: summary
+        ? `${formatWholeCurrency(Number(summary.monthlyRent))} monthly rent`
+        : "Loading…",
       icon: CircleDollarSign,
     },
   ];
@@ -168,7 +164,7 @@ export default function Dashboard() {
             <h2 className="text-sm font-semibold tracking-wide text-ink-soft">Revenue analytics</h2>
             <p className="mt-1 text-sm text-muted">
               {analytics
-                ? `${preciseMoney.format(analytics.collected)} collected · ${revenueChange}`
+                ? `${formatCurrency(analytics.collected)} collected · ${revenueChange}`
                 : "Loading analytics…"}
             </p>
           </div>
@@ -207,7 +203,7 @@ export default function Dashboard() {
               <div>
                 <dt className="text-xs uppercase tracking-widest text-muted">Previous period</dt>
                 <dd className="text-lg font-semibold text-ink">
-                  {preciseMoney.format(analytics.previousCollected)}
+                  {formatCurrency(analytics.previousCollected)}
                 </dd>
               </div>
             </dl>

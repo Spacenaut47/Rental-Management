@@ -204,6 +204,7 @@ export type PagedResultOfUnitReadDto = {
 export type PaymentCreateDto = {
     leaseId: number | string;
     amount: number | string;
+    paidOnUtc?: null | string;
     method?: PaymentMethod;
     reference?: null | string;
     notes?: null | string;
@@ -662,6 +663,15 @@ export type GetApiExportsAuditData = {
     url: '/api/Exports/audit';
 };
 
+export type GetApiExportsAuditErrors = {
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+};
+
+export type GetApiExportsAuditError = GetApiExportsAuditErrors[keyof GetApiExportsAuditErrors];
+
 export type GetApiExportsAuditResponses = {
     /**
      * OK
@@ -695,6 +705,10 @@ export type GetApiExportsByEntityErrors = {
      * Bad Request
      */
     400: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
 };
 
 export type GetApiExportsByEntityError = GetApiExportsByEntityErrors[keyof GetApiExportsByEntityErrors];

@@ -14,6 +14,7 @@ namespace backend.Services.Implementations;
 public class ExportService : IExportService
 {
     private const int PageSize = 200;
+    private const int DefaultMaxExportRows = 10_000;
 
     private static readonly string[] PropertyHeaders =
         ["Id", "Name", "Description", "AddressLine1", "AddressLine2", "City", "State", "Zip", "Country", "CreatedAt", "UpdatedAt"];
@@ -38,6 +39,7 @@ public class ExportService : IExportService
     private readonly IPaymentService _payments;
     private readonly IMaintenanceService _maintenance;
     private readonly IAuditLogService _audit;
+    private readonly int _maxExportRows;
 
     public ExportService(
         IUnitOfWork uow,
@@ -47,7 +49,8 @@ public class ExportService : IExportService
         ILeaseService leases,
         IPaymentService payments,
         IMaintenanceService maintenance,
-        IAuditLogService audit)
+        IAuditLogService audit,
+        IConfiguration configuration)
     {
         _uow = uow ?? throw new ArgumentNullException(nameof(uow));
         _properties = properties ?? throw new ArgumentNullException(nameof(properties));
@@ -57,133 +60,151 @@ public class ExportService : IExportService
         _payments = payments ?? throw new ArgumentNullException(nameof(payments));
         _maintenance = maintenance ?? throw new ArgumentNullException(nameof(maintenance));
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
+
+        var configuredMaxRows = configuration.GetValue("Exports:MaxRows", DefaultMaxExportRows);
+        _maxExportRows = configuredMaxRows > 0 ? configuredMaxRows : DefaultMaxExportRows;
     }
 
-    public async Task<ExportResult> ExportAsync(
+    public async Task<string> ExportAsync(
         string entity,
         ExportQuery query,
+        Stream output,
         CancellationToken cancellationToken = default)
     {
         var entityKey = ExportEntities.Normalize(entity);
         query ??= new ExportQuery();
+        ArgumentNullException.ThrowIfNull(output);
 
-        string[] headers;
-        IEnumerable<object?[]> rows;
+        var fileName = $"{entityKey}-{DateTime.UtcNow.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}.csv";
+
+        // Run the whole export in a single transaction so every page reads the
+        // same database snapshot. Without it, concurrent inserts/deletes
+        // between page requests could change the row count mid-stream (after
+        // the response has started, when a limit error can no longer be
+        // returned cleanly) and offset pagination could skip or duplicate rows.
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
+
+        // Rows are written one page at a time so neither the full result set
+        // nor the complete CSV document is ever held in memory.
+        await using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
 
         switch (entityKey)
         {
             case "properties":
-                {
-                    var items = await GetAllRowsAsync(
-                        (paging, token) => _properties.GetAllAsync(paging, token),
-                        query,
-                        cancellationToken);
-                    headers = PropertyHeaders;
-                    rows = items.Select(p => new object?[]
+                await WritePagedAsync(
+                    PropertyHeaders,
+                    (paging, token) => _properties.GetAllAsync(paging, token),
+                    p => new object?[]
                     {
-                    p.Id, p.Name, p.Description, p.AddressLine1, p.AddressLine2, p.City, p.State, p.Zip,
-                    p.Country, p.CreatedAt, p.UpdatedAt
-                    });
-                    break;
-                }
+                        p.Id, p.Name, p.Description, p.AddressLine1, p.AddressLine2, p.City, p.State, p.Zip,
+                        p.Country, p.CreatedAt, p.UpdatedAt
+                    },
+                    query,
+                    writer,
+                    cancellationToken);
+                break;
             case "tenants":
-                {
-                    var items = await GetAllRowsAsync(
-                        (paging, token) => _tenants.GetAllAsync(paging, token),
-                        query,
-                        cancellationToken);
-                    headers = TenantHeaders;
-                    rows = items.Select(t => new object?[]
+                await WritePagedAsync(
+                    TenantHeaders,
+                    (paging, token) => _tenants.GetAllAsync(paging, token),
+                    t => new object?[]
                     {
-                    t.Id, t.FirstName, t.LastName, t.Email, t.Phone, t.CreatedAt, t.UpdatedAt
-                    });
-                    break;
-                }
+                        t.Id, t.FirstName, t.LastName, t.Email, t.Phone, t.CreatedAt, t.UpdatedAt
+                    },
+                    query,
+                    writer,
+                    cancellationToken);
+                break;
             case "units":
-                {
-                    var items = await GetAllRowsAsync(
-                        (paging, token) => _units.GetAllAsync(paging, query.PropertyId, token),
-                        query,
-                        cancellationToken);
-                    headers = UnitHeaders;
-                    rows = items.Select(u => new object?[]
+                await WritePagedAsync(
+                    UnitHeaders,
+                    (paging, token) => _units.GetAllAsync(paging, query.PropertyId, token),
+                    u => new object?[]
                     {
-                    u.Id, u.PropertyId, u.UnitNumber, u.Bedrooms, u.Bathrooms, u.Rent, u.SizeSqFt, u.IsOccupied
-                    });
-                    break;
-                }
+                        u.Id, u.PropertyId, u.UnitNumber, u.Bedrooms, u.Bathrooms, u.Rent, u.SizeSqFt, u.IsOccupied
+                    },
+                    query,
+                    writer,
+                    cancellationToken);
+                break;
             case "leases":
-                {
-                    var items = await GetAllRowsAsync(
-                        (paging, token) => _leases.GetAllAsync(
-                            paging,
-                            query.UnitId,
-                            query.TenantId,
-                            query.Active,
-                            token),
-                        query,
-                        cancellationToken);
-                    headers = LeaseHeaders;
-                    rows = items.Select(l => new object?[]
+                await WritePagedAsync(
+                    LeaseHeaders,
+                    (paging, token) => _leases.GetAllAsync(
+                        paging,
+                        query.UnitId,
+                        query.TenantId,
+                        query.Active,
+                        token),
+                    l => new object?[]
                     {
-                    l.Id, l.UnitId, l.TenantId, l.StartDateUtc, l.EndDateUtc, l.MonthlyRent, l.SecurityDeposit,
-                    l.IsActive, l.CreatedAtUtc, l.UpdatedAtUtc
-                    });
-                    break;
-                }
+                        l.Id, l.UnitId, l.TenantId, l.StartDateUtc, l.EndDateUtc, l.MonthlyRent, l.SecurityDeposit,
+                        l.IsActive, l.CreatedAtUtc, l.UpdatedAtUtc
+                    },
+                    query,
+                    writer,
+                    cancellationToken);
+                break;
             case "payments":
-                {
-                    var items = await GetPaymentsAsync(query, cancellationToken);
-                    headers = PaymentHeaders;
-                    rows = items.Select(p => new object?[]
+                await WritePagedAsync(
+                    PaymentHeaders,
+                    (paging, token) => GetPaymentsPageAsync(paging, query, token),
+                    p => new object?[]
                     {
-                    p.Id, p.LeaseId, p.PaidOnUtc, p.Amount, p.Method, p.Reference, p.Notes
-                    });
-                    break;
-                }
+                        p.Id, p.LeaseId, p.PaidOnUtc, p.Amount, p.Method, p.Reference, p.Notes
+                    },
+                    query,
+                    writer,
+                    cancellationToken);
+                break;
             case "maintenance":
-                {
-                    var items = await GetAllRowsAsync(
-                        (paging, token) => _maintenance.GetAsync(
-                            paging,
-                            query.PropertyId,
-                            query.UnitId,
-                            query.TenantId,
-                            token),
-                        query,
-                        cancellationToken);
-                    headers = MaintenanceHeaders;
-                    rows = items.Select(m => new object?[]
+                await WritePagedAsync(
+                    MaintenanceHeaders,
+                    (paging, token) => _maintenance.GetAsync(
+                        paging,
+                        query.PropertyId,
+                        query.UnitId,
+                        query.TenantId,
+                        token),
+                    m => new object?[]
                     {
-                    m.Id, m.PropertyId, m.UnitId, m.TenantId, m.Title, m.Description, m.Priority, m.Status,
-                    m.CreatedAtUtc, m.UpdatedAtUtc
-                    });
-                    break;
-                }
+                        m.Id, m.PropertyId, m.UnitId, m.TenantId, m.Title, m.Description, m.Priority, m.Status,
+                        m.CreatedAtUtc, m.UpdatedAtUtc
+                    },
+                    query,
+                    writer,
+                    cancellationToken);
+                break;
             case "audit":
-                {
-                    var items = await GetAllRowsAsync(
-                        (paging, token) => _audit.GetPagedAsync(paging, query.Entity, token),
-                        query,
-                        cancellationToken);
-                    headers = AuditHeaders;
-                    rows = items.Select(a => new object?[]
+                await WritePagedAsync(
+                    AuditHeaders,
+                    (paging, token) => _audit.GetPagedAsync(paging, query.Entity, token),
+                    a => new object?[]
                     {
-                    a.Id, a.Actor, a.Action, a.EntityName, a.EntityId, a.Details, a.AtUtc
-                    });
-                    break;
-                }
+                        a.Id, a.Actor, a.Action, a.EntityName, a.EntityId, a.Details, a.AtUtc
+                    },
+                    query,
+                    writer,
+                    cancellationToken);
+                break;
             default:
                 throw new ArgumentException($"Unsupported export entity '{entity}'.", nameof(entity));
         }
 
-        var fileName = $"{entityKey}-{DateTime.UtcNow.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}.csv";
-        return new ExportResult(fileName, BuildCsv(headers, rows));
+        await writer.FlushAsync(cancellationToken);
+
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
+
+        return fileName;
     }
 
-    private static async Task<List<TDto>> GetAllRowsAsync<TDto>(
+    private async Task WritePagedAsync<TDto>(
+        string[] headers,
         Func<PagedQuery, CancellationToken, Task<PagedResult<TDto>>> loader,
+        Func<TDto, object?[]> mapRow,
         ExportQuery query,
+        StreamWriter writer,
         CancellationToken cancellationToken)
     {
         var paging = new PagedQuery
@@ -195,52 +216,75 @@ public class ExportService : IExportService
             PageSize = PageSize
         };
 
-        var rows = new List<TDto>();
+        cancellationToken.ThrowIfCancellationRequested();
+        var page = await loader(paging, cancellationToken);
+
+        // The row limit is checked once, before anything is written. The
+        // surrounding transaction snapshot keeps page totals consistent, so
+        // re-checking after streaming has started is unnecessary and would
+        // only surface as a truncated response if it ever fired.
+        EnsureWithinRowLimit(page.Total);
+
+        await WriteRowAsync(headers, writer, cancellationToken);
+
+        var rowsWritten = 0;
         while (true)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var page = await loader(paging, cancellationToken);
-            rows.AddRange(page.Items);
-            if (page.Items.Count == 0 || rows.Count >= page.Total) break;
-            paging.Page++;
-        }
+            foreach (var item in page.Items)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await WriteRowAsync(mapRow(item), writer, cancellationToken);
+                rowsWritten++;
+            }
 
-        return rows;
+            if (page.Items.Count == 0 || rowsWritten >= page.Total) break;
+
+            cancellationToken.ThrowIfCancellationRequested();
+            paging.Page++;
+            page = await loader(paging, cancellationToken);
+        }
     }
 
-    private async Task<List<PaymentReadDto>> GetPaymentsAsync(
+    private void EnsureWithinRowLimit(int totalRows)
+    {
+        if (totalRows > _maxExportRows)
+            throw new InvalidOperationException(
+                $"Export exceeds the maximum permitted row count of {_maxExportRows}. Refine the filters and try again.");
+    }
+
+    private static async Task WriteRowAsync(
+        IEnumerable<object?> values,
+        TextWriter writer,
+        CancellationToken cancellationToken)
+    {
+        await writer.WriteAsync(string.Join(",", values.Select(Escape)).AsMemory(), cancellationToken);
+        await writer.WriteAsync("\r\n".AsMemory(), cancellationToken);
+    }
+
+    private async Task<PagedResult<PaymentReadDto>> GetPaymentsPageAsync(
+        PagedQuery paging,
         ExportQuery query,
         CancellationToken cancellationToken)
     {
         if (query.LeaseId.HasValue)
-            return await GetAllRowsAsync(
-                (paging, token) => _payments.GetForLeaseAsync(paging, query.LeaseId.Value, token),
-                query,
-                cancellationToken);
+            return await _payments.GetForLeaseAsync(paging, query.LeaseId.Value, cancellationToken);
 
-        var normalized = new PagedQuery
-        {
-            Search = query.Search,
-            SortBy = query.SortBy,
-            SortDir = query.SortDir,
-            Page = 1,
-            PageSize = PageSize
-        }.Normalize();
+        paging.Normalize();
 
-        if (normalized.SortBy is not (null or "amount" or "paidOnUtc" or "id"))
-            throw new ArgumentException($"Invalid sortBy '{normalized.SortBy}'.", nameof(query));
+        if (paging.SortBy is not (null or "amount" or "paidOnUtc" or "id"))
+            throw new ArgumentException($"Invalid sortBy '{paging.SortBy}'.", nameof(query));
 
         var payments = _uow.GetRepository<Payment>().Query().AsNoTracking();
-        if (normalized.Search is not null)
+        if (paging.Search is not null)
         {
-            var search = normalized.Search;
+            var search = paging.Search;
             payments = payments.Where(p =>
                 p.Reference != null && p.Reference.Contains(search) ||
                 p.Notes != null && p.Notes.Contains(search));
         }
 
-        var descending = normalized.SortDir != "asc";
-        var sorted = normalized.SortBy switch
+        var descending = paging.SortDir != "asc";
+        var sorted = paging.SortBy switch
         {
             "amount" => descending
                 ? payments.OrderByDescending(p => p.Amount).ThenByDescending(p => p.Id)
@@ -251,35 +295,56 @@ public class ExportService : IExportService
                 : payments.OrderBy(p => p.PaidOnUtc).ThenBy(p => p.Id)
         };
 
-        return await sorted.Select(p => new PaymentReadDto
-        {
-            Id = p.Id,
-            LeaseId = p.LeaseId,
-            PaidOnUtc = p.PaidOnUtc,
-            Amount = p.Amount,
-            Method = p.Method,
-            Reference = p.Reference,
-            Notes = p.Notes
-        }).ToListAsync(cancellationToken);
-    }
+        var total = await sorted.CountAsync(cancellationToken);
+        var items = await sorted
+            .Skip((paging.Page - 1) * paging.PageSize)
+            .Take(paging.PageSize)
+            .Select(p => new PaymentReadDto
+            {
+                Id = p.Id,
+                LeaseId = p.LeaseId,
+                PaidOnUtc = p.PaidOnUtc,
+                Amount = p.Amount,
+                Method = p.Method,
+                Reference = p.Reference,
+                Notes = p.Notes
+            })
+            .ToListAsync(cancellationToken);
 
-    private static string BuildCsv(IReadOnlyList<string> headers, IEnumerable<object?[]> rows)
-    {
-        var builder = new StringBuilder();
-        builder.Append(string.Join(",", headers.Select(Escape))).Append("\r\n");
-        foreach (var row in rows)
-            builder.Append(string.Join(",", row.Select(Escape))).Append("\r\n");
-        return builder.ToString();
+        return new PagedResult<PaymentReadDto>
+        {
+            Items = items,
+            Page = paging.Page,
+            PageSize = paging.PageSize,
+            Total = total
+        };
     }
 
     private static string Escape(object? value)
     {
         var text = Format(value);
-        if (value is string && text.Length > 0 && "=+-@\t\r".Contains(text[0]))
+        if (value is string && IsFormulaRisk(text))
             text = "'" + text;
         return text.IndexOfAny([',', '"', '\r', '\n']) >= 0
             ? "\"" + text.Replace("\"", "\"\"") + "\""
             : text;
+    }
+
+    /// <summary>
+    /// Spreadsheet applications skip leading whitespace and control characters
+    /// before evaluating a cell, so a formula marker only needs to be the first
+    /// significant character. Tabs and line breaks at the start are likewise
+    /// stripped by some parsers, so they are treated as risky on their own.
+    /// Full-width Unicode variants of the ASCII markers (＝ ＋ － ＠) are
+    /// included because some locales interpret them as formulas too.
+    /// </summary>
+    private static bool IsFormulaRisk(string text)
+    {
+        var index = 0;
+        while (index < text.Length && (char.IsWhiteSpace(text[index]) || char.IsControl(text[index])))
+            index++;
+
+        return index < text.Length && "=+-@\uFF1D\uFF0B\uFF0D\uFF20\t\r\n".Contains(text[index]);
     }
 
     private static string Format(object? value) => value switch
