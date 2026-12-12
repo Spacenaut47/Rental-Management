@@ -155,6 +155,7 @@ export type LeaseReadDto = {
     monthlyRent?: number | string;
     securityDeposit?: number | string;
     isActive?: boolean;
+    storedIsActive?: boolean;
     createdAtUtc?: string;
     updatedAtUtc?: null | string;
 };
@@ -1059,6 +1060,24 @@ export type PutApiLeasesByIdResponses = {
 };
 
 export type PutApiLeasesByIdResponse = PutApiLeasesByIdResponses[keyof PutApiLeasesByIdResponses];
+
+export type PostApiLeasesByIdToggleActiveData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/Leases/{id}/toggle-active';
+};
+
+export type PostApiLeasesByIdToggleActiveResponses = {
+    /**
+     * OK
+     */
+    200: LeaseReadDto;
+};
+
+export type PostApiLeasesByIdToggleActiveResponse = PostApiLeasesByIdToggleActiveResponses[keyof PostApiLeasesByIdToggleActiveResponses];
 
 export type GetApiMaintenanceData = {
     body?: never;
