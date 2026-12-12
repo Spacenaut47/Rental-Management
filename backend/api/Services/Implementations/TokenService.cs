@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using backend.Domain.Entities;
+using backend.Security;
 using backend.Services.Auth;
 using backend.Services.Interfaces;
 using Microsoft.IdentityModel.Tokens;
@@ -30,7 +31,8 @@ public class TokenService : ITokenService
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.Username),
             new(ClaimTypes.Email, user.Email),
-            new(ClaimTypes.Role, user.Role.ToString())
+            new(ClaimTypes.Role, user.Role.ToString()),
+            new(ClaimNames.SecurityStamp, user.SecurityStamp)
         };
 
         var token = new JwtSecurityToken(

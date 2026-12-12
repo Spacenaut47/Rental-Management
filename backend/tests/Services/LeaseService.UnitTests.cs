@@ -315,6 +315,7 @@ namespace backend.Tests.Services
             var result = await service.UpdateAsync(existing.Id, dto, Actor, TestContext.Current.CancellationToken);
 
             existing.IsActive.Should().BeFalse();
+            existing.TerminatedAtUtc.Should().NotBeNull();
             result.Should().NotBeNull();
             result!.IsActive.Should().BeFalse();
         }

@@ -204,6 +204,7 @@ export type PagedResultOfUnitReadDto = {
 export type PaymentCreateDto = {
     leaseId: number | string;
     amount: number | string;
+    paidOnUtc?: null | string;
     method?: PaymentMethod;
     reference?: null | string;
     notes?: null | string;

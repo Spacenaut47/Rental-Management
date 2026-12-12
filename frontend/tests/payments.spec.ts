@@ -32,8 +32,8 @@ test.describe("Payments", () => {
     await page.fill("#payment-ref", "CARD-TEST");
     await page.getByRole("button", { name: "Record Payment" }).click();
 
-    await expect(page.locator("li", { hasText: "₹321.5" })).toBeVisible();
-    await expect(page.getByText("Total paid: ₹321.5")).toBeVisible();
+    await expect(page.locator("li", { hasText: "$321.50" })).toBeVisible();
+    await expect(page.getByText("Total paid: $321.50")).toBeVisible();
   });
 
   test("deletes a payment from the UI and refreshes the total", async ({ page, request }) => {
@@ -55,7 +55,7 @@ test.describe("Payments", () => {
     await page.getByRole("button", { name: "Confirm delete" }).click();
 
     await expect(page.locator("li", { hasText: `Payment #${payment.id}` })).toHaveCount(0);
-    await expect(page.getByText("Total paid: ₹0")).toBeVisible();
+    await expect(page.getByText("Total paid: $0.00")).toBeVisible();
   });
 
   test("lists leases in the payment selector", async ({ page, request }) => {
@@ -169,28 +169,43 @@ test.describe("Payments", () => {
     expect((await missingLease.json()).detail).toBe("Lease does not exist.");
   });
 
-  test("blocks payments on inactive leases", async ({ request }) => {
+  test("allows backfilled payments on inactive leases and rejects future dates", async ({
+    request,
+  }) => {
     const token = await apiLogin(request);
     const lease = await leaseFixture(request, token);
-    const update = await request.put(`/api/leases/${lease.id}`, {
+    const deactivated = await request.put(`/api/leases/${lease.id}`, {
       headers: authHeaders(token),
       data: {
         unitId: lease.unitId,
         tenantId: lease.tenantId,
-        startDateUtc: new Date(Date.now() - 30 * 86_400_000).toISOString(),
-        endDateUtc: new Date(Date.now() - 86_400_000).toISOString(),
+        startDateUtc: lease.startDateUtc,
+        endDateUtc: lease.endDateUtc,
         monthlyRent: lease.monthlyRent,
         securityDeposit: lease.securityDeposit,
+        isActive: false,
       },
     });
-    expect(update.status(), await update.text()).toBe(200);
+    expect(deactivated.status(), await deactivated.text()).toBe(200);
 
+    const paidOnUtc = new Date(Date.now() - 5 * 86_400_000).toISOString();
     const payment = await request.post("/api/payments", {
       headers: authHeaders(token),
-      data: { leaseId: lease.id, amount: 100, method: 1 },
+      data: { leaseId: lease.id, amount: 100, method: 1, paidOnUtc },
     });
-    expect(payment.status()).toBe(409);
-    expect((await payment.json()).detail).toContain("inactive");
+    expect(payment.status(), await payment.text()).toBe(201);
+    expect((await payment.json()).paidOnUtc).toContain(paidOnUtc.slice(0, 10));
+
+    const future = await request.post("/api/payments", {
+      headers: authHeaders(token),
+      data: {
+        leaseId: lease.id,
+        amount: 100,
+        method: 1,
+        paidOnUtc: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+    });
+    expect(future.status()).toBe(400);
   });
 
   test("returns 404 for payment reads on a missing lease", async ({ request }) => {
