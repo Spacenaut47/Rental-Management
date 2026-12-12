@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import Button from "../components/ui/Button";
+import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
 import {
   useCreateTenantMaintenanceMutation,
@@ -11,7 +12,6 @@ import {
   useUpdateTenantProfileMutation,
 } from "../services/endpoints/tenantPortalApi";
 
-const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   month: "short",
@@ -205,11 +205,11 @@ export default function TenantPortalPage() {
                   </div>
                   <div>
                     <dt className="text-muted">Monthly rent</dt>
-                    <dd>{money.format(lease.monthlyRent)}</dd>
+                    <dd>{formatCurrency(lease.monthlyRent)}</dd>
                   </div>
                   <div>
                     <dt className="text-muted">Security deposit</dt>
-                    <dd>{money.format(lease.securityDeposit)}</dd>
+                    <dd>{formatCurrency(lease.securityDeposit)}</dd>
                   </div>
                 </dl>
               </article>
@@ -246,19 +246,19 @@ export default function TenantPortalPage() {
                     <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-4">
                       <div>
                         <dt className="text-muted">Accrued</dt>
-                        <dd>{money.format(summary.totalCharged)}</dd>
+                        <dd>{formatCurrency(summary.totalCharged)}</dd>
                       </div>
                       <div>
                         <dt className="text-muted">Paid</dt>
-                        <dd>{money.format(summary.totalPaid)}</dd>
+                        <dd>{formatCurrency(summary.totalPaid)}</dd>
                       </div>
                       <div>
                         <dt className="text-muted">Balance due</dt>
-                        <dd className="font-semibold">{money.format(summary.balanceDue)}</dd>
+                        <dd className="font-semibold">{formatCurrency(summary.balanceDue)}</dd>
                       </div>
                       <div>
                         <dt className="text-muted">Credit</dt>
-                        <dd>{money.format(summary.creditBalance)}</dd>
+                        <dd>{formatCurrency(summary.creditBalance)}</dd>
                       </div>
                     </dl>
                     <p className="mt-2 text-xs text-muted">
@@ -314,7 +314,7 @@ export default function TenantPortalPage() {
                     <tr key={payment.id} className="border-b border-line/70">
                       <td className="py-2 pr-4">{formatDate(payment.paidOnUtc)}</td>
                       <td className="py-2 pr-4">{payment.unitNumber}</td>
-                      <td className="py-2 pr-4">{money.format(payment.amount)}</td>
+                      <td className="py-2 pr-4">{formatCurrency(payment.amount)}</td>
                       <td className="py-2 pr-4">{paymentMethods[payment.method] ?? "Other"}</td>
                       <td className="py-2">{payment.reference || "—"}</td>
                     </tr>

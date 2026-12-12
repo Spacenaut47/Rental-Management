@@ -21,7 +21,7 @@
     "test": "vitest run",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",
-    "test:e2e": "npx playwright install && playwright test",
+    "test:e2e": "playwright test",
     "test:visual": "playwright test tests/visual.spec.ts",
     "test:ui": "playwright test --ui",
     "test:headed": "playwright test --headed",

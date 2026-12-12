@@ -81,11 +81,12 @@ public class PaymentService : IPaymentService
         if (lease is null) throw new ArgumentException("Lease does not exist.");
 
         var now = DateTime.UtcNow;
-        if (!lease.IsActive || lease.StartDateUtc > now || now >= lease.EndDateUtc)
-            throw new InvalidOperationException("Cannot record payment on inactive lease.");
+        var paidOnUtc = dto.PaidOnUtc ?? now;
+        if (paidOnUtc > now) throw new ArgumentException("Payment date cannot be in the future.");
         if (dto.Amount <= 0) throw new ArgumentException("Amount must be positive.");
 
         var entity = _mapper.Map<Payment>(dto);
+        entity.PaidOnUtc = paidOnUtc;
         await _uow.GetRepository<Payment>().AddAsync(entity, cancellationToken);
         await _uow.SaveChangesAsync(cancellationToken);
         await _audit.WriteAsync(

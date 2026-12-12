@@ -298,6 +298,53 @@ public sealed class TenantPortalIntegrationTests(ApiIntegrationFactory factory)
         }
     }
 
+    [Fact]
+    public async Task PasswordResetRevokesExistingAccessTokens()
+    {
+        var admin = await LoginAsAdminAsync();
+        var email = $"tenant-{Guid.NewGuid():N}@test.local";
+        var tenantId = await CreateTenantAsync(admin, email);
+        var invitation = await CreateInvitationAsync(admin, tenantId);
+        var tenantToken = await AcceptInvitationAsync(invitation.GetProperty("token").GetString()!);
+
+        using (var before = await SendAsync(HttpMethod.Get, "/api/tenant-portal/profile", tenantToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+        }
+
+        CapturingEmailSender.Clear();
+
+        using (var request = await SendAsync(
+            HttpMethod.Post,
+            "/api/auth/forgot-password",
+            token: null,
+            new { emailOrUsername = email }))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, request.StatusCode);
+        }
+
+        var message = CapturingEmailSender.Messages.LastOrDefault(m => m.To == email);
+        Assert.NotNull(message);
+
+        var tokenMatch = Regex.Match(message!.Body, @"token=([^\s]+)");
+        Assert.True(tokenMatch.Success);
+        var resetToken = Uri.UnescapeDataString(tokenMatch.Groups[1].Value);
+
+        using (var reset = await SendAsync(
+            HttpMethod.Post,
+            "/api/auth/reset-password",
+            token: null,
+            new { token = resetToken, newPassword = "Rotated@12345" }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
+        }
+
+        using (var after = await SendAsync(HttpMethod.Get, "/api/tenant-portal/profile", tenantToken))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+        }
+    }
+
     private async Task<string> LoginAsAdminAsync()
     {
         using var response = await SendAsync(

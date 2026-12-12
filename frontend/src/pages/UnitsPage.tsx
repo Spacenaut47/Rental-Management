@@ -11,6 +11,7 @@ import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
 import { useListLeasesQuery } from "../services/endpoints/leasesApi";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
+import { formatCurrency } from "../lib/currency";
 import Button from "../components/ui/Button";
 import BulkActionBar from "../components/ui/BulkActionBar";
 import RowEditButton from "../components/ui/RowEditButton";
@@ -123,7 +124,7 @@ function UnitFields({
         </div>
         <div className="field">
           <label htmlFor="unit-rent" className="field-label">
-            Monthly Rent (₹)
+            Monthly Rent (USD)
           </label>
           <input
             id="unit-rent"
@@ -371,7 +372,8 @@ export default function UnitsPage() {
                     Unit #{unit.id} — {unit.unitNumber} • Property #{unit.propertyId}
                   </span>
                   <span className="row-meta block">
-                    {unit.bedrooms} br / {unit.bathrooms} ba • ₹{unit.rent} • {unit.sizeSqFt} sqft •{" "}
+                    {unit.bedrooms} br / {unit.bathrooms} ba • {formatCurrency(unit.rent)} •{" "}
+                    {unit.sizeSqFt} sqft •{" "}
                     <span
                       className={`status-badge ${unit.isOccupied ? "status-active" : "status-inactive"}`}
                     >

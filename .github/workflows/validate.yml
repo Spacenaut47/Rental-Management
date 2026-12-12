@@ -118,13 +118,6 @@ jobs:
       - name: Restore .NET dependencies
         run: dotnet restore backend/rental-management.sln
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
-          restore-keys: ${{ runner.os }}-playwright-
-
       - name: Format check
         working-directory: frontend
         run: npm run format:check
@@ -169,45 +162,6 @@ jobs:
         working-directory: frontend
         run: npm run check:api
 
-      - name: Playwright dependencies
-        working-directory: frontend
-        run: npx playwright install --with-deps chromium
-
-      - name: Detect visual snapshots
-        id: snapshots
-        working-directory: frontend
-        run: |
-          if compgen -G "tests/visual.spec.ts-snapshots/*-chromium-linux.png" >/dev/null; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Linux visual snapshots are missing; visual tests are skipped until they are committed."
-          fi
-        shell: bash
-
-      - name: E2E tests
-        working-directory: frontend
-        timeout-minutes: 25
-        env:
-          SNAPSHOTS_AVAILABLE: ${{ steps.snapshots.outputs.available }}
-        run: |
-          if [ "$SNAPSHOTS_AVAILABLE" = "true" ]; then
-            npm run test:e2e
-          else
-            npm run test:e2e -- --grep-invert "Visual regression"
-          fi
-
-      - name: Upload Playwright artifacts
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-artifacts
-          path: |
-            frontend/test-results
-            frontend/playwright-report
-          retention-days: 7
-          if-no-files-found: warn
-
       - name: Upload frontend artifact
         uses: actions/upload-artifact@v7
         with:
@@ -223,6 +177,89 @@ jobs:
           path: frontend/storybook-static
           retention-days: ${{ inputs.artifact_retention_days }}
           if-no-files-found: error
+
+  e2e:
+    name: E2E (shard ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    container:
+      image: node:26-bookworm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('backend/Directory.Packages.props', 'backend/**/*.csproj') }}
+          restore-keys: ${{ runner.os }}-nuget-
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-playwright-
+
+      - name: Install Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Detect visual snapshots
+        id: snapshots
+        working-directory: frontend
+        shell: bash
+        run: |
+          if compgen -G "tests/visual.spec.ts-snapshots/*-chromium-linux.png" >/dev/null; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Linux visual snapshots are missing; visual tests are skipped until they are committed."
+          fi
+
+      - name: E2E tests (shard ${{ matrix.shard }}/3)
+        working-directory: frontend
+        timeout-minutes: 25
+        env:
+          SNAPSHOTS_AVAILABLE: ${{ steps.snapshots.outputs.available }}
+        shell: bash
+        run: |
+          args=(--shard="${{ matrix.shard }}/3" --workers=2)
+          if [ "$SNAPSHOTS_AVAILABLE" != "true" ]; then
+            args+=(--grep-invert "Visual regression")
+          fi
+          npm run test:e2e -- "${args[@]}"
+
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-artifacts-shard-${{ matrix.shard }}
+          path: |
+            frontend/test-results
+            frontend/playwright-report
+          retention-days: 7
+          if-no-files-found: warn
 
   yaml:
     name: YAML

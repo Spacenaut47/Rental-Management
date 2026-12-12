@@ -6,7 +6,7 @@ const backendURL = process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5180"
 export default defineConfig({
   testDir: "./tests",
   fullyParallel: true,
-  workers: process.env.CI ? 10 : 8,
+  workers: process.env.CI ? 2 : 8,
   forbidOnly: true,
   retries: process.env.CI ? 1 : 0,
   timeout: 120_000,
@@ -14,7 +14,7 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL,
-    trace: "retain-on-failure",
+    trace: process.env.CI ? "on-first-retry" : "retain-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [

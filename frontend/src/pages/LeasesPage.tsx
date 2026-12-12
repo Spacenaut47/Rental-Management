@@ -20,6 +20,7 @@ import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
 import SortFields from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
+import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 import useDownloadCsv from "../hooks/useDownloadCsv";
@@ -135,7 +136,7 @@ function LeaseFields({
         </div>
         <div className="field">
           <label htmlFor="lease-rent" className="field-label">
-            Monthly Rent (₹)
+            Monthly Rent (USD)
           </label>
           <input
             id="lease-rent"
@@ -149,7 +150,7 @@ function LeaseFields({
         </div>
         <div className="field">
           <label htmlFor="lease-deposit" className="field-label">
-            Security Deposit (₹)
+            Security Deposit (USD)
           </label>
           <input
             id="lease-deposit"
@@ -416,8 +417,9 @@ export default function LeasesPage() {
                   </span>
                   <span className="row-meta block">
                     {new Date(lease.startDateUtc).toLocaleDateString()} →{" "}
-                    {new Date(lease.endDateUtc).toLocaleDateString()} • ₹{lease.monthlyRent} rent •
-                    ₹{lease.securityDeposit} deposit •{" "}
+                    {new Date(lease.endDateUtc).toLocaleDateString()} •{" "}
+                    {formatCurrency(lease.monthlyRent)} rent •{" "}
+                    {formatCurrency(lease.securityDeposit)} deposit •{" "}
                     <span
                       className={`status-badge ${lease.isActive ? "status-active" : "status-inactive"}`}
                     >

@@ -104,22 +104,54 @@ namespace backend.Tests.Services
         }
 
         [Fact]
-        public async Task CreateAsync_Throws_WhenLeaseInactive()
+        public async Task CreateAsync_AllowsPaymentOnInactiveLeaseForBackfill()
         {
-            // Arrange: seed inactive lease
-            var dto = new PaymentCreateDto { LeaseId = 2, Amount = 100m };
-            var db = CreateInMemoryContext(nameof(CreateAsync_Throws_WhenLeaseInactive));
+            // Arrange: an inactive lease should still accept historical payments
+            var paidOn = DateTime.UtcNow.AddDays(-10);
+            var dto = new PaymentCreateDto { LeaseId = 2, Amount = 100m, PaidOnUtc = paidOn };
+            var db = CreateInMemoryContext(nameof(CreateAsync_AllowsPaymentOnInactiveLeaseForBackfill));
             db.Leases.Add(new Lease { Id = 2, UnitId = 1, TenantId = 1, IsActive = false, StartDateUtc = DateTime.UtcNow.AddMonths(-2), EndDateUtc = DateTime.UtcNow.AddMonths(1) });
+            db.SaveChanges();
+            _uowMock.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(db));
+            _uowMock.Setup(u => u.GetRepository<Payment>()).Returns(new GenericRepository<Payment>(db));
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+            var paymentEntity = new Payment { Id = 21, LeaseId = dto.LeaseId, Amount = dto.Amount };
+            _mapperMock.Setup(m => m.Map<Payment>(It.IsAny<PaymentCreateDto>())).Returns(paymentEntity);
+            _mapperMock.Setup(m => m.Map<PaymentReadDto>(It.IsAny<Payment>()))
+                .Returns(new PaymentReadDto { Id = 21, LeaseId = 2, Amount = 100m, PaidOnUtc = paidOn });
+
+            var service = new PaymentService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
+
+            // Act
+            var created = await service.CreateAsync(dto, Actor, TestContext.Current.CancellationToken);
+
+            // Assert
+            created.Id.Should().Be(21);
+            paymentEntity.PaidOnUtc.Should().Be(paidOn);
+            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task CreateAsync_Throws_WhenPaymentDateIsInTheFuture()
+        {
+            var dto = new PaymentCreateDto
+            {
+                LeaseId = 4,
+                Amount = 100m,
+                PaidOnUtc = DateTime.UtcNow.AddDays(1)
+            };
+            var db = CreateInMemoryContext(nameof(CreateAsync_Throws_WhenPaymentDateIsInTheFuture));
+            db.Leases.Add(new Lease { Id = 4, UnitId = 1, TenantId = 1, IsActive = true, StartDateUtc = DateTime.UtcNow.AddMonths(-1), EndDateUtc = DateTime.UtcNow.AddMonths(1) });
             db.SaveChanges();
             _uowMock.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(db));
 
             var service = new PaymentService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
 
-            // Act
             Func<Task> act = () => service.CreateAsync(dto, Actor);
 
-            // Assert
-            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("Cannot record payment on inactive lease.");
+            await act.Should().ThrowAsync<ArgumentException>()
+                .WithMessage("Payment date cannot be in the future.");
         }
 
         [Fact]

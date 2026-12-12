@@ -9,8 +9,8 @@ import { normalizeRole } from "../../lib/roles";
 import { getErrorMessage } from "../../lib/errors";
 
 export default function LoginPage() {
-  const [usernameOrEmail, setUser] = useState("admin");
-  const [password, setPass] = useState("Admin@12345");
+  const [usernameOrEmail, setUser] = useState(import.meta.env.DEV ? "admin" : "");
+  const [password, setPass] = useState(import.meta.env.DEV ? "Admin@12345" : "");
   const [login, { isLoading }] = useLoginMutation();
   const dispatch = useAppDispatch();
   const nav = useNavigate();
