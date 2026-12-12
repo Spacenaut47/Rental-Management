@@ -15,8 +15,11 @@ using backend.Repositories.Interfaces;
 using backend.Services.Implementations;
 using backend.Services.Interfaces;
 using FluentAssertions;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
+using System.Data;
 using Moq;
 using Xunit;
 
@@ -92,6 +95,12 @@ public class ExportServiceUnitTests
     [InlineData("\n@cmd")]
     [InlineData("=evil")]
     [InlineData("   -2+3")]
+    [InlineData("＝SUM(A1)")]
+    [InlineData("＋1")]
+    [InlineData("－1")]
+    [InlineData("＠cmd")]
+    [InlineData("\t＝SUM(A1)")]
+    [InlineData("  ＠cmd")]
     public async Task ExportAsync_NeutralizesSpreadsheetFormulaPrefixes(string name)
     {
         SetupSingleProperty(name);
@@ -106,6 +115,7 @@ public class ExportServiceUnitTests
     [InlineData("  leading space text")]
     [InlineData("2024-01-01")]
     [InlineData("a=b")]
+    [InlineData("|Property A")]
     [InlineData("+")]
     public async Task ExportAsync_PreservesLegitimateValues(string name)
     {
@@ -260,6 +270,144 @@ public class ExportServiceUnitTests
         content.Should().NotContain("Property 201");
     }
 
+    [Fact]
+    public async Task ExportAsync_RunsWithinTransaction_AndCommitsOnSuccess()
+    {
+        var transaction = new Mock<IDbContextTransaction>();
+        _uow.Setup(u => u.BeginTransactionAsync(It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(transaction.Object);
+        SetupSingleProperty("Tx Property");
+
+        await ExportTextAsync(CreateService(), "properties", new ExportQuery(), TestContext.Current.CancellationToken);
+
+        _uow.Verify(u => u.BeginTransactionAsync(It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Once);
+        transaction.Verify(t => t.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExportAsync_DoesNotCommitTransaction_WhenExportFails()
+    {
+        var transaction = new Mock<IDbContextTransaction>();
+        _uow.Setup(u => u.BeginTransactionAsync(It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(transaction.Object);
+        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("loader failed"));
+
+        Func<Task> act = () => ExportTextAsync(CreateService(), "properties", new ExportQuery());
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("loader failed");
+        transaction.Verify(t => t.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+        transaction.Verify(t => t.DisposeAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExportAsync_Completes_WhenPageTotalChangesMidStream()
+    {
+        // Regression: the row limit was re-checked against every page total,
+        // so a concurrent change pushing the total over the limit threw after
+        // streaming had started and produced a truncated response. The limit
+        // is now checked once against the transaction snapshot before writing.
+        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PagedQuery paging, CancellationToken _) => paging.Page switch
+            {
+                1 => new PagedResult<PropertyReadDto>
+                {
+                    Items = Enumerable.Range(1, 200).Select(PropertyRow).ToList(),
+                    Page = 1,
+                    PageSize = paging.PageSize,
+                    Total = 250
+                },
+                2 => new PagedResult<PropertyReadDto>
+                {
+                    Items = Enumerable.Range(201, 50).Select(PropertyRow).ToList(),
+                    Page = 2,
+                    PageSize = paging.PageSize,
+                    Total = 999_999
+                },
+                _ => new PagedResult<PropertyReadDto>
+                {
+                    Items = [],
+                    Page = paging.Page,
+                    PageSize = paging.PageSize,
+                    Total = 999_999
+                }
+            });
+
+        var (_, content) = await ExportTextAsync(CreateService(), "properties", new ExportQuery(), TestContext.Current.CancellationToken);
+
+        content.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Should().HaveCount(251);
+    }
+
+    [Fact]
+    public async Task ExportAsync_Payments_StreamsWithinRealSqliteTransaction()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(cancellationToken);
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+        await db.Database.EnsureCreatedAsync(cancellationToken);
+
+        // Seed the FK chain Payment -> Lease -> Unit/Tenant -> Property.
+        db.Properties.Add(new Property
+        {
+            Id = 1,
+            Name = "P1",
+            AddressLine1 = "1 Main St",
+            City = "City",
+            State = "ST",
+            Zip = "00000",
+            Country = "US"
+        });
+        db.Units.Add(new Unit { Id = 1, PropertyId = 1, UnitNumber = "1A" });
+        db.Tenants.Add(new Tenant
+        {
+            Id = 1,
+            FirstName = "Test",
+            LastName = "Tenant",
+            Email = "t@test.local"
+        });
+        db.Leases.Add(new Lease
+        {
+            Id = 1,
+            UnitId = 1,
+            TenantId = 1,
+            StartDateUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            EndDateUtc = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            MonthlyRent = 1000m
+        });
+
+        var firstPaidOn = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        for (var i = 1; i <= 250; i++)
+        {
+            db.Payments.Add(new Payment
+            {
+                Id = i,
+                LeaseId = 1,
+                PaidOnUtc = firstPaidOn.AddDays(i),
+                Amount = i,
+                Reference = $"REF-{i}"
+            });
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+
+        var service = CreateService(uow: new UnitOfWork(db));
+        var (_, content) = await ExportTextAsync(service, "payments", new ExportQuery(), cancellationToken);
+
+        content.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Should().HaveCount(251);
+    }
+
+    private static PropertyReadDto PropertyRow(int id) => new()
+    {
+        Id = id,
+        Name = $"Property {id}",
+        AddressLine1 = "1 Main St",
+        City = "City",
+        State = "ST",
+        Zip = "00000",
+        Country = "US"
+    };
+
     private void SetupSingleProperty(string name)
     {
         _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>()))
@@ -350,7 +498,7 @@ public class ExportServiceUnitTests
         return (fileName, Encoding.UTF8.GetString(output.ToArray()));
     }
 
-    private ExportService CreateService(int? maxRows = null)
+    private ExportService CreateService(int? maxRows = null, IUnitOfWork? uow = null)
     {
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(maxRows.HasValue
@@ -359,7 +507,7 @@ public class ExportServiceUnitTests
             .Build();
 
         return new ExportService(
-            _uow.Object, _properties.Object, _tenants.Object, _units.Object, _leases.Object,
+            uow ?? _uow.Object, _properties.Object, _tenants.Object, _units.Object, _leases.Object,
             _payments.Object, _maintenance.Object, _audit.Object, configuration);
     }
 }
