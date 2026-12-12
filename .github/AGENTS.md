@@ -11,8 +11,8 @@ user's request first, preserve unrelated work, and keep each change focused.
 - `backend/rental-management.sln` — API and test projects.
 - `backend/Directory.Packages.props` — centrally managed NuGet package versions.
 - `frontend/src` — React + TypeScript application, Redux Toolkit store, RTK
-  Query services, pages (including the tenant portal), components, and shared
-  utilities.
+  Query services, pages (including the tenant portal and documents), shared
+  components, and utilities.
 - `frontend/src/types/api.generated.ts` — generated client types from the API
   OpenAPI document.
 - `frontend/src/stories` — Storybook stories; `frontend/.storybook` contains
@@ -20,12 +20,14 @@ user's request first, preserve unrelated work, and keep each change focused.
 - `frontend/tests` — Playwright end-to-end, accessibility, and visual specs.
 - `frontend/src/**/*.test.*` — Vitest unit tests.
 - `docs/tenant-portal.md` — tenant invitation operations, email and
-  account-recovery configuration, and accrued-rent rules.
+  account-recovery configuration, lease agreements and digital signing, and
+  accrued-rent rules.
 - `.github/workflows/ci.yml` and `pr.yml` — push/scheduled/manual and PR
   entrypoints; both call the shared `validate.yml` workflow. CI on `main` also
   publishes `sha-<commit>` images and release metadata.
-- `.github/workflows/validate.yml` — backend, frontend, YAML/ShellCheck, and
-  container validation; uploads frontend, Storybook, and backend artifacts.
+- `.github/workflows/validate.yml` — backend, frontend, three-shard Playwright
+  E2E, YAML/ShellCheck, and container validation; uploads frontend, Storybook,
+  and backend artifacts.
 - `.github/workflows/publish-images.yml` — reusable API/frontend image build,
   push, digest scan, and digest output workflow.
 - `.github/workflows/verify-release-tag.yml` — reusable SemVer, annotated-tag,

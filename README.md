@@ -81,6 +81,7 @@ Docker Compose, Nginx serves the SPA and proxies it to the API.
 The system allows managing properties, units, tenants, leases, payments, and maintenance requests.  
 It supports authentication with JWT and role-based authorization for Admin, Manager, Staff, and Tenant.  
 Tenants join the self-service portal only through a single-use staff invitation; public registration is disabled.  
+Lease agreements are generated in-app from built-in templates (no uploads) and signed electronically in the tenant portal — see [`docs/tenant-portal.md`](docs/tenant-portal.md).
 Audit logging is included for important actions, and data is validated both on the backend (FluentValidation) and frontend. See [`docs/tenant-portal.md`](docs/tenant-portal.md) for invitation operations, email/recovery configuration, and accrued-rent rules.
 
 ## CI/CD and deployment
@@ -162,7 +163,10 @@ Compose, `app.db` and `logs.db` persist in separate named volumes
   Manage tenant records and search by name or email. Tenants gain portal access only by accepting a staff invitation.
 
 - **Tenant portal**  
-  Tenants can view their profile, leases, payment history, and accrued rent, and submit maintenance requests against an active lease. All tenant data is resolved server-side from the authenticated account.
+  Tenants can view their profile, leases, paged payment/maintenance history, and accrued rent, review and sign lease agreements, and submit maintenance requests against an active lease. All tenant data is resolved server-side from the authenticated account.
+
+- **Documents & digital leases**  
+  Staff generate agreements from leases using built-in templates (no uploads), edit drafts, issue them for tenant signature, renew signed/expired agreements, and void with a reason. PDFs are generated in-app, stored with their SHA-256 hash in SQLite, and access is enforced by the API (tenant ownership checks included).
 
 - **Leases**  
   Create leases between tenants and units, track rent, deposit, and active status.
@@ -177,11 +181,11 @@ Compose, `app.db` and `logs.db` persist in separate named volumes
   Admins can view audit trails of actions performed in the system.
 
 - **Frontend UI**  
-  Responsive design with TailwindCSS, navigation via navbar and sidebar, protected routes, role-based gating of components, and small reusable UI pieces. Admin lists use page-specific filter dialogs, open add/edit dialogs from their toolbars and rows, and default to newest-first order.
+  Responsive design with TailwindCSS, navigation via navbar and sidebar, protected routes, role-based gating of components, and small reusable UI pieces. Admin lists use page-specific filter dialogs, open add/edit dialogs from their toolbars and rows, and default to newest-first order. Subtle CSS animations (route/dashboard entrances, modal and toast motion, KPI count transitions) respect `prefers-reduced-motion`, and the navbar shows a live IST clock.
 
 - **List state and bulk actions**: Filters, sorting, and pagination are stored in the URL. Rows support selection, bulk delete/status changes, and inline lease activation.
 - **Global search**: The command palette searches sections and records, then deep-links to the matching editor.
-- **Analytics and exports**: The dashboard shows occupancy, revenue trends, expiring leases, and maintenance status. Filtered lists can be exported as CSV.
+- **Analytics and exports**: The dashboard shows occupancy, revenue trends, expiring leases, and maintenance status, with aggregates computed in SQL. Filtered lists can be exported as CSV (streamed, row-limited via `Exports:MaxRows`, and formula-injection protected).
 - **Quality gates**: Playwright covers accessibility and visual regression, and CI checks that committed API types match the backend OpenAPI document.
 
 ## Authentication & Roles
@@ -218,6 +222,7 @@ The backend exposes REST endpoints for authentication, tenant invitations, the t
 | Audit logs              | `/api/admin/audit`        |
 | Tenant invitations      | `/api/tenant-invitations` |
 | Tenant self-service     | `/api/tenant-portal`      |
+| Lease agreements        | `/api/documents`          |
 
 </details>
 
@@ -231,13 +236,14 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 - Docker Compose overrides the log database path to `/logs/logs.db` and persists it in the separate `rental-logs` named volume.
 - `GET /health/logging` reports whether the SQLite log database is readable and returns a degraded status when it reaches 80% of the configured cap.
 - On startup, the application seeds default data including an admin account and sample records.
-- Entities include `User`, `Property`, `Unit`, `Tenant`, `Lease`, `Payment`, `MaintenanceRequest`, `TenantInvitation`, and `PasswordResetToken`.
+- Entities include `User`, `Property`, `Unit`, `Tenant`, `Lease`, `Payment`, `MaintenanceRequest`, `TenantInvitation`, `PasswordResetToken`, and `LeaseAgreement` (generated PDFs stored as blobs with their SHA-256 hash).
+- SQLite runs in WAL mode with a 5s busy timeout (EF Core provider defaults plus a connection interceptor), and query indexes cover the dashboard, payment-history, lease, maintenance, audit, and agreement access patterns. Avoid loading unnecessary columns (for example, agreement metadata reads exclude the PDF blob).
 
 ## Frontend
 
 - Built with **React** and **TypeScript**.
 - Uses **Redux Toolkit** for state management and **RTK Query** for API calls.
-- Features include login, invitation acceptance, password recovery, protected routes, dashboards, the tenant portal, and CRUD pages for all main entities.
+- Features include login, invitation acceptance, password recovery, protected routes, dashboards, the tenant portal, document management with digital signing, and CRUD pages for all main entities.
 - Role-based UI components hide or show features based on the logged-in user’s role.
 - Styled with **TailwindCSS**, ensuring clean and accessible UI.
 - Component stories live in `frontend/src/stories/`; run `npm run storybook` to open them locally, or browse the [hosted Storybook](https://rental-management-storybook.netlify.app).

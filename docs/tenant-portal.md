@@ -204,13 +204,14 @@ Example: a lease starting 16 January at 3,100/month accrues 1,600 for January
 
 ## Authorization surface
 
-| Area         | Tenant endpoints                          | Staff equivalents                      |
-| ------------ | ----------------------------------------- | -------------------------------------- |
-| Profile      | `GET/PUT /api/tenant-portal/profile`      | `GET/PUT /api/tenants/{id}`            |
-| Leases       | `GET /api/tenant-portal/leases`           | `GET /api/leases`                      |
-| Payments     | `GET /api/tenant-portal/payments`         | `GET /api/payments`                    |
-| Accrued rent | `GET /api/tenant-portal/rent-summary`     | Not exposed as a tenant balance        |
-| Maintenance  | `GET/POST /api/tenant-portal/maintenance` | `GET/POST/PUT/DELETE /api/maintenance` |
+| Area         | Tenant endpoints                                                                                      | Staff equivalents                                                                                 |
+| ------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Profile      | `GET/PUT /api/tenant-portal/profile`                                                                  | `GET/PUT /api/tenants/{id}`                                                                       |
+| Leases       | `GET /api/tenant-portal/leases`                                                                       | `GET /api/leases`                                                                                 |
+| Payments     | `GET /api/tenant-portal/payments` (paged)                                                             | `GET /api/payments`                                                                               |
+| Accrued rent | `GET /api/tenant-portal/rent-summary`                                                                 | Not exposed as a tenant balance                                                                   |
+| Maintenance  | `GET/POST /api/tenant-portal/maintenance` (paged)                                                     | `GET/POST/PUT/DELETE /api/maintenance`                                                            |
+| Agreements   | `GET /api/tenant-portal/agreements` (paged), `GET .../{id}`, `GET .../{id}/pdf`, `POST .../{id}/sign` | `GET/POST/PUT /api/documents`, `POST .../issue`, `POST .../void`, `POST .../renew`, `GET .../pdf` |
 
 Tenant maintenance creation derives the tenant from the account and validates
 that the unit belongs to one of the tenant's currently active leases. Tenant
@@ -223,6 +224,13 @@ The feature ships with EF Core migrations:
 1. `TenantAccountsAndInvitations` adds the nullable `Tenant.UserId` link,
    uniqueness indexes, and the `TenantInvitations` table.
 2. `AccountRecoveryTokens` adds the `PasswordResetTokens` table and indexes.
+3. `UseArgon2IdPasswordHashes` upgrades password storage to Argon2id.
+4. `HardenSessionsAndLeaseTermination` adds session/security-stamp and
+   lease-termination support.
+5. `AddQueryIndexes` adds the dashboard/payment/lease/maintenance/audit query
+   indexes (replacing redundant single-column FK indexes with composites).
+6. `AddLeaseAgreements` adds the `LeaseAgreements` table (snapshot terms,
+   PDF blob + hash, signature lifecycle fields) and its indexes.
 
 Startup applies migrations before seeding, so a normal deployment performs the
 schema update. Before upgrading production:
@@ -249,7 +257,9 @@ dotnet build backend/rental-management.sln --configuration Release
 cd frontend && npm run build
 ```
 
-The automated suites cover invitation acceptance, replay, resend, and
-revocation, disabled public registration, cross-tenant access, forged IDs,
-recovery enumeration and replay, maintenance eligibility, rent accrual
-boundaries, and tenant/staff navigation.
+The automated suites cover invitation acceptance, replay, resend, revocation,
+and duplicate-creation conflicts (including concurrent creates), disabled
+public registration, cross-tenant access, forged IDs, recovery enumeration
+and replay, agreement generation/signing/expiry/renewal lifecycle rules,
+maintenance eligibility, rent accrual boundaries, tenant/staff navigation,
+and paged portal histories.
