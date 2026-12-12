@@ -8,7 +8,11 @@ test.describe("Command palette", () => {
 
     const palette = page.getByRole("dialog", { name: "Command palette" });
     await palette.getByRole("textbox", { name: "Search commands" }).fill("audit");
-    await expect(palette.getByRole("option", { name: /Audit/ })).toBeVisible();
+    const auditOption = palette.getByRole("option", { name: /Audit/ });
+    await expect(auditOption).toBeVisible();
+    // The filter is applied via a deferred value; only press Enter once Audit
+    // is the active option, otherwise Enter would select the first command.
+    await expect(auditOption).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
 
     await expect(page).toHaveURL(/\/admin\/audit$/);

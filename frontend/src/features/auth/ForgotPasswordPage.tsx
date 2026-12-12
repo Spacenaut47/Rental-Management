@@ -33,8 +33,8 @@ export default function ForgotPasswordPage() {
       }
     >
       {submitted ? (
-        <div className="space-y-3 text-sm text-slate-700">
-          <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-700">
+        <div className="space-y-3 text-sm text-ink-soft">
+          <p role="status" className="rounded-lg bg-success-soft px-3 py-2 text-success-dark">
             If an account matches, a password reset link has been sent. The link expires soon and
             can only be used once.
           </p>
@@ -59,7 +59,10 @@ export default function ForgotPasswordPage() {
           </div>
 
           {error ? (
-            <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p
+              role="alert"
+              className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-dark"
+            >
               {getErrorMessage(error, "The reset request could not be sent.")}
             </p>
           ) : null}

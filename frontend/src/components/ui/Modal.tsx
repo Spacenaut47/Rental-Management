@@ -46,7 +46,7 @@ export default function Modal({ open, title, onClose, children, wide = false }: 
   return createPortal(
     <div
       role="presentation"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -66,7 +66,7 @@ export default function Modal({ open, title, onClose, children, wide = false }: 
             type="button"
             aria-label="Close dialog"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-lg p-1.5 text-muted transition hover:bg-surface-muted hover:text-ink-soft"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>

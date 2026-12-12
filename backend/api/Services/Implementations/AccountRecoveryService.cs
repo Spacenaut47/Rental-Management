@@ -122,6 +122,9 @@ public class AccountRecoveryService : IAccountRecoveryService
         reset.User.LegacyPasswordHash = [];
         reset.User.LegacyPasswordSalt = [];
         reset.User.UpdatedAt = now;
+        // Rotate the security stamp so access tokens issued before the reset
+        // are rejected by the JWT bearer handler.
+        reset.User.SecurityStamp = Guid.NewGuid().ToString("N");
         _uow.Users.Update(reset.User);
 
         reset.UsedAtUtc = now;

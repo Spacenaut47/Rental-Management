@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Mail;
+using System.Text.Json;
 using backend.Services.Interfaces;
 
 namespace backend.Services.Implementations;
@@ -26,6 +27,55 @@ public class LoggingEmailSender : IEmailSender
             to,
             subject);
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// Test-only transport that writes outbound messages to a local directory so
+/// end-to-end tests can follow delivered links. It is registered only in the
+/// Development environment when Email:TestSinkDirectory is configured, so it is
+/// never active in a deployed environment.
+/// </summary>
+public class FileEmailSender : IEmailSender
+{
+    private readonly string _directory;
+    private readonly ILogger<FileEmailSender> _logger;
+
+    public FileEmailSender(IConfiguration configuration, ILogger<FileEmailSender> logger)
+    {
+        _directory = configuration["Email:TestSinkDirectory"]
+            ?? throw new InvalidOperationException("Email:TestSinkDirectory must be configured.");
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    public async Task SendAsync(
+        string to,
+        string subject,
+        string body,
+        CancellationToken cancellationToken = default)
+    {
+        Directory.CreateDirectory(_directory);
+
+        var path = Path.Combine(
+            _directory,
+            $"{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}.json");
+        var temporaryPath = $"{path}.tmp";
+        var payload = JsonSerializer.Serialize(new
+        {
+            to,
+            subject,
+            body,
+            sentAtUtc = DateTime.UtcNow
+        });
+
+        await File.WriteAllTextAsync(temporaryPath, payload, cancellationToken);
+        File.Move(temporaryPath, path);
+
+        // Never log the body: it contains a single-use link.
+        _logger.LogInformation(
+            "Captured {Subject} for {Recipient} in the email test sink.",
+            subject,
+            to);
     }
 }
 

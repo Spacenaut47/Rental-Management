@@ -47,7 +47,7 @@ export default function ResetPasswordPage() {
           </Link>
         }
       >
-        <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <p role="alert" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning-dark">
           This reset link is missing a token. Request a new one from the sign-in page.
         </p>
       </AuthShell>
@@ -65,7 +65,7 @@ export default function ResetPasswordPage() {
           </Link>
         }
       >
-        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+        <p role="status" className="rounded-lg bg-success-soft px-3 py-2 text-sm text-success-dark">
           Sign in with your new password.
         </p>
       </AuthShell>
@@ -113,12 +113,12 @@ export default function ResetPasswordPage() {
           />
         </div>
 
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-muted">
           Use at least 8 characters with uppercase, lowercase, a digit, and a special character.
         </p>
 
         {clientIssues.length > 0 && (newPassword || confirmPassword) ? (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          <div className="rounded-lg border border-warning-line bg-warning-soft px-3 py-2 text-sm text-warning-dark">
             {clientIssues.map((message) => (
               <div key={message}>{message}</div>
             ))}
@@ -126,7 +126,7 @@ export default function ResetPasswordPage() {
         ) : null}
 
         {error ? (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-dark">
             {getErrorMessage(error, "The password could not be reset.")}
           </p>
         ) : null}

@@ -22,11 +22,13 @@ public class PropertyService : IPropertyService
 
     private readonly IUnitOfWork _uow;
     private readonly IMapper _mapper;
+    private readonly IAuditLogService _audit;
 
-    public PropertyService(IUnitOfWork uow, IMapper mapper)
+    public PropertyService(IUnitOfWork uow, IMapper mapper, IAuditLogService audit)
     {
         _uow = uow ?? throw new ArgumentNullException(nameof(uow));
         _mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
+        _audit = audit ?? throw new ArgumentNullException(nameof(audit));
     }
 
     public async Task<PagedResult<PropertyReadDto>> GetAllAsync(
@@ -65,19 +67,38 @@ public class PropertyService : IPropertyService
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<PropertyReadDto> CreateAsync(PropertyCreateDto dto, CancellationToken cancellationToken = default)
+    public async Task<PropertyReadDto> CreateAsync(
+        PropertyCreateDto dto,
+        string actor,
+        CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
+
         var entity = _mapper.Map<Property>(dto);
         await _uow.Properties.AddAsync(entity, cancellationToken);
         await _uow.SaveChangesAsync(cancellationToken);
+        await _audit.WriteAsync(
+            actor,
+            "Created",
+            nameof(Property),
+            entity.Id,
+            $"Property {entity.Name} ({entity.City}, {entity.State})",
+            cancellationToken);
+
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
+
         return _mapper.Map<PropertyReadDto>(entity);
     }
 
     public async Task<PropertyReadDto?> UpdateAsync(
         int id,
         PropertyUpdateDto dto,
+        string actor,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
+
         var existing = await _uow.Properties.GetByIdAsync(id, cancellationToken);
         if (existing is null) return null;
 
@@ -85,13 +106,25 @@ public class PropertyService : IPropertyService
         existing.UpdatedAt = DateTime.UtcNow;
 
         _uow.Properties.Update(existing);
-        await _uow.SaveChangesAsync(cancellationToken);
+        await _uow.SaveChangesWithAuditAsync(
+            _audit,
+            actor,
+            "Updated",
+            nameof(Property),
+            existing.Id,
+            $"Property {existing.Name} ({existing.City}, {existing.State}) updated",
+            cancellationToken);
+
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
 
         return _mapper.Map<PropertyReadDto>(existing);
     }
 
-    public async Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteAsync(int id, string actor, CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
+
         var existing = await _uow.Properties.GetByIdAsync(id, cancellationToken);
         if (existing is null) return false;
 
@@ -105,7 +138,18 @@ public class PropertyService : IPropertyService
             throw new InvalidOperationException("Cannot delete a property with maintenance requests.");
 
         _uow.Properties.Remove(existing);
-        await _uow.SaveChangesAsync(cancellationToken);
+        await _uow.SaveChangesWithAuditAsync(
+            _audit,
+            actor,
+            "Deleted",
+            nameof(Property),
+            id,
+            $"Property {existing.Name} deleted",
+            cancellationToken);
+
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
+
         return true;
     }
 }

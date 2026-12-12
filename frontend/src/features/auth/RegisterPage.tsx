@@ -15,7 +15,7 @@ export default function RegisterPage() {
         </>
       }
     >
-      <div className="space-y-3 text-sm text-slate-600">
+      <div className="space-y-3 text-sm text-muted">
         <p>
           For your security, public registration is disabled. Use the single-use link in your
           invitation email to choose a username and password.

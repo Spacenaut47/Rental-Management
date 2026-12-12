@@ -20,7 +20,7 @@ export default function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <Modal open={open} title={title} onClose={onCancel}>
-      <p className="text-sm leading-relaxed text-slate-600">{message}</p>
+      <p className="text-sm leading-relaxed text-muted">{message}</p>
       <div className="form-actions">
         <Button variant="secondary" type="button" onClick={onCancel}>
           Cancel

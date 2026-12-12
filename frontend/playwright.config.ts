@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { emailSinkDirectory } from "./tests/emailSink";
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:5173";
 const backendURL = process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5180";
@@ -6,7 +7,7 @@ const backendURL = process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5180"
 export default defineConfig({
   testDir: "./tests",
   fullyParallel: true,
-  workers: process.env.CI ? 10 : 8,
+  workers: process.env.CI ? 2 : 8,
   forbidOnly: true,
   retries: process.env.CI ? 1 : 0,
   timeout: 120_000,
@@ -14,7 +15,7 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL,
-    trace: "retain-on-failure",
+    trace: process.env.CI ? "on-first-retry" : "retain-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
@@ -25,7 +26,10 @@ export default defineConfig({
       timeout: 120_000,
       env: {
         ...process.env,
+        ASPNETCORE_ENVIRONMENT: "Development",
         RateLimiting__LoginPermitsPerMinute: "200",
+        Email__PortalBaseUrl: baseURL,
+        Email__TestSinkDirectory: emailSinkDirectory,
       },
     },
     {

@@ -8,9 +8,9 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const variants: Record<Variant, string> = {
   primary: "bg-brand text-white ring-1 ring-brand/10 hover:bg-brand-dark",
-  secondary: "bg-surface text-slate-700 ring-1 ring-line hover:bg-slate-50",
-  danger: "bg-red-600 text-white hover:bg-red-700",
-  ghost: "bg-transparent text-slate-700 shadow-none hover:bg-slate-100",
+  secondary: "bg-surface text-ink-soft ring-1 ring-line hover:bg-surface-muted",
+  danger: "bg-danger text-white hover:bg-danger-dark",
+  ghost: "bg-transparent text-ink-soft shadow-none hover:bg-surface-muted",
 };
 
 export default function Button({ variant = "primary", className = "", ...props }: ButtonProps) {

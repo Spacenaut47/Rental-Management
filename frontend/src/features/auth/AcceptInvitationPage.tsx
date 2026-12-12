@@ -77,7 +77,7 @@ export default function AcceptInvitationPage() {
           </Link>
         }
       >
-        <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <p role="alert" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning-dark">
           This invitation link is missing a token. Ask your property manager to resend it.
         </p>
       </AuthShell>
@@ -87,7 +87,7 @@ export default function AcceptInvitationPage() {
   if (validating) {
     return (
       <AuthShell title="Checking invitation" subtitle="This will only take a moment.">
-        <p role="status" className="text-sm text-slate-600">
+        <p role="status" className="text-sm text-muted">
           Validating your invitation...
         </p>
       </AuthShell>
@@ -105,10 +105,10 @@ export default function AcceptInvitationPage() {
           </Link>
         }
       >
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-dark">
           {getErrorMessage(validationError, "Invitation is invalid or has expired.")}
         </p>
-        <p className="mt-3 text-sm text-slate-600">
+        <p className="mt-3 text-sm text-muted">
           Ask your property manager to send a new invitation.
         </p>
       </AuthShell>
@@ -170,12 +170,12 @@ export default function AcceptInvitationPage() {
           />
         </div>
 
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-muted">
           Use at least 8 characters with uppercase, lowercase, a digit, and a special character.
         </p>
 
         {submitted && clientIssues.length > 0 ? (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          <div className="rounded-lg border border-warning-line bg-warning-soft px-3 py-2 text-sm text-warning-dark">
             {clientIssues.map((message) => (
               <div key={message}>{message}</div>
             ))}
@@ -183,7 +183,7 @@ export default function AcceptInvitationPage() {
         ) : null}
 
         {error ? (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-dark">
             {serverError}
           </p>
         ) : null}
