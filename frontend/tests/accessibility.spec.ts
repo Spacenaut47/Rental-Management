@@ -314,7 +314,7 @@ test.describe("Accessibility", () => {
 
     await page.goto("/reset-password?token=test-token");
     await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
-    await page.getByLabel("New password").fill("short");
+    await page.getByLabel("New password", { exact: true }).fill("short");
     await expect(page.getByText("Password must be at least 8 characters.")).toBeVisible();
     await expectNoSeriousViolations(page, "Reset password form with validation issues");
   });
@@ -337,8 +337,8 @@ test.describe("Accessibility", () => {
     await uiLogin(page);
     await page.goto("/invitations");
     await page.locator("#invitation-tenant").selectOption(String(tenant.id));
-    await page.getByRole("button", { name: "Send invitation" }).click();
-    await expect(page.getByLabel("Invitation link")).toBeVisible();
+    await page.getByRole("button", { name: "Send invitation", exact: true }).click();
+    await expect(page.getByLabel("Invitation link", { exact: true })).toBeVisible();
     await expectNoSeriousViolations(page, "Invitations page with issued link panel");
   });
 

@@ -108,7 +108,7 @@ test.describe("Tenant portal", () => {
     const history = page.getByRole("heading", { name: "Payment history" });
     await expect(history).toBeVisible();
     await expect(page.getByText(payment.reference)).toBeVisible();
-    await expect(page.getByText("$432.50")).toBeVisible();
+    await expect(page.locator("tr", { hasText: payment.reference })).toContainText("$432.50");
   });
 
   test("cannot submit maintenance for an expired lease", async ({ page, request }) => {

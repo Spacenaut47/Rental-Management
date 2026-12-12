@@ -107,9 +107,7 @@ test.describe("Rent lifecycle", () => {
 
   test("overpayment becomes credit rather than a negative balance", async ({ request }) => {
     const start = firstOfMonthUtc(new Date());
-    const end = new Date(
-      Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1),
-    ).toISOString();
+    const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
     const { adminToken, account, lease } = await portalFixture(
       request,
       start.toISOString(),
@@ -128,9 +126,7 @@ test.describe("Rent lifecycle", () => {
 
   test("tenant portal shows the balance and recorded payments", async ({ page, request }) => {
     const start = firstOfMonthUtc(new Date());
-    const end = new Date(
-      Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1),
-    ).toISOString();
+    const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
     const { adminToken, account, lease } = await portalFixture(
       request,
       start.toISOString(),

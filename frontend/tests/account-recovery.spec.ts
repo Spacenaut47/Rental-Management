@@ -62,7 +62,7 @@ test.describe.serial("Account recovery", () => {
 
     await page.goto(`/reset-password?token=${encodeURIComponent(token)}`);
     await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
-    await page.getByLabel("New password").fill(newPassword);
+    await page.getByLabel("New password", { exact: true }).fill(newPassword);
     await page.getByLabel("Confirm new password").fill(newPassword);
     await page.getByRole("button", { name: "Save new password" }).click();
 
@@ -100,7 +100,7 @@ test.describe.serial("Account recovery", () => {
     expect((await replay.json()).detail).toBe("Password reset link is invalid or has expired.");
 
     await page.goto(`/reset-password?token=${encodeURIComponent(token)}`);
-    await page.getByLabel("New password").fill("Another@12345");
+    await page.getByLabel("New password", { exact: true }).fill("Another@12345");
     await page.getByLabel("Confirm new password").fill("Another@12345");
     await page.getByRole("button", { name: "Save new password" }).click();
     await expect(page.getByRole("alert")).toContainText(
@@ -156,10 +156,10 @@ test.describe.serial("Account recovery", () => {
     await expect(page.getByRole("link", { name: "Request a new link" })).toBeVisible();
 
     await page.goto("/reset-password?token=some-token");
-    await page.getByLabel("New password").fill(newPassword);
+    await page.getByLabel("New password", { exact: true }).fill(newPassword);
     await page.getByLabel("Confirm new password").fill("Different@12345");
     await expect(page.getByText("Passwords do not match.")).toBeVisible();
-    await page.getByLabel("New password").fill("short");
+    await page.getByLabel("New password", { exact: true }).fill("short");
     await expect(page.getByText("Password must be at least 8 characters.")).toBeVisible();
   });
 

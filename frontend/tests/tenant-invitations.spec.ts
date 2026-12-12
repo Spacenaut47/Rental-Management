@@ -19,13 +19,13 @@ test.describe("Tenant invitations", () => {
     await uiLogin(page);
     await page.goto("/invitations");
     await page.locator("#invitation-tenant").selectOption(String(tenant.id));
-    await page.getByRole("button", { name: "Send invitation" }).click();
+    await page.getByRole("button", { name: "Send invitation", exact: true }).click();
 
     await expect(page.getByText("Invitation created.")).toBeVisible();
     await expect(
       page.getByRole("heading", { name: `Invitation link for ${tenant.email}` }),
     ).toBeVisible();
-    const link = page.getByLabel("Invitation link");
+    const link = page.getByLabel("Invitation link", { exact: true });
     await expect(link).toHaveValue(/\/accept-invitation\?token=.+/);
     await expect(page.getByRole("button", { name: "Copy link" })).toBeVisible();
 
@@ -50,7 +50,7 @@ test.describe("Tenant invitations", () => {
     await expect(
       page.getByText("Invitation reissued. The previous link no longer works."),
     ).toBeVisible();
-    const newUrl = await page.getByLabel("Invitation link").inputValue();
+    const newUrl = await page.getByLabel("Invitation link", { exact: true }).inputValue();
     const newToken = new URL(newUrl).searchParams.get("token");
     expect(newToken).toBeTruthy();
     expect(newToken).not.toBe(signup.invitation.token);
