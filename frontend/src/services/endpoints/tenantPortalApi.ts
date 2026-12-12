@@ -1,4 +1,6 @@
 import { baseApi } from "../baseApi";
+import type { LeaseAgreement } from "./documentsApi";
+import { queryString } from "../../types/paging";
 
 export interface TenantProfile {
   tenantId: number;
@@ -90,21 +92,45 @@ export const tenantPortalApi = baseApi.injectEndpoints({
       query: () => ({ url: "/tenant-portal/leases" }),
       providesTags: [{ type: "Lease", id: "PORTAL" }],
     }),
-    getTenantPayments: build.query<TenantPayment[], void>({
-      query: () => ({ url: "/tenant-portal/payments" }),
+    getTenantPayments: build.query<TenantPayment[], { page?: number; pageSize?: number } | void>({
+      query: (params) => ({
+        url: `/tenant-portal/payments${params ? queryString(params) : ""}`,
+      }),
       providesTags: [{ type: "Payment", id: "PORTAL" }],
     }),
     getTenantRentSummary: build.query<TenantRentSummary[], void>({
       query: () => ({ url: "/tenant-portal/rent-summary" }),
       providesTags: [{ type: "Payment", id: "RENT" }],
     }),
-    getTenantMaintenance: build.query<TenantMaintenance[], void>({
-      query: () => ({ url: "/tenant-portal/maintenance" }),
+    getTenantMaintenance: build.query<
+      TenantMaintenance[],
+      { page?: number; pageSize?: number } | void
+    >({
+      query: (params) => ({
+        url: `/tenant-portal/maintenance${params ? queryString(params) : ""}`,
+      }),
       providesTags: [{ type: "Maintenance", id: "PORTAL" }],
     }),
     createTenantMaintenance: build.mutation<TenantMaintenance, TenantMaintenanceCreate>({
       query: (body) => ({ url: "/tenant-portal/maintenance", method: "POST", body }),
       invalidatesTags: [{ type: "Maintenance", id: "PORTAL" }],
+    }),
+    getTenantAgreements: build.query<LeaseAgreement[], string | void>({
+      query: (status) => ({
+        url: `/tenant-portal/agreements${status ? queryString({ status }) : ""}`,
+      }),
+      providesTags: [{ type: "Document" as const, id: "PORTAL" }],
+    }),
+    signTenantAgreement: build.mutation<
+      LeaseAgreement,
+      { id: number; signerName: string; consent: boolean }
+    >({
+      query: ({ id, signerName, consent }) => ({
+        url: `/tenant-portal/agreements/${id}/sign`,
+        method: "POST",
+        body: { signerName, consent },
+      }),
+      invalidatesTags: [{ type: "Document" as const, id: "PORTAL" }],
     }),
   }),
 });
@@ -117,4 +143,6 @@ export const {
   useGetTenantRentSummaryQuery,
   useGetTenantMaintenanceQuery,
   useCreateTenantMaintenanceMutation,
+  useGetTenantAgreementsQuery,
+  useSignTenantAgreementMutation,
 } = tenantPortalApi;

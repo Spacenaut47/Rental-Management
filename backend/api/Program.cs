@@ -53,6 +53,7 @@ builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddDbContext<AppDbContext>(opt =>
 {
     opt.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=app.db;");
+    opt.AddInterceptors(new SqlitePragmaConnectionInterceptor());
 });
 
 
@@ -183,6 +184,7 @@ builder.Services.AddScoped<ISearchService, SearchService>();
 builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddScoped<ITenantInvitationService, TenantInvitationService>();
 builder.Services.AddScoped<ITenantPortalService, TenantPortalService>();
+builder.Services.AddScoped<ILeaseAgreementService, LeaseAgreementService>();
 builder.Services.AddScoped<IAccountRecoveryService, AccountRecoveryService>();
 var emailSinkDirectory = builder.Configuration["Email:TestSinkDirectory"];
 if (!string.IsNullOrWhiteSpace(emailSinkDirectory))

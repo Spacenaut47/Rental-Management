@@ -47,11 +47,15 @@ public class DashboardService : IDashboardService
         var to = today.AddDays(1);
         var previousFrom = from.AddDays(-days);
 
-        var payments = await _uow.GetRepository<Payment>().Query().AsNoTracking()
+        // Aggregate daily totals in SQL (one row per day) instead of
+        // materializing every payment in the window.
+        var dailyRows = await _uow.GetRepository<Payment>().Query().AsNoTracking()
             .Where(p => p.PaidOnUtc >= from && p.PaidOnUtc < to)
+            .GroupBy(p => p.PaidOnUtc.Date)
+            .Select(g => new { Date = g.Key, Total = g.Sum(p => p.Amount) })
             .ToListAsync(cancellationToken);
 
-        var collected = payments.Sum(p => p.Amount);
+        var collected = dailyRows.Sum(r => r.Total);
         var previousCollected = await _uow.GetRepository<Payment>().Query().AsNoTracking()
             .Where(p => p.PaidOnUtc >= previousFrom && p.PaidOnUtc < from)
             .SumAsync(p => (decimal?)p.Amount, cancellationToken) ?? 0m;
@@ -74,9 +78,7 @@ public class DashboardService : IDashboardService
         var leasesExpiringSoon = await activeLeases
             .CountAsync(l => l.EndDateUtc <= now.AddDays(30), cancellationToken);
 
-        var dailyTotals = payments
-            .GroupBy(p => p.PaidOnUtc.Date)
-            .ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
+        var dailyTotals = dailyRows.ToDictionary(r => r.Date, r => r.Total);
 
         var revenueTrend = Enumerable.Range(0, days)
             .Select(offset =>
@@ -90,14 +92,16 @@ public class DashboardService : IDashboardService
             })
             .ToList();
 
-        var statuses = await _uow.GetRepository<MaintenanceRequest>().Query().AsNoTracking()
-            .Select(m => m.Status)
+        // Count per status in SQL; only the (few) groups materialize. Sorting
+        // by status name happens over that tiny result to preserve ordering.
+        var statusCounts = await _uow.GetRepository<MaintenanceRequest>().Query().AsNoTracking()
+            .GroupBy(m => m.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToListAsync(cancellationToken);
 
-        var maintenanceByStatus = statuses
-            .GroupBy(status => status.ToString())
-            .OrderBy(group => group.Key, StringComparer.Ordinal)
-            .Select(group => new StatusCountDto { Status = group.Key, Count = group.Count() })
+        var maintenanceByStatus = statusCounts
+            .Select(g => new StatusCountDto { Status = g.Status.ToString(), Count = g.Count })
+            .OrderBy(dto => dto.Status, StringComparer.Ordinal)
             .ToList();
 
         return new DashboardAnalyticsDto

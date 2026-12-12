@@ -63,6 +63,40 @@ const maintenance = {
   createdAtUtc: "2026-03-10T00:00:00Z",
 };
 
+const pendingAgreement = {
+  id: 9,
+  leaseId: 7,
+  tenantId: 3,
+  propertyId: 2,
+  unitId: 11,
+  status: "PendingSignature",
+  version: 1,
+  propertyName: "Alpha",
+  unitNumber: "1A",
+  tenantName: "Test Tenant",
+  tenantEmail: "tenant@test.local",
+  startDateUtc: "2026-01-01T00:00:00Z",
+  endDateUtc: "2026-12-31T00:00:00Z",
+  monthlyRent: 1000,
+  securityDeposit: 1000,
+  paymentDueDay: 1,
+  termsText: "Terms",
+  contentSha256: "abc123",
+  issuedAtUtc: "2026-03-01T00:00:00Z",
+  expiresAtUtc: "2026-03-31T00:00:00Z",
+  managerSignerName: "admin",
+  managerSignedAtUtc: "2026-03-01T00:00:00Z",
+  tenantSignerName: null,
+  tenantSignedAtUtc: null,
+  tenantConsentText: null,
+  tenantConsentAtUtc: null,
+  voidedAtUtc: null,
+  voidReason: null,
+  createdBy: "admin",
+  createdAtUtc: "2026-03-01T00:00:00Z",
+  updatedAtUtc: null,
+};
+
 function stubPortal(overrides: Record<string, unknown> = {}) {
   return stubApi({
     "/api/tenant-portal/profile": profile,
@@ -70,6 +104,9 @@ function stubPortal(overrides: Record<string, unknown> = {}) {
     "/api/tenant-portal/payments": [payment],
     "/api/tenant-portal/rent-summary": [rentSummary],
     "/api/tenant-portal/maintenance": [maintenance],
+    // Sign route must precede the list prefix so prefix matching picks it.
+    "/api/tenant-portal/agreements/9/sign": { ...pendingAgreement, status: "Signed" },
+    "/api/tenant-portal/agreements": [pendingAgreement],
     ...overrides,
   });
 }
@@ -89,7 +126,8 @@ describe("TenantPortalPage", () => {
     renderPage();
 
     expect(await screen.findByText("Test Tenant")).toBeInTheDocument();
-    expect(screen.getAllByText(/Alpha · Unit 1A/)).toHaveLength(2);
+    // Lease card, agreements section, and maintenance request context.
+    expect(screen.getAllByText(/Alpha · Unit 1A/)).toHaveLength(3);
     expect(screen.getByText("$500.00")).toBeInTheDocument();
     expect(screen.getByText("REF-1")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Leaking tap" })).toBeInTheDocument();
@@ -135,6 +173,25 @@ describe("TenantPortalPage", () => {
     expect(
       screen.getByText("A request can be submitted when you have an active lease."),
     ).toBeInTheDocument();
+  });
+
+  it("lets the tenant review and sign a pending agreement", async () => {
+    stubPortal();
+    const { user } = renderPage();
+
+    expect(await screen.findByText("Pending signature")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sign agreement 9" }));
+
+    // Signer name is prefilled from the profile.
+    expect(screen.getByLabelText("Type your full name to sign")).toHaveValue("Test Tenant");
+    const signButton = screen.getByRole("button", { name: "Sign electronically" });
+    expect(signButton).toBeDisabled();
+
+    await user.click(screen.getByRole("checkbox"));
+    expect(signButton).toBeEnabled();
+    await user.click(signButton);
+
+    expect(await screen.findByText(/Agreement signed\. Thank you/)).toBeInTheDocument();
   });
 
   it("shows error states when the portal API fails", async () => {
