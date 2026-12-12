@@ -131,7 +131,8 @@ test.describe("Authorization matrix", () => {
     const payments = await (
       await request.get("/api/tenant-portal/payments", { headers: headersA })
     ).json();
-    expect(payments.map((payment: { id: number }) => payment.id)).not.toContain(paymentB.id);
+    expect(payments.items.map((payment: { id: number }) => payment.id)).not.toContain(paymentB.id);
+    expect(payments.total).toBe(payments.items.length);
 
     const summary = await (
       await request.get("/api/tenant-portal/rent-summary", { headers: headersA })

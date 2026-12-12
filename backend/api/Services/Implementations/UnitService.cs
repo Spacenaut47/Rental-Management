@@ -34,7 +34,7 @@ public class UnitService : IUnitService
     public async Task<PagedResult<UnitReadDto>> GetAllAsync(
         PagedQuery paging,
         int? propertyId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int? knownTotal = null)
     {
         paging.Normalize();
         var query = _uow.Units.Query().AsNoTracking();
@@ -51,7 +51,8 @@ public class UnitService : IUnitService
             SortMap,
             u => u.Id,
             u => u.Id,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            knownTotal: knownTotal);
     }
 
     public async Task<UnitReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)

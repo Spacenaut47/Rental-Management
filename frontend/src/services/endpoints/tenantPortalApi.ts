@@ -1,6 +1,6 @@
 import { baseApi } from "../baseApi";
 import type { LeaseAgreement } from "./documentsApi";
-import { queryString } from "../../types/paging";
+import { queryString, type ListParams, type PagedResult } from "../../types/paging";
 
 export interface TenantProfile {
   tenantId: number;
@@ -92,9 +92,9 @@ export const tenantPortalApi = baseApi.injectEndpoints({
       query: () => ({ url: "/tenant-portal/leases" }),
       providesTags: [{ type: "Lease", id: "PORTAL" }],
     }),
-    getTenantPayments: build.query<TenantPayment[], { page?: number; pageSize?: number } | void>({
+    getTenantPayments: build.query<PagedResult<TenantPayment>, ListParams | void>({
       query: (params) => ({
-        url: `/tenant-portal/payments${params ? queryString(params) : ""}`,
+        url: `/tenant-portal/payments${queryString({ ...(params || {}) })}`,
       }),
       providesTags: [{ type: "Payment", id: "PORTAL" }],
     }),
@@ -102,12 +102,9 @@ export const tenantPortalApi = baseApi.injectEndpoints({
       query: () => ({ url: "/tenant-portal/rent-summary" }),
       providesTags: [{ type: "Payment", id: "RENT" }],
     }),
-    getTenantMaintenance: build.query<
-      TenantMaintenance[],
-      { page?: number; pageSize?: number } | void
-    >({
+    getTenantMaintenance: build.query<PagedResult<TenantMaintenance>, ListParams | void>({
       query: (params) => ({
-        url: `/tenant-portal/maintenance${params ? queryString(params) : ""}`,
+        url: `/tenant-portal/maintenance${queryString({ ...(params || {}) })}`,
       }),
       providesTags: [{ type: "Maintenance", id: "PORTAL" }],
     }),
@@ -115,9 +112,12 @@ export const tenantPortalApi = baseApi.injectEndpoints({
       query: (body) => ({ url: "/tenant-portal/maintenance", method: "POST", body }),
       invalidatesTags: [{ type: "Maintenance", id: "PORTAL" }],
     }),
-    getTenantAgreements: build.query<LeaseAgreement[], string | void>({
-      query: (status) => ({
-        url: `/tenant-portal/agreements${status ? queryString({ status }) : ""}`,
+    getTenantAgreements: build.query<
+      PagedResult<LeaseAgreement>,
+      (ListParams & { status?: string }) | void
+    >({
+      query: (params) => ({
+        url: `/tenant-portal/agreements${queryString({ ...(params || {}) })}`,
       }),
       providesTags: [{ type: "Document" as const, id: "PORTAL" }],
     }),

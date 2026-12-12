@@ -10,7 +10,7 @@ public interface IMaintenanceService
         int? propertyId = null,
         int? unitId = null,
         int? tenantId = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, int? knownTotal = null);
     Task<MaintenanceReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
     Task<MaintenanceReadDto> CreateAsync(MaintenanceCreateDto dto, string actor, CancellationToken cancellationToken = default);
     Task<MaintenanceReadDto?> UpdateAsync(int id, MaintenanceUpdateDto dto, string actor, CancellationToken cancellationToken = default);

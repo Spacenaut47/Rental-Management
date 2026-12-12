@@ -79,6 +79,7 @@ public class LeaseAgreementService : ILeaseAgreementService
         var items = await query
             .Skip((paging.Page - 1) * paging.PageSize)
             .Take(paging.PageSize)
+            .Select(WithoutContentProjection())
             .ToListAsync(cancellationToken);
 
         return new PagedResult<LeaseAgreementReadDto>
@@ -96,6 +97,7 @@ public class LeaseAgreementService : ILeaseAgreementService
 
         var agreement = await _uow.GetRepository<LeaseAgreement>().Query()
             .AsNoTracking()
+            .Select(WithoutContentProjection())
             .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
 
         return agreement is null ? null : Map(agreement);
@@ -268,6 +270,8 @@ public class LeaseAgreementService : ILeaseAgreementService
         string actor,
         CancellationToken cancellationToken = default)
     {
+        await RefreshExpiredAgreementsAsync(cancellationToken);
+
         await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
 
         var source = await _uow.GetRepository<LeaseAgreement>().Query()
@@ -275,12 +279,25 @@ public class LeaseAgreementService : ILeaseAgreementService
             .FirstOrDefaultAsync(a => a.Id == sourceAgreementId, cancellationToken);
         if (source is null) return null;
 
+        // Only terminal signed/expired agreements may be renewed. Drafts,
+        // pending signatures, and void agreements are rejected so a renewal
+        // can never fork an in-flight agreement.
+        if (source.Status is not (LeaseAgreementStatus.Signed or LeaseAgreementStatus.Expired))
+            throw new InvalidOperationException(
+                "Only signed or expired agreements can be renewed.");
+
         var lease = await LoadLeaseAsync(source.LeaseId, cancellationToken)
             ?? throw new KeyNotFoundException($"Lease {source.LeaseId} does not exist.");
 
         var duration = lease.EndDateUtc - lease.StartDateUtc;
         var startDateUtc = dto.StartDateUtc ?? source.EndDateUtc;
         var endDateUtc = dto.EndDateUtc ?? startDateUtc.Add(duration);
+
+        // Inherit the source terms unless replacement terms were supplied;
+        // custom clauses must never silently revert to generic defaults.
+        var termsText = string.IsNullOrWhiteSpace(dto.TermsText)
+            ? source.TermsText
+            : dto.TermsText;
 
         var agreement = await BuildAgreementAsync(
             lease,
@@ -290,7 +307,7 @@ public class LeaseAgreementService : ILeaseAgreementService
             monthlyRent: dto.MonthlyRent ?? source.MonthlyRent,
             securityDeposit: dto.SecurityDeposit ?? source.SecurityDeposit,
             paymentDueDay: dto.PaymentDueDay ?? source.PaymentDueDay,
-            termsText: dto.TermsText,
+            termsText: termsText,
             cancellationToken);
 
         await PersistNewAgreementAsync(agreement, actor, "Renewed", cancellationToken);
@@ -301,25 +318,39 @@ public class LeaseAgreementService : ILeaseAgreementService
         return Map(agreement);
     }
 
-    public async Task<IReadOnlyList<LeaseAgreementReadDto>> GetForTenantAsync(
+    public async Task<PagedResult<LeaseAgreementReadDto>> GetForTenantAsync(
         int userId,
+        PagedQuery paging,
         string? status,
         CancellationToken cancellationToken = default)
     {
         var tenant = await ResolveTenantAsync(userId, cancellationToken);
         await RefreshExpiredAgreementsAsync(cancellationToken);
+        paging.Normalize();
 
-        IQueryable<LeaseAgreement> query = _uow.GetRepository<LeaseAgreement>().Query()
+        var query = _uow.GetRepository<LeaseAgreement>().Query()
             .AsNoTracking()
-            .Where(a => a.TenantId == tenant.Id)
-            .OrderByDescending(a => a.CreatedAtUtc)
-            .ThenByDescending(a => a.Id);
+            .Where(a => a.TenantId == tenant.Id);
 
         if (ParseStatus(status) is { } parsedStatus)
             query = query.Where(a => a.Status == parsedStatus);
 
-        var agreements = await query.ToListAsync(cancellationToken);
-        return agreements.Select(Map).ToList();
+        var total = await query.CountAsync(cancellationToken);
+        var agreements = await query
+            .OrderByDescending(a => a.CreatedAtUtc)
+            .ThenByDescending(a => a.Id)
+            .Skip((paging.Page - 1) * paging.PageSize)
+            .Take(paging.PageSize)
+            .Select(WithoutContentProjection())
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<LeaseAgreementReadDto>
+        {
+            Items = agreements.Select(Map).ToList(),
+            Page = paging.Page,
+            PageSize = paging.PageSize,
+            Total = total
+        };
     }
 
     public async Task<LeaseAgreementReadDto?> GetForTenantByIdAsync(
@@ -332,6 +363,7 @@ public class LeaseAgreementService : ILeaseAgreementService
 
         var agreement = await _uow.GetRepository<LeaseAgreement>().Query()
             .AsNoTracking()
+            .Select(WithoutContentProjection())
             .FirstOrDefaultAsync(a => a.Id == id && a.TenantId == tenant.Id, cancellationToken);
 
         return agreement is null ? null : Map(agreement);
@@ -369,6 +401,32 @@ public class LeaseAgreementService : ILeaseAgreementService
         var agreement = await _uow.GetRepository<LeaseAgreement>().GetByIdAsync(id, cancellationToken);
         if (agreement is null || agreement.TenantId != tenant.Id)
             return null;
+
+        // Authoritative expiry re-check inside the signing transaction: the
+        // pre-transaction refresh can race the expiry boundary, so a request
+        // landing exactly at/after ExpiresAtUtc must transition and fail here,
+        // serialized against any concurrent expiry processing.
+        if (agreement.Status == LeaseAgreementStatus.PendingSignature &&
+            agreement.ExpiresAtUtc is { } expiry && expiry <= DateTime.UtcNow)
+        {
+            agreement.Status = LeaseAgreementStatus.Expired;
+            agreement.UpdatedAtUtc = DateTime.UtcNow;
+            _uow.GetRepository<LeaseAgreement>().Update(agreement);
+            await _uow.SaveChangesWithAuditAsync(
+                _audit,
+                "system",
+                "Expired",
+                nameof(LeaseAgreement),
+                agreement.Id,
+                "Signing window expired",
+                cancellationToken);
+
+            if (transaction is not null)
+                await transaction.CommitAsync(cancellationToken);
+
+            throw new InvalidOperationException(
+                "This agreement has expired and can no longer be signed.");
+        }
 
         if (agreement.Status == LeaseAgreementStatus.Expired)
             throw new InvalidOperationException("This agreement has expired and can no longer be signed.");
@@ -428,6 +486,11 @@ public class LeaseAgreementService : ILeaseAgreementService
             .OrderByDescending(v => v)
             .FirstOrDefaultAsync(cancellationToken);
 
+        // Validate the fully resolved values (after lease defaults and any
+        // partial overrides have been applied), not just the raw DTO.
+        if (startDateUtc >= endDateUtc)
+            throw new ArgumentException("Start must be before End.");
+
         var agreement = new LeaseAgreement
         {
             LeaseId = lease.Id,
@@ -458,7 +521,9 @@ public class LeaseAgreementService : ILeaseAgreementService
             CreatedBy = actor
         };
 
-        RegeneratePdf(agreement);
+        // The PDF is generated in PersistNewAgreementAsync after the first
+        // save assigns the database ID, so the rendered document carries the
+        // correct agreement number.
         return agreement;
     }
 
@@ -470,6 +535,13 @@ public class LeaseAgreementService : ILeaseAgreementService
     {
         await _uow.GetRepository<LeaseAgreement>().AddAsync(agreement, cancellationToken);
         await _uow.SaveChangesAsync(cancellationToken);
+
+        // Now that the ID exists, render the PDF with the correct agreement
+        // number and persist content + hash in the same transaction. Any
+        // failure here (including audit) rolls back the whole creation.
+        RegeneratePdf(agreement);
+        await _uow.SaveChangesAsync(cancellationToken);
+
         await _audit.WriteAsync(
             actor,
             action,
@@ -482,30 +554,98 @@ public class LeaseAgreementService : ILeaseAgreementService
     private async Task RefreshExpiredAgreementsAsync(CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
-        var expired = await _uow.GetRepository<LeaseAgreement>().Query()
+
+        // Fetch only IDs — never materialize agreements (and their PDF blobs)
+        // just to flip a status. The Serializable transaction serializes
+        // against concurrent signing/expiry so each expiry is processed once.
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
+
+        var expiredIds = await _uow.GetRepository<LeaseAgreement>().Query()
             .Where(a => a.Status == LeaseAgreementStatus.PendingSignature &&
                         a.ExpiresAtUtc != null &&
                         a.ExpiresAtUtc <= now)
+            .Select(a => a.Id)
             .ToListAsync(cancellationToken);
 
-        if (expired.Count == 0)
+        if (expiredIds.Count == 0)
             return;
 
-        foreach (var agreement in expired)
+        var updated = await _uow.GetRepository<LeaseAgreement>().Query()
+            .Where(a => expiredIds.Contains(a.Id) &&
+                        a.Status == LeaseAgreementStatus.PendingSignature)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(a => a.Status, LeaseAgreementStatus.Expired)
+                    .SetProperty(a => a.UpdatedAtUtc, now),
+                cancellationToken);
+
+        if (updated == 0)
+            return;
+
+        foreach (var id in expiredIds)
         {
-            agreement.Status = LeaseAgreementStatus.Expired;
-            agreement.UpdatedAtUtc = now;
             await _audit.AddAsync(
                 "system",
                 "Expired",
                 nameof(LeaseAgreement),
-                agreement.Id,
+                id,
                 "Signing window expired",
                 cancellationToken);
         }
 
         await _uow.SaveChangesAsync(cancellationToken);
+
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// Entity projection excluding the PDF <c>Content</c> blob, for metadata
+    /// reads (lists/details). PDF bytes are fetched only by the dedicated PDF
+    /// endpoints.
+    /// </summary>
+    private static System.Linq.Expressions.Expression<Func<LeaseAgreement, LeaseAgreement>>
+        WithoutContentProjection() =>
+        a => new LeaseAgreement
+        {
+            Id = a.Id,
+            LeaseId = a.LeaseId,
+            TenantId = a.TenantId,
+            PropertyId = a.PropertyId,
+            UnitId = a.UnitId,
+            Status = a.Status,
+            Version = a.Version,
+            PropertyName = a.PropertyName,
+            PropertyAddressLine1 = a.PropertyAddressLine1,
+            PropertyAddressLine2 = a.PropertyAddressLine2,
+            City = a.City,
+            State = a.State,
+            Zip = a.Zip,
+            Country = a.Country,
+            UnitNumber = a.UnitNumber,
+            TenantName = a.TenantName,
+            TenantEmail = a.TenantEmail,
+            StartDateUtc = a.StartDateUtc,
+            EndDateUtc = a.EndDateUtc,
+            MonthlyRent = a.MonthlyRent,
+            SecurityDeposit = a.SecurityDeposit,
+            PaymentDueDay = a.PaymentDueDay,
+            TermsText = a.TermsText,
+            ContentSha256 = a.ContentSha256,
+            IssuedAtUtc = a.IssuedAtUtc,
+            ExpiresAtUtc = a.ExpiresAtUtc,
+            ManagerSignerName = a.ManagerSignerName,
+            ManagerSignedAtUtc = a.ManagerSignedAtUtc,
+            TenantSignerName = a.TenantSignerName,
+            TenantSignedAtUtc = a.TenantSignedAtUtc,
+            TenantConsentText = a.TenantConsentText,
+            TenantConsentAtUtc = a.TenantConsentAtUtc,
+            VoidedAtUtc = a.VoidedAtUtc,
+            VoidReason = a.VoidReason,
+            CreatedBy = a.CreatedBy,
+            CreatedAtUtc = a.CreatedAtUtc,
+            UpdatedAtUtc = a.UpdatedAtUtc
+        };
 
     private async Task<Tenant> ResolveTenantAsync(int userId, CancellationToken cancellationToken)
         => (await ResolveUserAndTenantAsync(userId, cancellationToken)).Tenant;
@@ -528,6 +668,21 @@ public class LeaseAgreementService : ILeaseAgreementService
 
     private static void RegeneratePdf(LeaseAgreement agreement)
     {
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.PropertyName, "Property name");
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.PropertyAddressLine1, "Address line 1");
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.PropertyAddressLine2, "Address line 2");
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.City, "City");
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.State, "State");
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.Zip, "Zip");
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.Country, "Country");
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.UnitNumber, "Unit number");
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.TenantName, "Tenant name");
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.TenantEmail, "Tenant email");
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.TermsText, "Terms");
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.ManagerSignerName, "Manager signer name");
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.TenantSignerName, "Tenant signer name");
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.TenantConsentText, "Tenant consent");
+
         agreement.Content = LeaseAgreementPdfGenerator.Generate(agreement);
         agreement.ContentSha256 = Convert.ToHexString(SHA256.HashData(agreement.Content));
     }

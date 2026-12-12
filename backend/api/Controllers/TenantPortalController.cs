@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using backend.Dtos.Common;
 using backend.Dtos.Documents;
 using backend.Dtos.TenantPortal;
 using backend.Security;
@@ -69,13 +70,12 @@ public class TenantPortalController : ControllerBase
     }
 
     [HttpGet("payments")]
-    [ProducesResponseType(typeof(IReadOnlyList<TenantPortalPaymentDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<TenantPortalPaymentDto>>> GetPayments(
-        [FromQuery] int? page,
-        [FromQuery] int? pageSize)
+    [ProducesResponseType(typeof(PagedResult<TenantPortalPaymentDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<TenantPortalPaymentDto>>> GetPayments(
+        [FromQuery] PagedQuery paging)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        return Ok(await _service.GetPaymentsAsync(userId, page, pageSize));
+        return Ok(await _service.GetPaymentsAsync(userId, paging));
     }
 
     [HttpGet("rent-summary")]
@@ -87,13 +87,12 @@ public class TenantPortalController : ControllerBase
     }
 
     [HttpGet("maintenance")]
-    [ProducesResponseType(typeof(IReadOnlyList<TenantPortalMaintenanceDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<TenantPortalMaintenanceDto>>> GetMaintenance(
-        [FromQuery] int? page,
-        [FromQuery] int? pageSize)
+    [ProducesResponseType(typeof(PagedResult<TenantPortalMaintenanceDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<TenantPortalMaintenanceDto>>> GetMaintenance(
+        [FromQuery] PagedQuery paging)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        return Ok(await _service.GetMaintenanceAsync(userId, page, pageSize));
+        return Ok(await _service.GetMaintenanceAsync(userId, paging));
     }
 
     [HttpPost("maintenance")]
@@ -113,13 +112,14 @@ public class TenantPortalController : ControllerBase
     }
 
     [HttpGet("agreements")]
-    [ProducesResponseType(typeof(IReadOnlyList<LeaseAgreementReadDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<LeaseAgreementReadDto>>> GetAgreements(
+    [ProducesResponseType(typeof(PagedResult<LeaseAgreementReadDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<LeaseAgreementReadDto>>> GetAgreements(
+        [FromQuery] PagedQuery paging,
         [FromQuery] string? status,
         CancellationToken cancellationToken = default)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        return Ok(await _agreements.GetForTenantAsync(userId, status, cancellationToken));
+        return Ok(await _agreements.GetForTenantAsync(userId, paging, status, cancellationToken));
     }
 
     [HttpGet("agreements/{id:int}")]

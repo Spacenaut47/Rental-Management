@@ -53,6 +53,43 @@ public class LeaseAgreementPdfGeneratorUnitTests
     }
 
     [Fact]
+    public void Generate_WithLongTerms_PaginatesWithoutBlankTrailingPage()
+    {
+        var agreement = Sample();
+        var paragraphs = Enumerable.Range(0, 60)
+            .Select(i => $"Clause {i}: the tenant shall keep the unit in good repair and condition at all times.")
+            .ToList();
+        paragraphs.Add("CLAUSE-END marker text.");
+        agreement.TermsText = string.Join("\n\n", paragraphs);
+
+        var text = Encoding.ASCII.GetString(LeaseAgreementPdfGenerator.Generate(agreement));
+
+        text.Should().Contain("CLAUSE-END marker text.");
+        var footers = System.Text.RegularExpressions.Regex
+            .Matches(text, @"Page (\d+) of (\d+)");
+        footers.Count.Should().BeGreaterThan(1);
+        var last = footers[^1];
+        // The final page carries content (the end marker appears after the
+        // second-to-last footer), so there is no blank trailing page.
+        text.LastIndexOf("CLAUSE-END", StringComparison.Ordinal)
+            .Should().BeGreaterThan(text.LastIndexOf($"Page {int.Parse(last.Groups[2].Value) - 1} of"));
+    }
+
+    [Fact]
+    public void Generate_TransliteratesRupeeSign_AndRejectsUnsupportedCharacters()
+    {
+        var agreement = Sample();
+        agreement.TermsText = "Rent is payable in \u20B9 1250 per month.";
+
+        var text = Encoding.ASCII.GetString(LeaseAgreementPdfGenerator.Generate(agreement));
+        text.Should().Contain("Rs. 1250");
+
+        var act = () => LeaseAgreementPdfGenerator.EnsureSupportedText(
+            "Tenant \u6d4b\u8bd5", "Tenant name");
+        act.Should().Throw<ArgumentException>().WithMessage("*Tenant name*");
+    }
+
+    [Fact]
     public void Generate_WithSignatures_RendersBothAndConsent()
     {
         var agreement = Sample();

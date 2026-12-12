@@ -97,16 +97,18 @@ const pendingAgreement = {
   updatedAtUtc: null,
 };
 
+const pagedOf = <T,>(items: T[]) => ({ items, page: 1, pageSize: 10, total: items.length });
+
 function stubPortal(overrides: Record<string, unknown> = {}) {
   return stubApi({
     "/api/tenant-portal/profile": profile,
     "/api/tenant-portal/leases": [lease],
-    "/api/tenant-portal/payments": [payment],
+    "/api/tenant-portal/payments": pagedOf([payment]),
     "/api/tenant-portal/rent-summary": [rentSummary],
-    "/api/tenant-portal/maintenance": [maintenance],
+    "/api/tenant-portal/maintenance": pagedOf([maintenance]),
     // Sign route must precede the list prefix so prefix matching picks it.
     "/api/tenant-portal/agreements/9/sign": { ...pendingAgreement, status: "Signed" },
-    "/api/tenant-portal/agreements": [pendingAgreement],
+    "/api/tenant-portal/agreements": pagedOf([pendingAgreement]),
     ...overrides,
   });
 }
@@ -158,9 +160,10 @@ describe("TenantPortalPage", () => {
   it("shows empty states when there is nothing to display", async () => {
     stubPortal({
       "/api/tenant-portal/leases": [],
-      "/api/tenant-portal/payments": [],
+      "/api/tenant-portal/payments": pagedOf([]),
       "/api/tenant-portal/rent-summary": [],
-      "/api/tenant-portal/maintenance": [],
+      "/api/tenant-portal/maintenance": pagedOf([]),
+      "/api/tenant-portal/agreements": pagedOf([]),
     });
     renderPage();
 

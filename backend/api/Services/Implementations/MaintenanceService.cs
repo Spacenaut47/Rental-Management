@@ -38,7 +38,7 @@ public class MaintenanceService : IMaintenanceService
         int? propertyId = null,
         int? unitId = null,
         int? tenantId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int? knownTotal = null)
     {
         paging.Normalize();
         var query = _uow.GetRepository<MaintenanceRequest>().Query().AsNoTracking();
@@ -60,7 +60,8 @@ public class MaintenanceService : IMaintenanceService
             SortMap,
             m => m.CreatedAtUtc,
             m => m.Id,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            knownTotal: knownTotal);
     }
 
     public async Task<MaintenanceReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)

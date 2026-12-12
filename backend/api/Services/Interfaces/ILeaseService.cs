@@ -10,7 +10,7 @@ public interface ILeaseService
         int? unitId = null,
         int? tenantId = null,
         bool? active = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, int? knownTotal = null);
     Task<LeaseReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
     Task<LeaseReadDto> CreateAsync(LeaseCreateDto dto, string actor, CancellationToken cancellationToken = default);
     Task<LeaseReadDto?> UpdateAsync(int id, LeaseUpdateDto dto, string actor, CancellationToken cancellationToken = default);

@@ -1,5 +1,6 @@
 using backend.Domain.Entities;
 using backend.Domain.Enums;
+using backend.Dtos.Common;
 using backend.Dtos.TenantPortal;
 using backend.Repositories.Interfaces;
 using backend.Services.Common;
@@ -93,18 +94,21 @@ public class TenantPortalService : ITenantPortalService
             .ToListAsync();
     }
 
-    public async Task<IReadOnlyList<TenantPortalPaymentDto>> GetPaymentsAsync(
-        int userId,
-        int? page = null,
-        int? pageSize = null)
+    public async Task<PagedResult<TenantPortalPaymentDto>> GetPaymentsAsync(int userId, PagedQuery paging)
     {
         var tenant = await ResolveTenantAsync(userId);
+        paging.Normalize();
 
         var query = _uow.GetRepository<Payment>().Query()
             .AsNoTracking()
-            .Where(p => p.Lease!.TenantId == tenant.Id)
+            .Where(p => p.Lease!.TenantId == tenant.Id);
+
+        var total = await query.CountAsync();
+        var items = await query
             .OrderByDescending(p => p.PaidOnUtc)
             .ThenByDescending(p => p.Id)
+            .Skip((paging.Page - 1) * paging.PageSize)
+            .Take(paging.PageSize)
             .Select(p => new TenantPortalPaymentDto
             {
                 Id = p.Id,
@@ -115,9 +119,16 @@ public class TenantPortalService : ITenantPortalService
                 Method = p.Method,
                 Reference = p.Reference,
                 Notes = p.Notes
-            });
+            })
+            .ToListAsync();
 
-        return await ApplyPaging(query, page, pageSize).ToListAsync();
+        return new PagedResult<TenantPortalPaymentDto>
+        {
+            Items = items,
+            Page = paging.Page,
+            PageSize = paging.PageSize,
+            Total = total
+        };
     }
 
     public async Task<IReadOnlyList<TenantPortalRentSummaryDto>> GetRentSummaryAsync(int userId)
@@ -211,18 +222,21 @@ public class TenantPortalService : ITenantPortalService
         return summaries;
     }
 
-    public async Task<IReadOnlyList<TenantPortalMaintenanceDto>> GetMaintenanceAsync(
-        int userId,
-        int? page = null,
-        int? pageSize = null)
+    public async Task<PagedResult<TenantPortalMaintenanceDto>> GetMaintenanceAsync(int userId, PagedQuery paging)
     {
         var tenant = await ResolveTenantAsync(userId);
+        paging.Normalize();
 
         var query = _uow.GetRepository<MaintenanceRequest>().Query()
             .AsNoTracking()
-            .Where(m => m.TenantId == tenant.Id)
+            .Where(m => m.TenantId == tenant.Id);
+
+        var total = await query.CountAsync();
+        var items = await query
             .OrderByDescending(m => m.CreatedAtUtc)
             .ThenByDescending(m => m.Id)
+            .Skip((paging.Page - 1) * paging.PageSize)
+            .Take(paging.PageSize)
             .Select(m => new TenantPortalMaintenanceDto
             {
                 Id = m.Id,
@@ -236,9 +250,16 @@ public class TenantPortalService : ITenantPortalService
                 Status = m.Status,
                 CreatedAtUtc = m.CreatedAtUtc,
                 UpdatedAtUtc = m.UpdatedAtUtc
-            });
+            })
+            .ToListAsync();
 
-        return await ApplyPaging(query, page, pageSize).ToListAsync();
+        return new PagedResult<TenantPortalMaintenanceDto>
+        {
+            Items = items,
+            Page = paging.Page,
+            PageSize = paging.PageSize,
+            Total = total
+        };
     }
 
     public async Task<TenantPortalMaintenanceDto> CreateMaintenanceAsync(
@@ -330,15 +351,5 @@ public class TenantPortalService : ITenantPortalService
             ?? throw new UnauthorizedAccessException();
 
         return (user, tenant);
-    }
-
-    private static IQueryable<T> ApplyPaging<T>(IQueryable<T> query, int? page, int? pageSize)
-    {
-        if (page is null && pageSize is null)
-            return query;
-
-        var effectivePage = Math.Max(1, page ?? 1);
-        var effectivePageSize = Math.Clamp(pageSize ?? 100, 1, 200);
-        return query.Skip((effectivePage - 1) * effectivePageSize).Take(effectivePageSize);
     }
 }

@@ -152,7 +152,10 @@ document-storage or e-signature service.
   lifecycle transition that leaves the bytes untouched.
 - Statuses: `Draft`, `PendingSignature`, `Signed`, `Expired`, `Void`.
   Renewal generates a new draft (next version) from the lease, preserving all
-  previous agreements and their history.
+  previous agreements and their history; only `Signed` or `Expired` agreements
+  can be renewed (custom terms are inherited unless replacement terms are
+  supplied). Portal payments, maintenance, and agreements are paged
+  (`PagedResult`, default page size 20, maximum 200).
 - PDFs are stored as blobs in the SQLite database alongside their SHA-256
   hash, so they share the existing backup/volume story and need no extra
   infrastructure. Access is enforced by the API: staff endpoints require

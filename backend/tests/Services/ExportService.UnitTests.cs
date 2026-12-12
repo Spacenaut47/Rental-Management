@@ -40,10 +40,11 @@ public class ExportServiceUnitTests
     public async Task ExportAsync_ExportsAllMatchingRows_AndIgnoresRequestedPaging()
     {
         const int total = 205;
-        var observedPaging = new List<(int Page, int PageSize)>();
-        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>()))
-            .Callback<PagedQuery, CancellationToken>((paging, _) => observedPaging.Add((paging.Page, paging.PageSize)))
-            .ReturnsAsync((PagedQuery paging, CancellationToken _) =>
+        var observedPaging = new List<(int Page, int PageSize, int? KnownTotal)>();
+        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
+            .Callback<PagedQuery, CancellationToken, int?>((paging, _, knownTotal) =>
+                observedPaging.Add((paging.Page, paging.PageSize, knownTotal)))
+            .ReturnsAsync((PagedQuery paging, CancellationToken _, int? _) =>
             {
                 var items = Enumerable.Range(1, total)
                     .Skip((paging.Page - 1) * paging.PageSize)
@@ -72,7 +73,8 @@ public class ExportServiceUnitTests
 
         fileName.Should().MatchRegex(@"^properties-\d{8}\.csv$");
         content.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Should().HaveCount(total + 1);
-        observedPaging.Should().Equal((1, 200), (2, 200));
+        // The total is counted on the first page only; later pages reuse it.
+        observedPaging.Should().Equal((1, 200, null), (2, 200, total));
     }
 
     [Fact]
@@ -147,7 +149,7 @@ public class ExportServiceUnitTests
     [Fact]
     public async Task ExportAsync_DoesNotEscapeNegativeNumbers()
     {
-        _units.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+        _units.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<int?>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
             .ReturnsAsync(new PagedResult<UnitReadDto>
             {
                 Items =
@@ -239,8 +241,8 @@ public class ExportServiceUnitTests
         const int total = 400;
         using var cts = new CancellationTokenSource();
         var calls = 0;
-        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((PagedQuery paging, CancellationToken _) =>
+        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
+            .ReturnsAsync((PagedQuery paging, CancellationToken _, int? _) =>
             {
                 calls++;
                 if (calls == 2)
@@ -290,7 +292,7 @@ public class ExportServiceUnitTests
         var transaction = new Mock<IDbContextTransaction>();
         _uow.Setup(u => u.BeginTransactionAsync(It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(transaction.Object);
-        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>()))
+        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
             .ThrowsAsync(new InvalidOperationException("loader failed"));
 
         Func<Task> act = () => ExportTextAsync(CreateService(), "properties", new ExportQuery());
@@ -307,8 +309,8 @@ public class ExportServiceUnitTests
         // so a concurrent change pushing the total over the limit threw after
         // streaming had started and produced a truncated response. The limit
         // is now checked once against the transaction snapshot before writing.
-        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((PagedQuery paging, CancellationToken _) => paging.Page switch
+        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
+            .ReturnsAsync((PagedQuery paging, CancellationToken _, int? _) => paging.Page switch
             {
                 1 => new PagedResult<PropertyReadDto>
                 {
@@ -410,7 +412,7 @@ public class ExportServiceUnitTests
 
     private void SetupSingleProperty(string name)
     {
-        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>()))
+        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
             .ReturnsAsync(new PagedResult<PropertyReadDto>
             {
                 Items =
@@ -435,31 +437,31 @@ public class ExportServiceUnitTests
         switch (entity)
         {
             case "properties":
-                _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>()))
+                _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
                     .ReturnsAsync(new PagedResult<PropertyReadDto> { Items = [new PropertyReadDto { Id = 1, Name = "P1", AddressLine1 = "A1", City = "C", State = "S", Zip = "Z", Country = "US" }], Total = total });
                 break;
             case "tenants":
-                _tenants.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>()))
+                _tenants.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
                     .ReturnsAsync(new PagedResult<TenantReadDto> { Items = [new TenantReadDto { Id = 1, FirstName = "F", LastName = "L", Email = "t@test.local" }], Total = total });
                 break;
             case "units":
-                _units.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+                _units.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<int?>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
                     .ReturnsAsync(new PagedResult<UnitReadDto> { Items = [new UnitReadDto { Id = 1, UnitNumber = "1A" }], Total = total });
                 break;
             case "leases":
-                _leases.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<bool?>(), It.IsAny<CancellationToken>()))
+                _leases.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<bool?>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
                     .ReturnsAsync(new PagedResult<LeaseReadDto> { Items = [new LeaseReadDto { Id = 1 }], Total = total });
                 break;
             case "maintenance":
-                _maintenance.Setup(s => s.GetAsync(It.IsAny<PagedQuery>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+                _maintenance.Setup(s => s.GetAsync(It.IsAny<PagedQuery>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<int?>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
                     .ReturnsAsync(new PagedResult<MaintenanceReadDto> { Items = [new MaintenanceReadDto { Id = 1 }], Total = total });
                 break;
             case "audit":
-                _audit.Setup(s => s.GetPagedAsync(It.IsAny<PagedQuery>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                _audit.Setup(s => s.GetPagedAsync(It.IsAny<PagedQuery>(), It.IsAny<string?>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
                     .ReturnsAsync(new PagedResult<AuditLogReadDto> { Items = [new AuditLogReadDto { Id = 1 }], Total = total });
                 break;
             case "payments":
-                _payments.Setup(s => s.GetForLeaseAsync(It.IsAny<PagedQuery>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                _payments.Setup(s => s.GetForLeaseAsync(It.IsAny<PagedQuery>(), It.IsAny<int>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
                     .ReturnsAsync(new PagedResult<PaymentReadDto> { Items = [new PaymentReadDto { Id = 1 }], Total = total });
                 break;
         }

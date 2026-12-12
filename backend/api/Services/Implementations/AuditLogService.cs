@@ -32,7 +32,7 @@ public class AuditLogService : IAuditLogService
     public async Task<PagedResult<AuditLogReadDto>> GetPagedAsync(
         PagedQuery paging,
         string? entity = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int? knownTotal = null)
     {
         paging.Normalize();
         var query = _uow.GetRepository<AuditLog>().Query().AsNoTracking();
@@ -54,7 +54,8 @@ public class AuditLogService : IAuditLogService
             SortMap,
             a => a.AtUtc,
             a => a.Id,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            knownTotal: knownTotal);
     }
 
     public async Task AddAsync(

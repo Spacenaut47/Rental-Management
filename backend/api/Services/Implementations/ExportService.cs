@@ -93,7 +93,7 @@ public class ExportService : IExportService
             case "properties":
                 await WritePagedAsync(
                     PropertyHeaders,
-                    (paging, token) => _properties.GetAllAsync(paging, token),
+                    (paging, token, knownTotal) => _properties.GetAllAsync(paging, token, knownTotal),
                     p => new object?[]
                     {
                         p.Id, p.Name, p.Description, p.AddressLine1, p.AddressLine2, p.City, p.State, p.Zip,
@@ -106,7 +106,7 @@ public class ExportService : IExportService
             case "tenants":
                 await WritePagedAsync(
                     TenantHeaders,
-                    (paging, token) => _tenants.GetAllAsync(paging, token),
+                    (paging, token, knownTotal) => _tenants.GetAllAsync(paging, token, knownTotal),
                     t => new object?[]
                     {
                         t.Id, t.FirstName, t.LastName, t.Email, t.Phone, t.CreatedAt, t.UpdatedAt
@@ -118,7 +118,7 @@ public class ExportService : IExportService
             case "units":
                 await WritePagedAsync(
                     UnitHeaders,
-                    (paging, token) => _units.GetAllAsync(paging, query.PropertyId, token),
+                    (paging, token, knownTotal) => _units.GetAllAsync(paging, query.PropertyId, token, knownTotal),
                     u => new object?[]
                     {
                         u.Id, u.PropertyId, u.UnitNumber, u.Bedrooms, u.Bathrooms, u.Rent, u.SizeSqFt, u.IsOccupied
@@ -130,12 +130,13 @@ public class ExportService : IExportService
             case "leases":
                 await WritePagedAsync(
                     LeaseHeaders,
-                    (paging, token) => _leases.GetAllAsync(
+                    (paging, token, knownTotal) => _leases.GetAllAsync(
                         paging,
                         query.UnitId,
                         query.TenantId,
                         query.Active,
-                        token),
+                        token,
+                        knownTotal),
                     l => new object?[]
                     {
                         l.Id, l.UnitId, l.TenantId, l.StartDateUtc, l.EndDateUtc, l.MonthlyRent, l.SecurityDeposit,
@@ -148,7 +149,7 @@ public class ExportService : IExportService
             case "payments":
                 await WritePagedAsync(
                     PaymentHeaders,
-                    (paging, token) => GetPaymentsPageAsync(paging, query, token),
+                    (paging, token, knownTotal) => GetPaymentsPageAsync(paging, query, token, knownTotal),
                     p => new object?[]
                     {
                         p.Id, p.LeaseId, p.PaidOnUtc, p.Amount, p.Method, p.Reference, p.Notes
@@ -160,12 +161,13 @@ public class ExportService : IExportService
             case "maintenance":
                 await WritePagedAsync(
                     MaintenanceHeaders,
-                    (paging, token) => _maintenance.GetAsync(
+                    (paging, token, knownTotal) => _maintenance.GetAsync(
                         paging,
                         query.PropertyId,
                         query.UnitId,
                         query.TenantId,
-                        token),
+                        token,
+                        knownTotal),
                     m => new object?[]
                     {
                         m.Id, m.PropertyId, m.UnitId, m.TenantId, m.Title, m.Description, m.Priority, m.Status,
@@ -178,7 +180,7 @@ public class ExportService : IExportService
             case "audit":
                 await WritePagedAsync(
                     AuditHeaders,
-                    (paging, token) => _audit.GetPagedAsync(paging, query.Entity, token),
+                    (paging, token, knownTotal) => _audit.GetPagedAsync(paging, query.Entity, token, knownTotal),
                     a => new object?[]
                     {
                         a.Id, a.Actor, a.Action, a.EntityName, a.EntityId, a.Details, a.AtUtc
@@ -201,7 +203,7 @@ public class ExportService : IExportService
 
     private async Task WritePagedAsync<TDto>(
         string[] headers,
-        Func<PagedQuery, CancellationToken, Task<PagedResult<TDto>>> loader,
+        Func<PagedQuery, CancellationToken, int?, Task<PagedResult<TDto>>> loader,
         Func<TDto, object?[]> mapRow,
         ExportQuery query,
         StreamWriter writer,
@@ -217,12 +219,13 @@ public class ExportService : IExportService
         };
 
         cancellationToken.ThrowIfCancellationRequested();
-        var page = await loader(paging, cancellationToken);
+        var page = await loader(paging, cancellationToken, null);
 
         // The row limit is checked once, before anything is written. The
         // surrounding transaction snapshot keeps the total consistent across
-        // pages, so termination uses this captured value instead of trusting
-        // (and re-counting against) each subsequent page's total.
+        // pages, and that captured total is passed back to every subsequent
+        // loader call so the underlying services count exactly once instead
+        // of re-counting per page; termination uses the same captured value.
         EnsureWithinRowLimit(page.Total);
         var snapshotTotal = page.Total;
 
@@ -242,7 +245,7 @@ public class ExportService : IExportService
 
             cancellationToken.ThrowIfCancellationRequested();
             paging.Page++;
-            page = await loader(paging, cancellationToken);
+            page = await loader(paging, cancellationToken, snapshotTotal);
         }
     }
 
@@ -265,10 +268,11 @@ public class ExportService : IExportService
     private async Task<PagedResult<PaymentReadDto>> GetPaymentsPageAsync(
         PagedQuery paging,
         ExportQuery query,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? knownTotal)
     {
         if (query.LeaseId.HasValue)
-            return await _payments.GetForLeaseAsync(paging, query.LeaseId.Value, cancellationToken);
+            return await _payments.GetForLeaseAsync(paging, query.LeaseId.Value, cancellationToken, knownTotal);
 
         paging.Normalize();
 
@@ -296,13 +300,11 @@ public class ExportService : IExportService
                 : payments.OrderBy(p => p.PaidOnUtc).ThenBy(p => p.Id)
         };
 
-        // Count once: the export runs in a transaction snapshot and the
-        // caller captures the first page's total for limit/termination, so
-        // recounting on every subsequent page is wasted work (notably for
-        // leading-wildcard searches, where each count is a full scan).
-        var total = paging.Page == 1
-            ? await sorted.CountAsync(cancellationToken)
-            : 0;
+        // Count once: the caller passes the first page's total back as
+        // knownTotal on subsequent pages (valid under the export's
+        // transaction snapshot), avoiding a recount per page — notably
+        // expensive for leading-wildcard searches, where each count scans.
+        var total = knownTotal ?? await sorted.CountAsync(cancellationToken);
         var items = await sorted
             .Skip((paging.Page - 1) * paging.PageSize)
             .Take(paging.PageSize)

@@ -8,7 +8,7 @@ public interface IAuditLogService
     Task<PagedResult<AuditLogReadDto>> GetPagedAsync(
         PagedQuery paging,
         string? entity = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, int? knownTotal = null);
     Task AddAsync(
         string actor,
         string action,

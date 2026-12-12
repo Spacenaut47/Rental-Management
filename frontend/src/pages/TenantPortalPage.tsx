@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import Button from "../components/ui/Button";
 import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
+import PaginationControls from "./PaginationControls";
 import { useAppSelector } from "../app/hooks";
 import { API_BASE } from "../lib/constants";
 import {
@@ -45,12 +46,16 @@ function formatDate(value: string) {
 }
 
 export default function TenantPortalPage() {
+  const [paymentsPage, setPaymentsPage] = useState(1);
+  const [maintenancePage, setMaintenancePage] = useState(1);
+  const [agreementsPage, setAgreementsPage] = useState(1);
+
   const profile = useGetTenantProfileQuery();
   const leases = useGetTenantLeasesQuery();
-  const payments = useGetTenantPaymentsQuery();
+  const payments = useGetTenantPaymentsQuery({ page: paymentsPage, pageSize: 10 });
   const rent = useGetTenantRentSummaryQuery();
-  const maintenance = useGetTenantMaintenanceQuery();
-  const agreements = useGetTenantAgreementsQuery();
+  const maintenance = useGetTenantMaintenanceQuery({ page: maintenancePage, pageSize: 10 });
+  const agreements = useGetTenantAgreementsQuery({ page: agreementsPage, pageSize: 10 });
   const [signAgreement, signState] = useSignTenantAgreementMutation();
   const token = useAppSelector((state) => state.auth.token);
   const [updateProfile, updateState] = useUpdateTenantProfileMutation();
@@ -328,10 +333,10 @@ export default function TenantPortalPage() {
               {getErrorMessage(payments.error, "Payment history could not be loaded.")}
             </p>
           ) : null}
-          {payments.data?.length === 0 ? (
+          {payments.data?.total === 0 ? (
             <p className="text-sm text-muted">No payments have been recorded yet.</p>
           ) : null}
-          {payments.data && payments.data.length > 0 ? (
+          {payments.data && payments.data.items.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
@@ -354,7 +359,7 @@ export default function TenantPortalPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {payments.data.map((payment) => (
+                  {payments.data.items.map((payment) => (
                     <tr key={payment.id} className="border-b border-line/70">
                       <td className="py-2 pr-4">{formatDate(payment.paidOnUtc)}</td>
                       <td className="py-2 pr-4">{payment.unitNumber}</td>
@@ -366,6 +371,14 @@ export default function TenantPortalPage() {
                 </tbody>
               </table>
             </div>
+          ) : null}
+          {payments.data && payments.data.total > payments.data.pageSize ? (
+            <PaginationControls
+              page={payments.data.page}
+              pageSize={payments.data.pageSize}
+              total={payments.data.total}
+              onPageChange={setPaymentsPage}
+            />
           ) : null}
         </div>
       </section>
@@ -383,7 +396,7 @@ export default function TenantPortalPage() {
               {getErrorMessage(agreements.error, "Agreements could not be loaded.")}
             </p>
           ) : null}
-          {agreements.data?.length === 0 ? (
+          {agreements.data?.total === 0 ? (
             <p className="text-sm text-muted">
               No agreements have been issued for your account yet.
             </p>
@@ -393,7 +406,7 @@ export default function TenantPortalPage() {
               {agreementNotice}
             </p>
           ) : null}
-          {(agreements.data ?? []).map((agreement) => (
+          {(agreements.data?.items ?? []).map((agreement) => (
             <article key={agreement.id} className="rounded-lg border border-line p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-semibold">
@@ -493,6 +506,14 @@ export default function TenantPortalPage() {
               ) : null}
             </article>
           ))}
+          {agreements.data && agreements.data.total > agreements.data.pageSize ? (
+            <PaginationControls
+              page={agreements.data.page}
+              pageSize={agreements.data.pageSize}
+              total={agreements.data.total}
+              onPageChange={setAgreementsPage}
+            />
+          ) : null}
         </div>
       </section>
 
@@ -507,11 +528,11 @@ export default function TenantPortalPage() {
               {getErrorMessage(maintenance.error, "Maintenance requests could not be loaded.")}
             </p>
           ) : null}
-          {maintenance.data?.length === 0 ? (
+          {maintenance.data?.total === 0 ? (
             <p className="text-sm text-muted">You have no maintenance requests yet.</p>
           ) : null}
           <div className="space-y-3">
-            {(maintenance.data ?? []).map((request) => (
+            {(maintenance.data?.items ?? []).map((request) => (
               <article key={request.id} className="rounded-lg border border-line p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold">{request.title}</h3>
@@ -532,6 +553,15 @@ export default function TenantPortalPage() {
               </article>
             ))}
           </div>
+
+          {maintenance.data && maintenance.data.total > maintenance.data.pageSize ? (
+            <PaginationControls
+              page={maintenance.data.page}
+              pageSize={maintenance.data.pageSize}
+              total={maintenance.data.total}
+              onPageChange={setMaintenancePage}
+            />
+          ) : null}
 
           <form onSubmit={submitMaintenance} className="space-y-3 border-t border-line pt-5">
             <h3 className="font-semibold">Submit a request</h3>

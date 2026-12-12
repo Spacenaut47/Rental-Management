@@ -263,6 +263,22 @@ export type PagedResultOfTenantInvitationReadDto = {
     totalPages?: number | string;
 };
 
+export type PagedResultOfTenantPortalMaintenanceDto = {
+    items?: Array<TenantPortalMaintenanceDto>;
+    page?: number | string;
+    pageSize?: number | string;
+    total?: number | string;
+    totalPages?: number | string;
+};
+
+export type PagedResultOfTenantPortalPaymentDto = {
+    items?: Array<TenantPortalPaymentDto>;
+    page?: number | string;
+    pageSize?: number | string;
+    total?: number | string;
+    totalPages?: number | string;
+};
+
 export type PagedResultOfTenantReadDto = {
     items?: Array<TenantReadDto>;
     page?: number | string;
@@ -1532,8 +1548,11 @@ export type GetApiTenantPortalPaymentsData = {
     body?: never;
     path?: never;
     query?: {
-        page?: number | string;
-        pageSize?: number | string;
+        Page?: number | string;
+        PageSize?: number | string;
+        Search?: string;
+        SortBy?: string;
+        SortDir?: string;
     };
     url: '/api/tenant-portal/payments';
 };
@@ -1542,7 +1561,7 @@ export type GetApiTenantPortalPaymentsResponses = {
     /**
      * OK
      */
-    200: Array<TenantPortalPaymentDto>;
+    200: PagedResultOfTenantPortalPaymentDto;
 };
 
 export type GetApiTenantPortalPaymentsResponse = GetApiTenantPortalPaymentsResponses[keyof GetApiTenantPortalPaymentsResponses];
@@ -1567,8 +1586,11 @@ export type GetApiTenantPortalMaintenanceData = {
     body?: never;
     path?: never;
     query?: {
-        page?: number | string;
-        pageSize?: number | string;
+        Page?: number | string;
+        PageSize?: number | string;
+        Search?: string;
+        SortBy?: string;
+        SortDir?: string;
     };
     url: '/api/tenant-portal/maintenance';
 };
@@ -1577,7 +1599,7 @@ export type GetApiTenantPortalMaintenanceResponses = {
     /**
      * OK
      */
-    200: Array<TenantPortalMaintenanceDto>;
+    200: PagedResultOfTenantPortalMaintenanceDto;
 };
 
 export type GetApiTenantPortalMaintenanceResponse = GetApiTenantPortalMaintenanceResponses[keyof GetApiTenantPortalMaintenanceResponses];
@@ -1602,6 +1624,11 @@ export type GetApiTenantPortalAgreementsData = {
     body?: never;
     path?: never;
     query?: {
+        Page?: number | string;
+        PageSize?: number | string;
+        Search?: string;
+        SortBy?: string;
+        SortDir?: string;
         status?: string;
     };
     url: '/api/tenant-portal/agreements';
@@ -1611,7 +1638,7 @@ export type GetApiTenantPortalAgreementsResponses = {
     /**
      * OK
      */
-    200: Array<LeaseAgreementReadDto>;
+    200: PagedResultOfLeaseAgreementReadDto;
 };
 
 export type GetApiTenantPortalAgreementsResponse = GetApiTenantPortalAgreementsResponses[keyof GetApiTenantPortalAgreementsResponses];

@@ -34,7 +34,7 @@ public class PaymentService : IPaymentService
     public async Task<PagedResult<PaymentReadDto>> GetForLeaseAsync(
         PagedQuery paging,
         int leaseId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int? knownTotal = null)
     {
         await EnsureLeaseExistsAsync(leaseId, cancellationToken);
         paging.Normalize();
@@ -57,7 +57,8 @@ public class PaymentService : IPaymentService
             SortMap,
             p => p.PaidOnUtc,
             p => p.Id,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            knownTotal: knownTotal);
     }
 
     public async Task<PaymentReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)

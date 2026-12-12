@@ -33,7 +33,7 @@ public class PropertyService : IPropertyService
 
     public async Task<PagedResult<PropertyReadDto>> GetAllAsync(
         PagedQuery paging,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int? knownTotal = null)
     {
         paging.Normalize();
         var query = _uow.Properties.Query().AsNoTracking();
@@ -54,7 +54,8 @@ public class PropertyService : IPropertyService
             SortMap,
             p => p.CreatedAt,
             p => p.Id,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            knownTotal: knownTotal);
     }
 
     public async Task<PropertyReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)

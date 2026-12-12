@@ -160,4 +160,33 @@ test.describe("Tenant portal", () => {
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await expect(page.getByText("Open", { exact: true }).first()).toBeVisible();
   });
+
+  test("payment history is paged with working controls", async ({ page, request }) => {
+    const fixture = await createTenantPortalFixture(request);
+    for (let i = 0; i < 12; i++) {
+      await createPayment(request, fixture.adminToken, fixture.lease.id, 100 + i);
+    }
+
+    await uiLogin(
+      page,
+      {
+        usernameOrEmail: fixture.account.username,
+        password: fixture.account.password,
+      },
+      "My tenant portal",
+    );
+
+    const history = page.locator("section", {
+      has: page.getByRole("heading", { name: "Payment history" }),
+    });
+    await expect(history.locator("tbody tr")).toHaveCount(10);
+    await expect(history.getByText(/Page 1 of 2/)).toBeVisible();
+
+    await history.getByRole("button", { name: "Next page" }).click();
+    await expect(history.locator("tbody tr")).toHaveCount(2);
+    await expect(history.getByText(/Page 2 of 2/)).toBeVisible();
+
+    await history.getByRole("button", { name: "Previous page" }).click();
+    await expect(history.locator("tbody tr")).toHaveCount(10);
+  });
 });
