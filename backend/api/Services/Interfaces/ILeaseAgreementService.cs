@@ -48,8 +48,9 @@ public interface ILeaseAgreementService
         CancellationToken cancellationToken = default);
 
     // Tenant surface (ownership resolved from the authenticated account).
-    Task<IReadOnlyList<LeaseAgreementReadDto>> GetForTenantAsync(
+    Task<PagedResult<LeaseAgreementReadDto>> GetForTenantAsync(
         int userId,
+        PagedQuery paging,
         string? status,
         CancellationToken cancellationToken = default);
 

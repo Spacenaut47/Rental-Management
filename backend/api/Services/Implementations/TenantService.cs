@@ -34,7 +34,7 @@ public class TenantService : ITenantService
 
     public async Task<PagedResult<TenantReadDto>> GetAllAsync(
         PagedQuery paging,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int? knownTotal = null)
     {
         paging.Normalize();
         var query = _uow.GetRepository<Tenant>().Query().AsNoTracking();
@@ -54,7 +54,8 @@ public class TenantService : ITenantService
             SortMap,
             t => t.CreatedAt,
             t => t.Id,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            knownTotal: knownTotal);
     }
 
     public async Task<TenantReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)

@@ -51,7 +51,16 @@ type DraftForm = {
 };
 
 function toLocalInput(iso: string) {
-  return iso.slice(0, 16);
+  // Convert the UTC instant to the browser's local wall-clock time for
+  // datetime-local inputs, so an unchanged open/save round-trip preserves
+  // the exact original instant in any timezone.
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  );
 }
 
 function fromLocalInput(value: string) {

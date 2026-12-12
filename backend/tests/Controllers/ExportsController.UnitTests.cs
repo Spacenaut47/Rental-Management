@@ -52,8 +52,8 @@ public class ExportsControllerUnitTests
             CreatedAt = new DateTime(2026, 11, 29, 10, 30, 0, DateTimeKind.Utc)
         };
         var observedPaging = new List<(int Page, int PageSize)>();
-        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>()))
-            .Callback<PagedQuery, CancellationToken>((paging, _) => observedPaging.Add((paging.Page, paging.PageSize)))
+        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>(), It.IsAny<int?>()))
+            .Callback<PagedQuery, CancellationToken, int?>((paging, _, _) => observedPaging.Add((paging.Page, paging.PageSize)))
             .ReturnsAsync(new PagedResult<PropertyReadDto> { Items = [property], Total = 1 });
 
         using var body = new MemoryStream();
@@ -119,8 +119,9 @@ public class ExportsControllerUnitTests
         _payments.Setup(s => s.GetForLeaseAsync(
                 It.IsAny<PagedQuery>(),
                 4,
-                It.IsAny<CancellationToken>()))
-            .Callback<PagedQuery, int, CancellationToken>((paging, _, _) => observedPaging.Add((paging.Page, paging.PageSize)))
+                It.IsAny<CancellationToken>(),
+                It.IsAny<int?>()))
+            .Callback<PagedQuery, int, CancellationToken, int?>((paging, _, _, _) => observedPaging.Add((paging.Page, paging.PageSize)))
             .ReturnsAsync(new PagedResult<backend.Dtos.Payments.PaymentReadDto>
             {
                 Items = [payment],

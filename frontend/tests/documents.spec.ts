@@ -40,6 +40,8 @@ test.describe("Lease agreements", () => {
     expect(pdf.status()).toBe(200);
     const pdfText = (await pdf.body()).toString("latin1");
     expect(pdfText.startsWith("%PDF")).toBe(true);
+    expect(pdfText).toContain(`Agreement #${draft.id}`);
+    expect(pdfText).not.toContain("Agreement #0");
     expect(pdfText).toContain("$1,300.00");
     expect(pdfText).toContain("Pending tenant signature");
 

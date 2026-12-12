@@ -37,6 +37,9 @@ public sealed class LeaseAgreementIntegrationTests(ApiIntegrationFactory factory
         var pdf = await GetPdfAsync($"/api/documents/{agreement.GetProperty("id").GetInt32()}/pdf", admin);
         var text = Encoding.ASCII.GetString(pdf);
         Assert.StartsWith("%PDF", text);
+        // The rendered document must carry the persisted agreement ID, not #0.
+        Assert.Contains($"Agreement #{agreement.GetProperty("id").GetInt32()}", text);
+        Assert.DoesNotContain("Agreement #0", text);
         Assert.Contains("RESIDENTIAL LEASE AGREEMENT", text);
         Assert.Contains("Test Tenant", text);
         Assert.Contains("$1,250.00", text);
@@ -163,7 +166,7 @@ public sealed class LeaseAgreementIntegrationTests(ApiIntegrationFactory factory
         Assert.Equal(HttpStatusCode.NotFound, sign.StatusCode);
 
         var mine = await GetJsonAsync("/api/tenant-portal/agreements", other.Token);
-        Assert.Equal(0, mine.GetArrayLength());
+        Assert.Equal(0, mine.GetProperty("items").GetArrayLength());
     }
 
     [Fact]
@@ -188,11 +191,17 @@ public sealed class LeaseAgreementIntegrationTests(ApiIntegrationFactory factory
     }
 
     [Fact]
-    public async Task RenewalCreatesNewVersion_AndPreservesSignedAgreement()
+    public async Task RenewalCreatesNewVersion_AndPreservesSignedAgreementAndCustomTerms()
     {
         var admin = await LoginAsAdminAsync();
         var ctx = await CreateLeaseFixtureAsync(admin);
-        var agreement = await CreateAgreementAsync(admin, ctx.LeaseId);
+        using var createResponse = await SendAsync(
+            HttpMethod.Post,
+            "/api/documents",
+            admin,
+            new { leaseId = ctx.LeaseId, termsText = "Custom clause: quiet hours after 22:00." });
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var agreement = await ReadJsonAsync(createResponse);
         var id = agreement.GetProperty("id").GetInt32();
         await IssueAgreementAsync(admin, id);
 
@@ -216,6 +225,9 @@ public sealed class LeaseAgreementIntegrationTests(ApiIntegrationFactory factory
         var renewed = await ReadJsonAsync(renew);
         Assert.Equal(2, renewed.GetProperty("version").GetInt32());
         Assert.Equal("Draft", renewed.GetProperty("status").GetString());
+        Assert.Equal(
+            "Custom clause: quiet hours after 22:00.",
+            renewed.GetProperty("termsText").GetString());
         Assert.Equal(
             agreement.GetProperty("endDateUtc").GetString(),
             renewed.GetProperty("startDateUtc").GetString());
@@ -251,6 +263,114 @@ public sealed class LeaseAgreementIntegrationTests(ApiIntegrationFactory factory
             admin,
             new { reason = "Again" });
         Assert.Equal(HttpStatusCode.Conflict, voidAgain.StatusCode);
+    }
+
+    [Fact]
+    public async Task Renewal_RejectedForDraftPendingAndVoidAgreements()
+    {
+        var admin = await LoginAsAdminAsync();
+        var ctx = await CreateLeaseFixtureAsync(admin);
+        var agreement = await CreateAgreementAsync(admin, ctx.LeaseId);
+        var id = agreement.GetProperty("id").GetInt32();
+
+        using (var draftRenew = await SendAsync(HttpMethod.Post, $"/api/documents/{id}/renew", admin, new { }))
+            Assert.Equal(HttpStatusCode.Conflict, draftRenew.StatusCode);
+
+        await IssueAgreementAsync(admin, id);
+        using (var pendingRenew = await SendAsync(HttpMethod.Post, $"/api/documents/{id}/renew", admin, new { }))
+            Assert.Equal(HttpStatusCode.Conflict, pendingRenew.StatusCode);
+
+        using (var voided = await SendAsync(
+            HttpMethod.Post, $"/api/documents/{id}/void", admin, new { reason = "Superseded" }))
+            Assert.Equal(HttpStatusCode.OK, voided.StatusCode);
+
+        using (var voidRenew = await SendAsync(HttpMethod.Post, $"/api/documents/{id}/renew", admin, new { }))
+            Assert.Equal(HttpStatusCode.Conflict, voidRenew.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_WithPartialDateOverrideProducingInvalidRange_ReturnsBadRequest()
+    {
+        var admin = await LoginAsAdminAsync();
+        var ctx = await CreateLeaseFixtureAsync(admin);
+
+        // Only a start override is supplied; resolved against the lease end
+        // it must be rejected even though the DTO dates were not both sent.
+        using var response = await SendAsync(
+            HttpMethod.Post,
+            "/api/documents",
+            admin,
+            new { leaseId = ctx.LeaseId, startDateUtc = DateTime.UtcNow.AddYears(2) });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await ReadJsonAsync(response);
+        Assert.Contains("Start must be before End", body.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Signing_AtExpiryBoundary_IsRejected()
+    {
+        var admin = await LoginAsAdminAsync();
+        var ctx = await CreateLeaseFixtureAsync(admin);
+        var agreement = await CreateAgreementAsync(admin, ctx.LeaseId);
+        var id = agreement.GetProperty("id").GetInt32();
+        await IssueAgreementAsync(admin, id);
+        await ExpireAgreementAsync(id, DateTime.UtcNow);
+
+        using var sign = await SendAsync(
+            HttpMethod.Post,
+            $"/api/tenant-portal/agreements/{id}/sign",
+            ctx.TenantToken,
+            new { signerName = "Test Tenant", consent = true });
+
+        Assert.Equal(HttpStatusCode.Conflict, sign.StatusCode);
+        var fetched = await GetJsonAsync($"/api/documents/{id}", admin);
+        Assert.Equal("Expired", fetched.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task ConcurrentSigning_ExactlyOneSucceeds()
+    {
+        var admin = await LoginAsAdminAsync();
+        var ctx = await CreateLeaseFixtureAsync(admin);
+        var agreement = await CreateAgreementAsync(admin, ctx.LeaseId);
+        var id = agreement.GetProperty("id").GetInt32();
+        await IssueAgreementAsync(admin, id);
+
+        var responses = await Task.WhenAll(
+            SendAsync(HttpMethod.Post, $"/api/tenant-portal/agreements/{id}/sign", ctx.TenantToken,
+                new { signerName = "Test Tenant", consent = true }),
+            SendAsync(HttpMethod.Post, $"/api/tenant-portal/agreements/{id}/sign", ctx.TenantToken,
+                new { signerName = "Test Tenant", consent = true }));
+
+        try
+        {
+            var statuses = responses.Select(r => r.StatusCode).OrderBy(s => s).ToArray();
+            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], statuses);
+        }
+        finally
+        {
+            foreach (var response in responses)
+                response.Dispose();
+        }
+
+        var fetched = await GetJsonAsync($"/api/documents/{id}", admin);
+        Assert.Equal("Signed", fetched.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task Create_WithUnsupportedPdfCharacters_ReturnsBadRequest()
+    {
+        var admin = await LoginAsAdminAsync();
+        var ctx = await CreateLeaseFixtureAsync(admin);
+
+        using var response = await SendAsync(
+            HttpMethod.Post,
+            "/api/documents",
+            admin,
+            new { leaseId = ctx.LeaseId, termsText = "Terms with \u6d4b\u8bd5 characters." });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
@@ -405,12 +525,12 @@ public sealed class LeaseAgreementIntegrationTests(ApiIntegrationFactory factory
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    private async Task ExpireAgreementAsync(int id)
+    private async Task ExpireAgreementAsync(int id, DateTime? expiresAtUtc = null)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var agreement = await db.LeaseAgreements.SingleAsync(a => a.Id == id, CancellationToken);
-        agreement.ExpiresAtUtc = DateTime.UtcNow.AddHours(-1);
+        agreement.ExpiresAtUtc = expiresAtUtc ?? DateTime.UtcNow.AddHours(-1);
         await db.SaveChangesAsync(CancellationToken);
     }
 

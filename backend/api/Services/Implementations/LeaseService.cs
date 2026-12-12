@@ -37,7 +37,7 @@ public class LeaseService : ILeaseService
         int? unitId = null,
         int? tenantId = null,
         bool? active = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, int? knownTotal = null)
     {
         paging.Normalize();
         var query = _uow.GetRepository<Lease>().Query().AsNoTracking();
@@ -68,7 +68,8 @@ public class LeaseService : ILeaseService
             SortMap,
             l => l.CreatedAtUtc,
             l => l.Id,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            knownTotal: knownTotal);
     }
 
     public async Task<LeaseReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)

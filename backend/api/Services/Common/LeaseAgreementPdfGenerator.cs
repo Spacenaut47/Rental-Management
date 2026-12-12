@@ -50,6 +50,29 @@ public static class LeaseAgreementPdfGenerator
     public static string ConsentTextFor(LeaseAgreement agreement)
         => string.Format(Invariant, TenantConsentTemplate, agreement.Version);
 
+    /// <summary>
+    /// The generator renders WinAnsi text only. Rather than silently replacing
+    /// unsupported characters in names, addresses, or terms, generation fails
+    /// explicitly so the caller can correct the value.
+    /// </summary>
+    public static void EnsureSupportedText(string? value, string fieldName)
+    {
+        if (string.IsNullOrEmpty(value))
+            return;
+
+        foreach (var ch in value)
+        {
+            if (!IsSupported(ch))
+                throw new ArgumentException(
+                    $"Field '{fieldName}' contains characters that cannot be represented in the generated PDF (U+{(int)ch:X4}).");
+        }
+    }
+
+    private static bool IsSupported(char ch) =>
+        ch <= '\u00FF' ||
+        ch is '\u2013' or '\u2014' or '\u2018' or '\u2019' or '\u201C' or '\u201D'
+            or '\u2022' or '\u2026' or '\u20B9' or '\u2192';
+
     private static void RenderTitle(PageBuilder builder, LeaseAgreement agreement)
     {
         builder.Text("RESIDENTIAL LEASE AGREEMENT", "F2", 18, centered: true);
@@ -202,6 +225,12 @@ public static class LeaseAgreementPdfGenerator
                     or '\u2022' or '\u2026':
                     // Mapped to WinAnsi bytes in ToWinAnsiBytes.
                     result.Append(ch);
+                    break;
+                case '\u20B9':
+                    result.Append("Rs.");
+                    break;
+                case '\u2192':
+                    result.Append("->");
                     break;
                 default:
                     result.Append(ch <= '\u007F' ? ch : '?');

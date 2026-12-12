@@ -15,11 +15,12 @@ public static class PagingExtensions
         Expression<Func<TEntity, object>> defaultSort,
         Expression<Func<TEntity, object>> tieBreaker,
         bool defaultDescending = true,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? knownTotal = null)
     {
         paging.Normalize();
 
-        var total = await query.CountAsync(cancellationToken);
+        var total = knownTotal ?? await query.CountAsync(cancellationToken);
         var items = await query
             .ApplySort(paging, sortMap, defaultSort, tieBreaker, defaultDescending)
             .Skip((paging.Page - 1) * paging.PageSize)

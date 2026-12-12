@@ -40,7 +40,7 @@ const agreement = {
 
 const draftAgreement = { ...agreement, id: 9, status: "Draft" };
 
-type RecordedCall = { url: string; method: string };
+type RecordedCall = { url: string; method: string; body?: string };
 
 function stubDocumentsApi(agreements: Array<typeof agreement>) {
   const calls: RecordedCall[] = [];
@@ -48,7 +48,18 @@ function stubDocumentsApi(agreements: Array<typeof agreement>) {
     const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const parsed = new URL(raw, "http://localhost");
     const method = init?.method ?? (input instanceof Request ? input.method : "GET");
-    calls.push({ url: parsed.pathname + parsed.search, method });
+    let bodyText = typeof init?.body === "string" ? init.body : undefined;
+    if (!bodyText && input instanceof Request && method !== "GET" && method !== "HEAD") {
+      bodyText = await input
+        .clone()
+        .text()
+        .catch(() => undefined);
+    }
+    calls.push({
+      url: parsed.pathname + parsed.search,
+      method,
+      body: bodyText,
+    });
 
     const route = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), {
@@ -66,8 +77,15 @@ function stubDocumentsApi(agreements: Array<typeof agreement>) {
     }
     if (parsed.pathname === "/api/documents" && method === "POST")
       return route(draftAgreement, 201);
-    if (parsed.pathname === "/api/documents/9" && method === "GET") return route(draftAgreement);
-    if (parsed.pathname === "/api/documents/9" && method === "PUT") return route(draftAgreement);
+    const byId = parsed.pathname.match(/^\/api\/documents\/(\d+)$/);
+    if (byId && method === "GET") {
+      const found = agreements.find((a) => a.id === Number(byId[1])) ?? draftAgreement;
+      return route(found);
+    }
+    if (byId && method === "PUT") {
+      const body = JSON.parse(calls[calls.length - 1]?.body ?? "{}") as Record<string, unknown>;
+      return route({ ...draftAgreement, ...body, id: Number(byId[1]) });
+    }
 
     return route({ message: "Not found" }, 404);
   });
@@ -109,6 +127,27 @@ describe("DocumentsPage", () => {
 
     expect(await screen.findByRole("cell", { name: "Draft" })).toBeInTheDocument();
     expect(calls.some((c) => c.url.includes("status=Draft"))).toBe(true);
+  });
+
+  it("preserves exact UTC instants when saving an unchanged draft", async () => {
+    const draft = {
+      ...agreement,
+      status: "Draft",
+      startDateUtc: "2026-06-15T08:30:00.000Z",
+      endDateUtc: "2027-06-15T08:30:00.000Z",
+    };
+    const { calls } = stubDocumentsApi([draft]);
+    const { user } = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Edit agreement 1" }));
+    await user.click(await screen.findByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText("Draft saved.")).toBeInTheDocument();
+
+    const put = calls.find((c) => c.method === "PUT");
+    expect(put).toBeTruthy();
+    const body = JSON.parse(put!.body!) as Record<string, unknown>;
+    expect(body.startDateUtc).toBe("2026-06-15T08:30:00.000Z");
+    expect(body.endDateUtc).toBe("2027-06-15T08:30:00.000Z");
   });
 
   it("generates a draft from a lease and opens the editor", async () => {
