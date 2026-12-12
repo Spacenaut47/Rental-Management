@@ -17,7 +17,11 @@ test.describe("Visual regression", () => {
     await page.goto("/login");
     await expect(page.getByRole("heading", { name: "Login" })).toBeVisible();
 
-    await page.addStyleTag({ content: '[role="alert"] { visibility: hidden !important; }' });
+    // Hide transient/dynamic regions (alerts, the live navbar clock) so the
+    // snapshot stays deterministic.
+    await page.addStyleTag({
+      content: '[role="alert"], [role="timer"] { visibility: hidden !important; }',
+    });
 
     await expect(page).toHaveScreenshot("login-page.png", screenshotOptions);
   });
