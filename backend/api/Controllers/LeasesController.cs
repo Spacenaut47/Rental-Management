@@ -79,6 +79,18 @@ public class LeasesController : ControllerBase
         return updated is null ? NotFound() : Ok(updated);
     }
 
+    [HttpPost("{id:int}/toggle-active")]
+    [Authorize(Policy = Policies.ManagerAndUp)]
+    [ProducesResponseType(typeof(LeaseReadDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<LeaseReadDto>> ToggleActive(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        var toggled = await _service.ToggleActiveAsync(id, actor, cancellationToken);
+        return toggled is null ? NotFound() : Ok(toggled);
+    }
+
     [HttpDelete("{id:int}")]
     [Authorize(Policy = Policies.AdminOnly)]
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken = default)

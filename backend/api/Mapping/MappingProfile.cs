@@ -34,7 +34,8 @@ public class MappingProfile : Profile
         // Leases
         CreateMap<Lease, LeaseReadDto>()
             .ForMember(d => d.IsActive, o => o.MapFrom(s =>
-                s.IsActive && s.StartDateUtc <= DateTime.UtcNow && s.EndDateUtc > DateTime.UtcNow));
+                s.IsActive && s.StartDateUtc <= DateTime.UtcNow && s.EndDateUtc > DateTime.UtcNow))
+            .ForMember(d => d.StoredIsActive, o => o.MapFrom(s => s.IsActive));
         CreateMap<LeaseCreateDto, Lease>();
         CreateMap<LeaseUpdateDto, Lease>();
 

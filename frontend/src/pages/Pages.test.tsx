@@ -74,6 +74,7 @@ const lease = {
   monthlyRent: 1250,
   securityDeposit: 500,
   isActive: true,
+  storedIsActive: true,
   createdAtUtc: "2026-01-01T00:00:00Z",
 };
 const payment = {
@@ -505,21 +506,48 @@ describe("list URL state and bulk actions", () => {
       ).toBe(true);
     });
 
-    const update = fetchMock.mock.calls.find(
+    const toggle = fetchMock.mock.calls.find(
       ([input]) =>
-        (input as Request).method === "PUT" && requestUrl(input).includes("/api/leases/1"),
+        (input as Request).method === "POST" &&
+        requestUrl(input).includes("/api/leases/1/toggle-active"),
     );
-    expect(update).toBeDefined();
-    const body = await (update?.[0] as Request).clone().json();
-    expect(body).toMatchObject({
-      unitId: lease.unitId,
-      tenantId: lease.tenantId,
-      startDateUtc: lease.startDateUtc,
-      endDateUtc: lease.endDateUtc,
-      monthlyRent: lease.monthlyRent,
-      securityDeposit: lease.securityDeposit,
+    expect(toggle).toBeDefined();
+  });
+
+  it("toggles a future lease from its stored flag, not the computed window flag", async () => {
+    // Regression: isActive is computed from the date window, so a future
+    // lease that is stored-active reports isActive=false. The toggle must
+    // read storedIsActive, otherwise it re-sends `true` forever.
+    const futureLease = {
+      ...lease,
+      startDateUtc: "2099-01-01T00:00:00Z",
+      endDateUtc: "2099-12-31T00:00:00Z",
       isActive: false,
+      storedIsActive: true,
+    };
+    const fetchMock = stubApi({
+      "/api/leases": paged([futureLease]),
+      "/api/tenants": paged([tenant]),
+      "/api/units": paged([unit]),
     });
+    const { user, store } = renderWithProviders(<LeasesPage />, { auth: authState("Admin") });
+
+    await user.click(await screen.findByRole("button", { name: "Deactivate lease 1" }));
+
+    await waitFor(() => {
+      expect(
+        store
+          .getState()
+          .toasts.some((toast) => toast.message.toLowerCase() === "lease deactivated"),
+      ).toBe(true);
+    });
+
+    const toggle = fetchMock.mock.calls.find(
+      ([input]) =>
+        (input as Request).method === "POST" &&
+        requestUrl(input).includes("/api/leases/1/toggle-active"),
+    );
+    expect(toggle).toBeDefined();
   });
 
   it("exports the current list as CSV", async () => {

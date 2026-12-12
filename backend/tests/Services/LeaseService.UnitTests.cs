@@ -321,6 +321,116 @@ namespace backend.Tests.Services
         }
 
         [Fact]
+        public async Task ToggleActiveAsync_DeactivatesAndStampsTermination()
+        {
+            var db = CreateInMemoryContext(nameof(ToggleActiveAsync_DeactivatesAndStampsTermination));
+            var existing = new Lease
+            {
+                Id = 20,
+                UnitId = 1,
+                TenantId = 1,
+                IsActive = true,
+                StartDateUtc = DateTime.UtcNow.AddMonths(-2),
+                EndDateUtc = DateTime.UtcNow.AddMonths(4)
+            };
+            db.Leases.Add(existing);
+            db.SaveChanges();
+            db.ChangeTracker.Clear();
+
+            _uowMock.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(db));
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+                .Returns((CancellationToken ct) => db.SaveChangesAsync(ct));
+            _mapperMock.Setup(m => m.Map<LeaseReadDto>(It.IsAny<Lease>()))
+                .Returns((Lease l) => new LeaseReadDto { Id = l.Id, IsActive = l.IsActive, StoredIsActive = l.IsActive });
+
+            var service = new LeaseService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
+            var result = await service.ToggleActiveAsync(existing.Id, Actor, TestContext.Current.CancellationToken);
+
+            result.Should().NotBeNull();
+            result!.StoredIsActive.Should().BeFalse();
+            db.Leases.AsNoTracking().Single().IsActive.Should().BeFalse();
+            db.Leases.AsNoTracking().Single().TerminatedAtUtc.Should().NotBeNull();
+            _auditMock.Verify(a => a.AddAsync(
+                Actor, "Deactivated", nameof(Lease), existing.Id,
+                It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task ToggleActiveAsync_ActivatesAndClearsTermination()
+        {
+            var db = CreateInMemoryContext(nameof(ToggleActiveAsync_ActivatesAndClearsTermination));
+            var existing = new Lease
+            {
+                Id = 21,
+                UnitId = 1,
+                TenantId = 1,
+                IsActive = false,
+                StartDateUtc = DateTime.UtcNow.AddDays(30),
+                EndDateUtc = DateTime.UtcNow.AddDays(395),
+                TerminatedAtUtc = DateTime.UtcNow.AddDays(-5)
+            };
+            db.Leases.Add(existing);
+            db.SaveChanges();
+            db.ChangeTracker.Clear();
+
+            _uowMock.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(db));
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+                .Returns((CancellationToken ct) => db.SaveChangesAsync(ct));
+            _mapperMock.Setup(m => m.Map<LeaseReadDto>(It.IsAny<Lease>()))
+                .Returns((Lease l) => new LeaseReadDto { Id = l.Id, IsActive = false, StoredIsActive = l.IsActive });
+
+            var service = new LeaseService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
+            var result = await service.ToggleActiveAsync(existing.Id, Actor, TestContext.Current.CancellationToken);
+
+            result.Should().NotBeNull();
+            result!.StoredIsActive.Should().BeTrue();
+            var persisted = db.Leases.AsNoTracking().Single();
+            persisted.IsActive.Should().BeTrue();
+            persisted.TerminatedAtUtc.Should().BeNull();
+            _auditMock.Verify(a => a.AddAsync(
+                Actor, "Activated", nameof(Lease), existing.Id,
+                It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task ToggleActiveAsync_Throws_WhenActivationOverlapsAnotherActiveLease()
+        {
+            var db = CreateInMemoryContext(nameof(ToggleActiveAsync_Throws_WhenActivationOverlapsAnotherActiveLease));
+            var start = DateTime.UtcNow.AddMonths(-1);
+            db.Leases.Add(new Lease
+            {
+                Id = 22,
+                UnitId = 1,
+                TenantId = 1,
+                IsActive = true,
+                StartDateUtc = start,
+                EndDateUtc = start.AddMonths(6)
+            });
+            db.Leases.Add(new Lease
+            {
+                Id = 23,
+                UnitId = 1,
+                TenantId = 2,
+                IsActive = false,
+                StartDateUtc = start,
+                EndDateUtc = start.AddMonths(6)
+            });
+            db.SaveChanges();
+            db.ChangeTracker.Clear();
+
+            _uowMock.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(db));
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+            var service = new LeaseService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
+
+            var act = () => service.ToggleActiveAsync(23, Actor, TestContext.Current.CancellationToken);
+
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("Unit already has an active overlapping lease.");
+            db.Leases.AsNoTracking().Single(l => l.Id == 23).IsActive.Should().BeFalse();
+        }
+
+        [Fact]
         public async Task DeleteAsync_Removes_WhenFound()
         {
             var existing = new Lease { Id = 50, UnitId = 1, TenantId = 1 };

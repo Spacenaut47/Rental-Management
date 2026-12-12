@@ -69,7 +69,18 @@ function stubDocumentsApi(agreements: Array<typeof agreement>) {
 
     if (parsed.pathname === "/api/properties") return route(paged([{ id: 2, name: "Alpha" }]));
     if (parsed.pathname === "/api/leases")
-      return route(paged([{ id: 7, unitId: 11, tenantId: 3, monthlyRent: 1250, isActive: true }]));
+      return route(
+        paged([
+          {
+            id: 7,
+            unitId: 11,
+            tenantId: 3,
+            monthlyRent: 1250,
+            isActive: true,
+            storedIsActive: true,
+          },
+        ]),
+      );
     if (parsed.pathname === "/api/documents" && method === "GET") {
       const status = parsed.searchParams.get("status");
       const filtered = status ? agreements.filter((a) => a.status === status) : agreements;

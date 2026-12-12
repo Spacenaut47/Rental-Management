@@ -187,6 +187,59 @@ public class LeaseService : ILeaseService
         return _mapper.Map<LeaseReadDto>(existing);
     }
 
+    public async Task<LeaseReadDto?> ToggleActiveAsync(
+        int id,
+        string actor,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
+
+        var repo = _uow.GetRepository<Lease>();
+        var existing = await repo.GetByIdAsync(id, cancellationToken);
+        if (existing is null) return null;
+
+        var wasActive = existing.IsActive;
+        var now = DateTime.UtcNow;
+
+        if (wasActive)
+        {
+            existing.IsActive = false;
+            if (existing.TerminatedAtUtc is null)
+                existing.TerminatedAtUtc = now;
+        }
+        else
+        {
+            var overlap = await repo.Query().AnyAsync(l =>
+                l.Id != id &&
+                l.UnitId == existing.UnitId &&
+                l.IsActive &&
+                l.StartDateUtc < existing.EndDateUtc &&
+                existing.StartDateUtc < l.EndDateUtc,
+                cancellationToken);
+            if (overlap)
+                throw new InvalidOperationException("Unit already has an active overlapping lease.");
+
+            existing.IsActive = true;
+            existing.TerminatedAtUtc = null;
+        }
+
+        existing.UpdatedAtUtc = now;
+        repo.Update(existing);
+        await _uow.SaveChangesWithAuditAsync(
+            _audit,
+            actor,
+            wasActive ? "Deactivated" : "Activated",
+            nameof(Lease),
+            existing.Id,
+            $"Lease {existing.Id} {(wasActive ? "deactivated" : "activated")}",
+            cancellationToken);
+
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
+
+        return _mapper.Map<LeaseReadDto>(existing);
+    }
+
     public async Task<bool> DeleteAsync(int id, string actor, CancellationToken cancellationToken = default)
     {
         await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);

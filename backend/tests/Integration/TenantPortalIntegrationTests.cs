@@ -564,6 +564,57 @@ public sealed class TenantPortalIntegrationTests(ApiIntegrationFactory factory)
         Assert.Equal(2, maintenancePage.GetProperty("total").GetInt32());
     }
 
+    [Fact]
+    public async Task LeaseToggle_PersistsStoredFlag_ForFutureLease()
+    {
+        var admin = await LoginAsAdminAsync();
+        var propertyId = await CreatePropertyAsync(admin);
+        var unitId = await CreateUnitAsync(admin, propertyId);
+        var tenantId = await CreateTenantAsync(admin, $"tenant-{Guid.NewGuid():N}@test.local");
+
+        var start = DateTime.UtcNow.AddDays(30);
+        var end = start.AddDays(365);
+
+        using var create = await SendAsync(
+            HttpMethod.Post,
+            "/api/leases",
+            admin,
+            new
+            {
+                unitId,
+                tenantId,
+                startDateUtc = start,
+                endDateUtc = end,
+                monthlyRent = 1100m,
+                securityDeposit = 550m
+            });
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var created = await ReadJsonAsync(create);
+        var leaseId = created.GetProperty("id").GetInt32();
+
+        // Future lease: computed IsActive is false, stored flag starts true.
+        Assert.False(created.GetProperty("isActive").GetBoolean());
+        Assert.True(created.GetProperty("storedIsActive").GetBoolean());
+
+        async Task<JsonElement> Toggle()
+        {
+            using var response = await SendAsync(
+                HttpMethod.Post,
+                $"/api/leases/{leaseId}/toggle-active",
+                admin);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return await ReadJsonAsync(response);
+        }
+
+        var deactivated = await Toggle();
+        Assert.False(deactivated.GetProperty("storedIsActive").GetBoolean());
+
+        var reactivated = await Toggle();
+        Assert.True(reactivated.GetProperty("storedIsActive").GetBoolean());
+        // Still not "currently active" until the start date arrives.
+        Assert.False(reactivated.GetProperty("isActive").GetBoolean());
+    }
+
     private async Task<string> LoginAsAdminAsync()
     {
         using var response = await SendAsync(

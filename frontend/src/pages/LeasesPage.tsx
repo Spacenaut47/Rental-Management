@@ -4,9 +4,10 @@ import {
   useGetLeaseQuery,
   useCreateLeaseMutation,
   useUpdateLeaseMutation,
+  useToggleLeaseActiveMutation,
   useDeleteLeaseMutation,
 } from "../services/endpoints/leasesApi";
-import type { Lease, LeaseCreate, LeaseUpdate } from "../services/endpoints/leasesApi";
+import type { Lease, LeaseCreate } from "../services/endpoints/leasesApi";
 import { useListUnitsQuery } from "../services/endpoints/unitsApi";
 import { useListTenantsQuery } from "../services/endpoints/tenantsApi";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
@@ -206,6 +207,7 @@ export default function LeasesPage() {
   const { data: deepLinkLease } = useGetLeaseQuery(editId ?? 0, { skip: editId === null });
   const [createLease, { isLoading: creating }] = useCreateLeaseMutation();
   const [updateLease, { isLoading: updating }] = useUpdateLeaseMutation();
+  const [toggleLeaseActive] = useToggleLeaseActiveMutation();
   const [deleteLease] = useDeleteLeaseMutation();
   const { dismiss, isDismissed } = useDismissedIds();
   const { selected, toggle, selectAll, clear } = useSelection();
@@ -292,7 +294,7 @@ export default function LeasesPage() {
       } else if (editing) {
         await updateLease({
           id: editing.id,
-          body: { ...body, isActive: editing.isActive },
+          body: { ...body, isActive: editing.storedIsActive },
         }).unwrap();
         dispatch(toastAdded("Lease saved", "success"));
       }
@@ -303,18 +305,11 @@ export default function LeasesPage() {
   };
 
   const toggleActive = async (lease: Lease) => {
-    const body: LeaseUpdate & { isActive: boolean } = {
-      unitId: lease.unitId,
-      tenantId: lease.tenantId,
-      startDateUtc: lease.startDateUtc,
-      endDateUtc: lease.endDateUtc,
-      monthlyRent: lease.monthlyRent,
-      securityDeposit: lease.securityDeposit,
-      isActive: !lease.isActive,
-    };
     try {
-      await updateLease({ id: lease.id, body }).unwrap();
-      dispatch(toastAdded(lease.isActive ? "lease deactivated" : "lease activated", "success"));
+      const updated = await toggleLeaseActive(lease.id).unwrap();
+      dispatch(
+        toastAdded(updated.storedIsActive ? "lease activated" : "lease deactivated", "success"),
+      );
     } catch (err) {
       dispatch(toastAdded(getErrorMessage(err, "Failed to update lease."), "error"));
     }
@@ -430,11 +425,11 @@ export default function LeasesPage() {
                 {canToggle && (
                   <button
                     type="button"
-                    aria-label={`${lease.isActive ? "Deactivate" : "Activate"} lease ${lease.id}`}
+                    aria-label={`${lease.storedIsActive ? "Deactivate" : "Activate"} lease ${lease.id}`}
                     onClick={() => void toggleActive(lease)}
                     className="row-action-brand"
                   >
-                    {lease.isActive ? "Deactivate" : "Activate"}
+                    {lease.storedIsActive ? "Deactivate" : "Activate"}
                   </button>
                 )}
                 <RoleGate allow={["Admin"]}>
