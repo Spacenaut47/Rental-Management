@@ -63,9 +63,9 @@ Do not edit the generated file by hand.
 GitHub Actions validates pushes to `main`, pull requests against
 `main`, nightly scheduled runs, and manual dispatches. The CI and PR workflows
 call the shared validation workflow. It runs backend tests, frontend format,
-lint, build, unit/coverage, Storybook and API drift checks, Playwright checks,
-YAML linting, and Docker Compose smoke tests and image scans. Playwright runs
-only in Actions, not on local machines. On `main` pushes, CI also publishes
+lint, build, unit/coverage, Storybook and API drift checks, Playwright checks
+(sharded across three runners), YAML linting, and Docker Compose smoke tests
+and image scans. Playwright runs only in Actions, not on local machines. On `main` pushes, CI also publishes
 `sha-<commit>` API/frontend images and release metadata so tag releases can
 promote the tested digests instead of rebuilding. Dependency review checks pull
 requests for high-severity dependency changes, and the labeler applies labels
@@ -89,9 +89,11 @@ available. See [PREVIEWS.md](PREVIEWS.md) for configuration and cleanup.
 ## Releases
 
 Releases are made from `main` and follow [VERSIONING.md](VERSIONING.md). An
-annotated `vMAJOR.MINOR.PATCH` tag triggers validation, deployment of the
-frontend and Storybook to separate Netlify sites, publishing of the API and
-frontend images to GHCR, and GitHub Release creation with categorized notes.
+annotated `vMAJOR.MINOR.PATCH` tag triggers the Release workflow, which reuses
+the successful CI run for that commit (no revalidation or rebuild) to promote
+the CI image digests, deploy the frontend and Storybook to separate Netlify
+sites, redeploy the API to Railway, and create the GitHub Release with
+categorized notes.
 The API image is published, not deployed as a running backend service. Netlify
 requires the `NETLIFY_AUTH_TOKEN` secret and both `NETLIFY_SITE_ID` and
 `NETLIFY_STORYBOOK_SITE_ID` repository variables. Pull-request previews use

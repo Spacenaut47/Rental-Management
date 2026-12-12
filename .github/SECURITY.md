@@ -6,7 +6,7 @@ Security fixes are applied to the latest released version.
 
 | Version        | Supported |
 | -------------- | --------- |
-| 1.3.x          | Yes       |
+| 1.7.x          | Yes       |
 | Older releases | No        |
 
 ## Reporting a vulnerability
@@ -37,7 +37,14 @@ Before deploying:
 - Store configuration and secrets outside the repository. For Compose, keep the
   local `.env` file private and never commit real values.
 - Restrict filesystem access to the rental and logging SQLite databases and
-  their Compose volumes; keep encrypted backups and test restores.
+  their Compose volumes; keep encrypted backups and test restores. Note that
+  generated lease-agreement PDFs are stored in the business database, so they
+  share its access controls and backup requirements.
+- Electronic agreement signing records signer identity, consent, and
+  timestamps for operational workflow purposes; it does not by itself
+  establish legal enforceability. Obtain legal verification before relying on
+  signed agreements as binding contracts (see
+  [`docs/tenant-portal.md`](../docs/tenant-portal.md)).
 - The anonymous `POST /api/client-logs` endpoint accepts bounded, rate-limited
   browser log batches so errors can be reported before login. Treat client
   messages as untrusted; common credential patterns are redacted server-side,

@@ -115,6 +115,12 @@ Email__Smtp__Username
 Email__Smtp__Password
 ```
 
+Optional agreement variable: `Agreements__SigningWindowDays` (tenant signing
+window in days, default `30`).
+
+Never set `Email__TestSinkDirectory` in production: it is a Development-only
+test sink for generated email links and refuses to start outside Development.
+
 ### 4. Create the project token
 
 Create a **project token** for the `production` environment in the project
@@ -193,7 +199,12 @@ Both SQLite files live under `/data`:
 - `/data/logs.db` — Serilog operational logs, capped at 128 MB.
 
 The free volume is only 0.5 GB. Keep the log cap low and export data before
-filling it. Losing the volume loses both databases.
+filling it. Losing the volume loses both databases. The business database
+runs in SQLite WAL mode (EF Core default) with a 5s busy timeout; WAL sidecar
+files (`-wal`/`-shm`) sit next to `app.db` on the volume and must be included
+in any file-level backup taken without checkpointing. Generated lease
+agreement PDFs also live in the business database, so heavy document use
+consumes the same small volume.
 
 ### HTTPS and proxying
 
