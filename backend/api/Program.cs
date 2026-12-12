@@ -1,5 +1,6 @@
 using System.Text;
 using System.Net;
+using System.Security.Claims;
 using System.Text.Json;
 using AutoMapper;
 using backend.Data;
@@ -79,6 +80,32 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.Key)),
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userIdValue = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var tokenStamp = context.Principal?.FindFirstValue(ClaimNames.SecurityStamp);
+                if (!int.TryParse(userIdValue, out var userId) || string.IsNullOrWhiteSpace(tokenStamp))
+                {
+                    context.Fail("Access token is missing session metadata.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                var currentStamp = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => u.SecurityStamp)
+                    .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                if (currentStamp is null ||
+                    !string.Equals(currentStamp, tokenStamp, StringComparison.Ordinal))
+                {
+                    context.Fail("Access token has been revoked.");
+                }
+            }
         };
     });
 

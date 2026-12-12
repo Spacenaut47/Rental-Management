@@ -20,6 +20,7 @@ import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
 import SortFields, { type SortValue } from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
+import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 import useDownloadCsv from "../hooks/useDownloadCsv";
@@ -35,6 +36,12 @@ function methodName(method: number) {
 }
 
 const emptyForm: PaymentUpdate = { amount: 1200, method: 3, reference: "", notes: "" };
+
+function todayInputValue() {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
+}
 
 const sortOptions = [
   { value: "paidOnUtc", label: "Payment date" },
@@ -53,9 +60,15 @@ type PaymentDraft = { leaseId: number; search: string; sortBy: string; sortDir: 
 function PaymentFields({
   form,
   setForm,
+  paidOn,
+  setPaidOn,
+  showPaidOn,
 }: {
   form: PaymentUpdate;
   setForm: (next: PaymentUpdate) => void;
+  paidOn: string;
+  setPaidOn: (next: string) => void;
+  showPaidOn: boolean;
 }) {
   const update = <K extends keyof PaymentUpdate>(key: K, value: PaymentUpdate[K]) =>
     setForm({ ...form, [key]: value });
@@ -64,7 +77,7 @@ function PaymentFields({
     <div className="grid grid-cols-2 gap-3">
       <div className="field">
         <label htmlFor="payment-amount" className="field-label">
-          Amount (₹)
+          Amount (USD)
         </label>
         <input
           id="payment-amount"
@@ -76,6 +89,21 @@ function PaymentFields({
           onChange={(e) => update("amount", Number(e.target.value))}
         />
       </div>
+      {showPaidOn && (
+        <div className="field">
+          <label htmlFor="payment-paid-on" className="field-label">
+            Paid on
+          </label>
+          <input
+            id="payment-paid-on"
+            className="field-input"
+            type="date"
+            max={todayInputValue()}
+            value={paidOn}
+            onChange={(e) => setPaidOn(e.target.value)}
+          />
+        </div>
+      )}
       <div className="field">
         <label htmlFor="payment-method" className="field-label">
           Method
@@ -145,6 +173,7 @@ export default function PaymentsPage() {
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [editing, setEditing] = useState<Payment | "new" | null>(null);
   const [form, setForm] = useState<PaymentUpdate>(emptyForm);
+  const [paidOn, setPaidOn] = useState(todayInputValue);
   const [error, setError] = useState("");
 
   const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
@@ -194,6 +223,7 @@ export default function PaymentsPage() {
 
   const openCreate = () => {
     setForm(emptyForm);
+    setPaidOn(todayInputValue());
     setError("");
     setEditing("new");
   };
@@ -225,7 +255,11 @@ export default function PaymentsPage() {
     setError("");
     try {
       if (editing === "new") {
-        await createPayment({ leaseId: selectedLeaseId, ...form }).unwrap();
+        await createPayment({
+          leaseId: selectedLeaseId,
+          ...form,
+          paidOnUtc: paidOn ? `${paidOn}T00:00:00Z` : undefined,
+        }).unwrap();
         dispatch(toastAdded("Payment recorded", "success"));
       } else if (editing) {
         await updatePayment({ id: editing.id, leaseId: selectedLeaseId, body: form }).unwrap();
@@ -318,7 +352,7 @@ export default function PaymentsPage() {
           </span>
         </h2>
         <div className="border-b border-line px-5 py-3 text-sm text-muted">
-          Total paid: ₹{total ?? 0}
+          Total paid: {formatCurrency(total ?? 0)}
         </div>
         {isLoading ? (
           <p className="state-loading">Loading…</p>
@@ -340,7 +374,8 @@ export default function PaymentsPage() {
                   onClick={() => openEdit(payment)}
                 >
                   <span className="row-title block">
-                    Payment #{payment.id} — ₹{payment.amount} • {methodName(payment.method)}
+                    Payment #{payment.id} — {formatCurrency(payment.amount)} •{" "}
+                    {methodName(payment.method)}
                   </span>
                   <span className="row-meta block">
                     {new Date(payment.paidOnUtc).toLocaleString()}{" "}
@@ -444,7 +479,13 @@ export default function PaymentsPage() {
             <div className="border-b border-line px-5 py-3 text-sm text-muted">
               Lease #{selectedLeaseId}
             </div>
-            <PaymentFields form={form} setForm={setForm} />
+            <PaymentFields
+              form={form}
+              setForm={setForm}
+              paidOn={paidOn}
+              setPaidOn={setPaidOn}
+              showPaidOn={editing === "new"}
+            />
             {error && (
               <p role="alert" className="mt-3 text-sm text-danger">
                 {error}
