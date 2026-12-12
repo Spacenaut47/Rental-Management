@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { emailSinkDirectory } from "./tests/emailSink";
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:5173";
 const backendURL = process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5180";
@@ -25,7 +26,10 @@ export default defineConfig({
       timeout: 120_000,
       env: {
         ...process.env,
+        ASPNETCORE_ENVIRONMENT: "Development",
         RateLimiting__LoginPermitsPerMinute: "200",
+        Email__PortalBaseUrl: baseURL,
+        Email__TestSinkDirectory: emailSinkDirectory,
       },
     },
     {

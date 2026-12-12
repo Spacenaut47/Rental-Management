@@ -78,6 +78,12 @@ Configuration keys:
 | `Email:Smtp:Username` | Optional SMTP username. |
 | `Email:Smtp:Password` | SMTP password, supplied only through a secret store. |
 
+- End-to-end tests set `Email:TestSinkDirectory` (Development only). The
+  backend then writes each outbound message, including its single-use link, to
+  a local JSON file instead of logging it, so Playwright can follow real
+  invitation and password-reset links. Configuring the sink outside
+  Development fails startup; production deployments must not set it.
+
 Use environment variables or the hosting secret store in deployed
 environments, for example:
 
