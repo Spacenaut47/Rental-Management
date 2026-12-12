@@ -6,6 +6,7 @@ import {
   createTenant,
   createTenantAccount,
   createTenantInvitation,
+  revokeTenantInvitation,
   uiLogin,
   unique,
   waitForCapturedEmail,
@@ -141,7 +142,9 @@ test.describe("Tenant invitations", () => {
     expect(revoke.status()).toBe(409);
   });
 
-  test("creating a second invitation revokes the first pending link", async ({ request }) => {
+  test("creating a second invitation while one is pending returns a conflict", async ({
+    request,
+  }) => {
     const signup = await createTenantInvitation(request);
     const headers = authHeaders(signup.adminToken);
 
@@ -149,21 +152,94 @@ test.describe("Tenant invitations", () => {
       headers,
       data: { tenantId: signup.tenant.id },
     });
-    expect(second.status(), await second.text()).toBe(201);
-    const secondBody = await second.json();
-    expect(secondBody.token).not.toBe(signup.invitation.token);
+    expect(second.status()).toBe(409);
+    const detail = (await second.json()).detail as string;
+    expect(detail).toContain("already pending");
+    expect(detail).toContain("Resend");
 
-    const oldValidation = await request.get(
+    // The original link is untouched: creation must not revoke it.
+    const validation = await request.get(
       `/api/tenant-invitations/validate?token=${encodeURIComponent(signup.invitation.token)}`,
     );
-    expect(oldValidation.status()).toBe(400);
+    expect(validation.status()).toBe(200);
 
     const list = await request.get(`/api/tenant-invitations?tenantId=${signup.tenant.id}`, {
       headers,
     });
     const statuses = (await list.json()).items.map((item: { status: string }) => item.status);
-    expect(statuses).toContain("Revoked");
-    expect(statuses).toContain("Pending");
+    expect(statuses.filter((status: string) => status === "Pending")).toHaveLength(1);
+  });
+
+  test("concurrent creates for the same tenant produce exactly one invitation", async ({
+    request,
+  }) => {
+    const adminToken = await apiLogin(request);
+    const tenant = await createTenant(request, adminToken);
+    const headers = authHeaders(adminToken);
+    const create = () =>
+      request.post("/api/tenant-invitations", { headers, data: { tenantId: tenant.id } });
+
+    const [first, second] = await Promise.all([create(), create()]);
+    const statuses = [first.status(), second.status()].sort((a, b) => a - b);
+    expect(statuses).toEqual([201, 409]);
+
+    const list = await request.get(`/api/tenant-invitations?tenantId=${tenant.id}`, { headers });
+    const pending = (await list.json()).items.filter(
+      (item: { status: string }) => item.status === "Pending",
+    );
+    expect(pending).toHaveLength(1);
+  });
+
+  test("creating an invitation after revoking the previous one succeeds", async ({ request }) => {
+    const signup = await createTenantInvitation(request);
+    await revokeTenantInvitation(request, signup.adminToken, signup.invitation.id);
+
+    const recreated = await request.post("/api/tenant-invitations", {
+      headers: authHeaders(signup.adminToken),
+      data: { tenantId: signup.tenant.id },
+    });
+    expect(recreated.status(), await recreated.text()).toBe(201);
+    const recreatedBody = await recreated.json();
+    expect(recreatedBody.token).not.toBe(signup.invitation.token);
+
+    const validation = await request.get(
+      `/api/tenant-invitations/validate?token=${encodeURIComponent(recreatedBody.token)}`,
+    );
+    expect(validation.status()).toBe(200);
+  });
+
+  test("UI shows the pending conflict and offers Resend for the existing invitation", async ({
+    page,
+    request,
+  }) => {
+    const signup = await createTenantInvitation(request);
+
+    await uiLogin(page);
+    await page.goto("/invitations");
+    const row = page.locator("tr", { hasText: signup.tenant.email });
+    await expect(row).toContainText("Pending");
+
+    await page.locator("#invitation-tenant").selectOption(String(signup.tenant.id));
+    await page.getByRole("button", { name: "Send invitation", exact: true }).click();
+
+    const alert = page.getByRole("alert").filter({ hasText: "already pending" });
+    await expect(alert).toBeVisible();
+    const resendButton = alert.getByRole("button", {
+      name: `Resend invitation for ${signup.tenant.email}`,
+    });
+    await expect(resendButton).toBeVisible();
+
+    await resendButton.click();
+    await expect(
+      page.getByText("Invitation reissued. The previous link no longer works."),
+    ).toBeVisible();
+    const newUrl = await page.getByLabel("Invitation link", { exact: true }).inputValue();
+    expect(new URL(newUrl).searchParams.get("token")).not.toBe(signup.invitation.token);
+
+    const oldValidation = await request.get(
+      `/api/tenant-invitations/validate?token=${encodeURIComponent(signup.invitation.token)}`,
+    );
+    expect(oldValidation.status()).toBe(400);
   });
 
   test("rejects invitations for missing or already-linked tenants", async ({ request }) => {

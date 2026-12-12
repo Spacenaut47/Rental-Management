@@ -16,6 +16,7 @@ public class AppDbContext : DbContext
     public DbSet<MaintenanceRequest> MaintenanceRequests { get; set; } = null!;
     public DbSet<TenantInvitation> TenantInvitations { get; set; } = null!;
     public DbSet<PasswordResetToken> PasswordResetTokens { get; set; } = null!;
+    public DbSet<LeaseAgreement> LeaseAgreements { get; set; } = null!;
     public DbSet<AuditLog> AuditLogs { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -83,6 +84,57 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<PasswordResetToken>()
             .HasIndex(t => t.UserId);
 
+        // Lease agreements: central listing filters (property/tenant/lease +
+        // status) are always newest-first; tenant portal lists by tenant.
+        modelBuilder.Entity<LeaseAgreement>()
+            .HasIndex(a => new { a.TenantId, a.CreatedAtUtc });
+
+        modelBuilder.Entity<LeaseAgreement>()
+            .HasIndex(a => new { a.LeaseId, a.CreatedAtUtc });
+
+        modelBuilder.Entity<LeaseAgreement>()
+            .HasIndex(a => new { a.PropertyId, a.CreatedAtUtc });
+
+        modelBuilder.Entity<LeaseAgreement>()
+            .HasIndex(a => new { a.Status, a.ExpiresAtUtc });
+
+        modelBuilder.Entity<LeaseAgreement>()
+            .Property(a => a.PropertyName)
+            .HasMaxLength(200);
+
+        modelBuilder.Entity<LeaseAgreement>()
+            .Property(a => a.TenantName)
+            .HasMaxLength(200);
+
+        modelBuilder.Entity<LeaseAgreement>()
+            .Property(a => a.TenantEmail)
+            .HasMaxLength(200);
+
+        // Restrict deletes so agreement history survives lease/party changes.
+        modelBuilder.Entity<LeaseAgreement>()
+            .HasOne(a => a.Lease)
+            .WithMany()
+            .HasForeignKey(a => a.LeaseId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<LeaseAgreement>()
+            .HasOne(a => a.Tenant)
+            .WithMany()
+            .HasForeignKey(a => a.TenantId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<LeaseAgreement>()
+            .HasOne(a => a.Property)
+            .WithMany()
+            .HasForeignKey(a => a.PropertyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<LeaseAgreement>()
+            .HasOne(a => a.Unit)
+            .WithMany()
+            .HasForeignKey(a => a.UnitId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         modelBuilder.Entity<PasswordResetToken>()
             .HasOne(t => t.User)
             .WithMany()
@@ -109,6 +161,35 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<MaintenanceRequest>()
             .HasIndex(m => new { m.PropertyId, m.UnitId, m.TenantId });
+
+        // ----- Query indexes (each mirrors an actual service query pattern) -----
+        // Dashboard date-range payment aggregates (covering: PaidOnUtc + Amount).
+        modelBuilder.Entity<Payment>()
+            .HasIndex(p => new { p.PaidOnUtc, p.Amount });
+
+        // Lease payment history ordered by PaidOnUtc (also backs the portal
+        // payments join ordered by PaidOnUtc within each lease).
+        modelBuilder.Entity<Payment>()
+            .HasIndex(p => new { p.LeaseId, p.PaidOnUtc });
+
+        // Tenant lease history ordered by start date (portal leases).
+        modelBuilder.Entity<Lease>()
+            .HasIndex(l => new { l.TenantId, l.StartDateUtc });
+
+        // Tenant maintenance history and property-filtered lists, both
+        // newest-first by CreatedAtUtc.
+        modelBuilder.Entity<MaintenanceRequest>()
+            .HasIndex(m => new { m.TenantId, m.CreatedAtUtc });
+
+        modelBuilder.Entity<MaintenanceRequest>()
+            .HasIndex(m => new { m.PropertyId, m.CreatedAtUtc });
+
+        // Audit log: global chronological listing and entity-filtered listing.
+        modelBuilder.Entity<AuditLog>()
+            .HasIndex(a => a.AtUtc);
+
+        modelBuilder.Entity<AuditLog>()
+            .HasIndex(a => new { a.EntityName, a.AtUtc });
 
         modelBuilder.Entity<MaintenanceRequest>()
             .HasOne(m => m.Property)

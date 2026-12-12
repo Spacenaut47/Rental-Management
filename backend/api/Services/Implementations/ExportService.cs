@@ -220,10 +220,11 @@ public class ExportService : IExportService
         var page = await loader(paging, cancellationToken);
 
         // The row limit is checked once, before anything is written. The
-        // surrounding transaction snapshot keeps page totals consistent, so
-        // re-checking after streaming has started is unnecessary and would
-        // only surface as a truncated response if it ever fired.
+        // surrounding transaction snapshot keeps the total consistent across
+        // pages, so termination uses this captured value instead of trusting
+        // (and re-counting against) each subsequent page's total.
         EnsureWithinRowLimit(page.Total);
+        var snapshotTotal = page.Total;
 
         await WriteRowAsync(headers, writer, cancellationToken);
 
@@ -237,7 +238,7 @@ public class ExportService : IExportService
                 rowsWritten++;
             }
 
-            if (page.Items.Count == 0 || rowsWritten >= page.Total) break;
+            if (page.Items.Count == 0 || rowsWritten >= snapshotTotal) break;
 
             cancellationToken.ThrowIfCancellationRequested();
             paging.Page++;
@@ -295,7 +296,13 @@ public class ExportService : IExportService
                 : payments.OrderBy(p => p.PaidOnUtc).ThenBy(p => p.Id)
         };
 
-        var total = await sorted.CountAsync(cancellationToken);
+        // Count once: the export runs in a transaction snapshot and the
+        // caller captures the first page's total for limit/termination, so
+        // recounting on every subsequent page is wasted work (notably for
+        // leading-wildcard searches, where each count is a full scan).
+        var total = paging.Page == 1
+            ? await sorted.CountAsync(cancellationToken)
+            : 0;
         var items = await sorted
             .Skip((paging.Page - 1) * paging.PageSize)
             .Take(paging.PageSize)

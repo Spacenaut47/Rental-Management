@@ -25,14 +25,14 @@ secret store.
 Staff with the `Manager` or `Admin` role can manage invitations from
 **Tenant access → Invitations** or through the API.
 
-| Operation | Endpoint | Notes |
-| --- | --- | --- |
-| List | `GET /api/tenant-invitations?page=1&pageSize=20` | Optional `tenantId` filter. |
-| Create | `POST /api/tenant-invitations` `{ "tenantId": 42 }` | Revokes any active invitation for that tenant first. |
-| Resend | `POST /api/tenant-invitations/{id}/resend` | Creates a new token and revokes the previous one. |
-| Revoke | `POST /api/tenant-invitations/{id}/revoke` | Accepted invitations cannot be revoked. |
-| Validate | `GET /api/tenant-invitations/validate?token=...` | Anonymous, rate limited. |
-| Accept | `POST /api/tenant-invitations/accept` | Anonymous, rate limited; creates the account and link. |
+| Operation | Endpoint                                            | Notes                                                                                                                |
+| --------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| List      | `GET /api/tenant-invitations?page=1&pageSize=20`    | Optional `tenantId` filter.                                                                                          |
+| Create    | `POST /api/tenant-invitations` `{ "tenantId": 42 }` | Rejected with `409` when a pending, unexpired invitation already exists for the tenant's email (use Resend instead). |
+| Resend    | `POST /api/tenant-invitations/{id}/resend`          | Creates a new token and revokes the previous one.                                                                    |
+| Revoke    | `POST /api/tenant-invitations/{id}/revoke`          | Accepted invitations cannot be revoked.                                                                              |
+| Validate  | `GET /api/tenant-invitations/validate?token=...`    | Anonymous, rate limited.                                                                                             |
+| Accept    | `POST /api/tenant-invitations/accept`               | Anonymous, rate limited; creates the account and link.                                                               |
 
 Invitation properties:
 
@@ -68,15 +68,15 @@ Email delivery goes through `IEmailSender`.
 
 Configuration keys:
 
-| Key | Purpose |
-| --- | --- |
-| `Email:PortalBaseUrl` | Public frontend URL used to build invitation and reset links. |
-| `Email:Smtp:Host` | SMTP host. Leave empty to disable delivery. |
-| `Email:Smtp:Port` | SMTP port, default `587`. |
-| `Email:Smtp:EnableSsl` | TLS toggle, default `true`. |
-| `Email:Smtp:From` | Envelope/from address. |
-| `Email:Smtp:Username` | Optional SMTP username. |
-| `Email:Smtp:Password` | SMTP password, supplied only through a secret store. |
+| Key                    | Purpose                                                       |
+| ---------------------- | ------------------------------------------------------------- |
+| `Email:PortalBaseUrl`  | Public frontend URL used to build invitation and reset links. |
+| `Email:Smtp:Host`      | SMTP host. Leave empty to disable delivery.                   |
+| `Email:Smtp:Port`      | SMTP port, default `587`.                                     |
+| `Email:Smtp:EnableSsl` | TLS toggle, default `true`.                                   |
+| `Email:Smtp:From`      | Envelope/from address.                                        |
+| `Email:Smtp:Username`  | Optional SMTP username.                                       |
+| `Email:Smtp:Password`  | SMTP password, supplied only through a secret store.          |
 
 - End-to-end tests set `Email:TestSinkDirectory` (Development only). The
   backend then writes each outbound message, including its single-use link, to
@@ -122,8 +122,8 @@ identifier exists.
 
 Configuration:
 
-| Key | Purpose |
-| --- | --- |
+| Key                               | Purpose                             |
+| --------------------------------- | ----------------------------------- |
 | `AccountRecovery:LifetimeMinutes` | Reset-token lifetime, default `60`. |
 
 Both recovery endpoints use the same rate limit partition as login
@@ -131,6 +131,44 @@ Both recovery endpoints use the same rate limit partition as login
 email, not the tenant record email. If delivery fails, confirm that account
 address and the delivery configuration, then have the user request a new link.
 Do not ask users to share tokens or passwords.
+
+## Lease agreements and digital signing
+
+Agreements are **generated in the application** from built-in templates and the
+existing lease data — there is no document/template upload and no external
+document-storage or e-signature service.
+
+- Staff (`Manager`/`Admin`) generate a draft from a lease under **Documents**.
+  The snapshot (property, unit, tenant, rent, deposit, dates, due day, terms)
+  is captured at generation; only the snapshot fields are editable, and only
+  while the agreement is a draft. The lease record itself is never modified.
+- **Issue** records the manager's typed signature and starts a signing window
+  (`Agreements:SigningWindowDays`, default 30). Pending agreements past the
+  window become `Expired` and can no longer be signed.
+- Tenants review and sign in their portal: typed full name plus an explicit
+  consent checkbox. The signer identity, timestamps, consent text, document
+  version, and SHA-256 of the final PDF are recorded. Once `Signed`, the
+  content is immutable (further edits/re-signing are rejected); voiding is a
+  lifecycle transition that leaves the bytes untouched.
+- Statuses: `Draft`, `PendingSignature`, `Signed`, `Expired`, `Void`.
+  Renewal generates a new draft (next version) from the lease, preserving all
+  previous agreements and their history.
+- PDFs are stored as blobs in the SQLite database alongside their SHA-256
+  hash, so they share the existing backup/volume story and need no extra
+  infrastructure. Access is enforced by the API: staff endpoints require
+  `StaffAndUp` (mutations `ManagerAndUp`), tenant endpoints resolve ownership
+  from the authenticated account and return 404 for other tenants' documents.
+- Electronic signing here records identity/consent/timestamps for operational
+  workflow purposes; it does **not** by itself claim legal enforceability —
+  obtain legal verification before relying on signed agreements as binding
+  contracts in your jurisdiction.
+
+Endpoints: `GET/POST /api/documents`, `GET /api/documents/{id}`,
+`PUT /api/documents/{id}` (draft only), `POST /api/documents/{id}/issue`,
+`POST /api/documents/{id}/void`, `POST /api/documents/{id}/renew`,
+`GET /api/documents/{id}/pdf`, and tenant-scoped
+`GET /api/tenant-portal/agreements[/{id}[/pdf]]`,
+`POST /api/tenant-portal/agreements/{id}/sign`.
 
 ## Accrued rent rules
 
@@ -163,13 +201,13 @@ Example: a lease starting 16 January at 3,100/month accrues 1,600 for January
 
 ## Authorization surface
 
-| Area | Tenant endpoints | Staff equivalents |
-| --- | --- | --- |
-| Profile | `GET/PUT /api/tenant-portal/profile` | `GET/PUT /api/tenants/{id}` |
-| Leases | `GET /api/tenant-portal/leases` | `GET /api/leases` |
-| Payments | `GET /api/tenant-portal/payments` | `GET /api/payments` |
-| Accrued rent | `GET /api/tenant-portal/rent-summary` | Not exposed as a tenant balance |
-| Maintenance | `GET/POST /api/tenant-portal/maintenance` | `GET/POST/PUT/DELETE /api/maintenance` |
+| Area         | Tenant endpoints                          | Staff equivalents                      |
+| ------------ | ----------------------------------------- | -------------------------------------- |
+| Profile      | `GET/PUT /api/tenant-portal/profile`      | `GET/PUT /api/tenants/{id}`            |
+| Leases       | `GET /api/tenant-portal/leases`           | `GET /api/leases`                      |
+| Payments     | `GET /api/tenant-portal/payments`         | `GET /api/payments`                    |
+| Accrued rent | `GET /api/tenant-portal/rent-summary`     | Not exposed as a tenant balance        |
+| Maintenance  | `GET/POST /api/tenant-portal/maintenance` | `GET/POST/PUT/DELETE /api/maintenance` |
 
 Tenant maintenance creation derives the tenant from the account and validates
 that the unit belongs to one of the tenant's currently active leases. Tenant
