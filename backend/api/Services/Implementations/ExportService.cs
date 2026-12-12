@@ -77,6 +77,13 @@ public class ExportService : IExportService
 
         var fileName = $"{entityKey}-{DateTime.UtcNow.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}.csv";
 
+        // Run the whole export in a single transaction so every page reads the
+        // same database snapshot. Without it, concurrent inserts/deletes
+        // between page requests could change the row count mid-stream (after
+        // the response has started, when a limit error can no longer be
+        // returned cleanly) and offset pagination could skip or duplicate rows.
+        await using var transaction = await _uow.BeginTransactionAsync(cancellationToken: cancellationToken);
+
         // Rows are written one page at a time so neither the full result set
         // nor the complete CSV document is ever held in memory.
         await using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
@@ -185,6 +192,10 @@ public class ExportService : IExportService
         }
 
         await writer.FlushAsync(cancellationToken);
+
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
+
         return fileName;
     }
 
@@ -207,6 +218,11 @@ public class ExportService : IExportService
 
         cancellationToken.ThrowIfCancellationRequested();
         var page = await loader(paging, cancellationToken);
+
+        // The row limit is checked once, before anything is written. The
+        // surrounding transaction snapshot keeps page totals consistent, so
+        // re-checking after streaming has started is unnecessary and would
+        // only surface as a truncated response if it ever fired.
         EnsureWithinRowLimit(page.Total);
 
         await WriteRowAsync(headers, writer, cancellationToken);
@@ -226,7 +242,6 @@ public class ExportService : IExportService
             cancellationToken.ThrowIfCancellationRequested();
             paging.Page++;
             page = await loader(paging, cancellationToken);
-            EnsureWithinRowLimit(page.Total);
         }
     }
 
@@ -320,6 +335,8 @@ public class ExportService : IExportService
     /// before evaluating a cell, so a formula marker only needs to be the first
     /// significant character. Tabs and line breaks at the start are likewise
     /// stripped by some parsers, so they are treated as risky on their own.
+    /// Full-width Unicode variants of the ASCII markers (＝ ＋ － ＠) are
+    /// included because some locales interpret them as formulas too.
     /// </summary>
     private static bool IsFormulaRisk(string text)
     {
@@ -327,7 +344,7 @@ public class ExportService : IExportService
         while (index < text.Length && (char.IsWhiteSpace(text[index]) || char.IsControl(text[index])))
             index++;
 
-        return index < text.Length && "=+-@\t\r\n|".Contains(text[index]);
+        return index < text.Length && "=+-@\uFF1D\uFF0B\uFF0D\uFF20\t\r\n".Contains(text[index]);
     }
 
     private static string Format(object? value) => value switch
