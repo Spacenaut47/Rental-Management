@@ -10,6 +10,7 @@ import {
   Wrench,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import Button from "../components/ui/Button";
 import StatCard from "../components/ui/StatCard";
 import { formatCurrency, formatWholeCurrency } from "../lib/currency";
 import {
@@ -86,7 +87,12 @@ function RevenueChart({ points }: { points: number[] }) {
 export default function Dashboard() {
   const [days, setDays] = useState(30);
   const { data: summary } = useGetDashboardSummaryQuery();
-  const { data: analytics } = useGetDashboardAnalyticsQuery(days);
+  const {
+    data: analytics,
+    isLoading: analyticsLoading,
+    isError: analyticsError,
+    refetch: refetchAnalytics,
+  } = useGetDashboardAnalyticsQuery(days);
 
   const stats = [
     {
@@ -218,7 +224,23 @@ export default function Dashboard() {
 
       <section aria-label="Maintenance status" className="panel mt-6">
         <h2 className="panel-title">Maintenance status</h2>
-        {statuses.length > 0 ? (
+        {analyticsLoading ? (
+          <p className="state-loading">Loading maintenance status…</p>
+        ) : analyticsError ? (
+          <div className="p-5">
+            <p role="alert" className="text-sm text-danger-dark">
+              Maintenance status could not be loaded.
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              className="mt-3"
+              onClick={() => void refetchAnalytics()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : statuses.length > 0 ? (
           <ul className="space-y-3 p-5">
             {statuses.map((status) => (
               <li key={status.status}>
@@ -236,7 +258,7 @@ export default function Dashboard() {
             ))}
           </ul>
         ) : (
-          <p className="state-loading">Loading maintenance status…</p>
+          <p className="state-loading">No maintenance requests yet</p>
         )}
       </section>
 

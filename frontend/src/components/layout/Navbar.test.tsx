@@ -23,6 +23,17 @@ describe("Navbar", () => {
     expect(screen.queryByRole("link", { name: "Login" })).not.toBeInTheDocument();
   });
 
+  it("shows the live IST clock for signed-out and signed-in users", () => {
+    const signedOut = renderWithProviders(<Navbar />, { auth: { token: null, user: null } });
+    expect(screen.getByRole("timer")).toBeInTheDocument();
+    expect(screen.getByRole("timer")).toHaveTextContent(/\d{1,2}:\d{2}\s(AM|PM)/);
+    signedOut.unmount();
+
+    renderWithProviders(<Navbar />, { auth: authState("Admin") });
+    expect(screen.getByRole("timer")).toBeInTheDocument();
+    expect(screen.getByRole("timer")).toHaveTextContent(/IST/);
+  });
+
   it("signs the user out when logout is clicked", async () => {
     const { store, user } = renderWithProviders(<Navbar />, { auth: authState("Manager") });
 

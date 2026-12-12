@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Building2, LogIn, LogOut, Mail } from "lucide-react";
 import Button from "../ui/Button";
 import CommandPalette from "./CommandPalette";
+import SiteClock from "./SiteClock";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { logout } from "../../features/auth/authSlice";
 
@@ -24,6 +25,7 @@ export default function Navbar() {
           </span>
         </Link>
         <nav className="flex items-center gap-3 text-sm">
+          <SiteClock />
           {user ? (
             <Link
               to={user.role === "Tenant" ? "/tenant" : "/properties"}

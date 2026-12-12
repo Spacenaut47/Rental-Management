@@ -27,7 +27,7 @@ const analytics = {
   maintenanceByStatus: [{ status: "Open", count: 2 }],
 };
 
-function stubDashboard(analyticsData = analytics) {
+function stubDashboard(analyticsData: typeof analytics | null = analytics) {
   return stubApi({
     "/api/dashboard/summary": {
       properties: 3,
@@ -39,7 +39,9 @@ function stubDashboard(analyticsData = analytics) {
       totalPayments: 4500,
       monthlyRent: 1200,
     },
-    "/api/dashboard/analytics": analyticsData,
+    // A null payload omits the analytics fixture entirely, so the stub
+    // answers 404 for that endpoint (used by the error-state test).
+    ...(analyticsData === null ? {} : { "/api/dashboard/analytics": analyticsData }),
   });
 }
 
@@ -78,6 +80,41 @@ describe("Dashboard", () => {
         (input instanceof Request ? input.url : String(input)).includes("days=90"),
       ),
     ).toBe(true);
+  });
+
+  it("shows a loading state for maintenance status before data arrives", () => {
+    stubDashboard();
+    renderWithProviders(<Dashboard />);
+
+    expect(screen.getByText("Loading maintenance status…")).toBeInTheDocument();
+  });
+
+  it("shows an empty state when there are no maintenance requests", async () => {
+    stubDashboard({ ...analytics, maintenanceByStatus: [] });
+    renderWithProviders(<Dashboard />);
+
+    expect(await screen.findByText("No maintenance requests yet")).toBeInTheDocument();
+  });
+
+  it("shows an error with a retry button when the analytics request fails", async () => {
+    // No analytics fixture: the stub answers 404 for that endpoint.
+    const fetchMock = stubDashboard(null);
+    const { user } = renderWithProviders(<Dashboard />);
+
+    expect(await screen.findByText("Maintenance status could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByText("No maintenance requests yet")).not.toBeInTheDocument();
+
+    const analyticsCalls = () =>
+      fetchMock.mock.calls.filter(([input]) =>
+        (input instanceof Request ? input.url : String(input)).includes("/api/dashboard/analytics"),
+      ).length;
+    const before = analyticsCalls();
+    expect(before).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(analyticsCalls()).toBeGreaterThan(before);
+    expect(await screen.findByText("Maintenance status could not be loaded.")).toBeInTheDocument();
   });
 
   it("reports new revenue instead of zero growth when the previous period is empty", async () => {
