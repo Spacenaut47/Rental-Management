@@ -293,6 +293,12 @@ public class LeaseAgreementService : ILeaseAgreementService
         var startDateUtc = dto.StartDateUtc ?? source.EndDateUtc;
         var endDateUtc = dto.EndDateUtc ?? startDateUtc.Add(duration);
 
+        // Inherit the source terms unless replacement terms were supplied;
+        // custom clauses must never silently revert to generic defaults.
+        var termsText = string.IsNullOrWhiteSpace(dto.TermsText)
+            ? source.TermsText
+            : dto.TermsText;
+
         var agreement = await BuildAgreementAsync(
             lease,
             actor,
@@ -301,9 +307,7 @@ public class LeaseAgreementService : ILeaseAgreementService
             monthlyRent: dto.MonthlyRent ?? source.MonthlyRent,
             securityDeposit: dto.SecurityDeposit ?? source.SecurityDeposit,
             paymentDueDay: dto.PaymentDueDay ?? source.PaymentDueDay,
-            // Inherit the source terms unless replacement terms were supplied;
-            // custom clauses must never silently revert to generic defaults.
-            termsText: string.IsNullOrWhiteSpace(dto.TermsText) ? source.TermsText : dto.TermsText,
+            termsText: termsText,
             cancellationToken);
 
         await PersistNewAgreementAsync(agreement, actor, "Renewed", cancellationToken);
