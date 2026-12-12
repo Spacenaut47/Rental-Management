@@ -10,6 +10,7 @@ public class Lease
     public decimal MonthlyRent { get; set; }
     public decimal SecurityDeposit { get; set; }
     public bool IsActive { get; set; } = true;
+    public DateTime? TerminatedAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAtUtc { get; set; }
 

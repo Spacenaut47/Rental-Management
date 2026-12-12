@@ -10,7 +10,9 @@ import {
   Wrench,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import Button from "../components/ui/Button";
 import StatCard from "../components/ui/StatCard";
+import { formatCurrency, formatWholeCurrency } from "../lib/currency";
 import {
   useGetDashboardAnalyticsQuery,
   useGetDashboardSummaryQuery,
@@ -42,13 +44,6 @@ const quickLinks: QuickLink[] = [
   },
 ];
 
-const money = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 0,
-});
-const preciseMoney = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-
 function RevenueChart({ points }: { points: number[] }) {
   const width = 640;
   const height = 160;
@@ -75,7 +70,7 @@ function RevenueChart({ points }: { points: number[] }) {
         y1={height - inset}
         x2={width - inset}
         y2={height - inset}
-        className="stroke-slate-200"
+        className="stroke-line"
       />
       <polygon points={area} fill="currentColor" className="text-brand-soft" />
       <polyline
@@ -92,7 +87,12 @@ function RevenueChart({ points }: { points: number[] }) {
 export default function Dashboard() {
   const [days, setDays] = useState(30);
   const { data: summary } = useGetDashboardSummaryQuery();
-  const { data: analytics } = useGetDashboardAnalyticsQuery(days);
+  const {
+    data: analytics,
+    isLoading: analyticsLoading,
+    isError: analyticsError,
+    refetch: refetchAnalytics,
+  } = useGetDashboardAnalyticsQuery(days);
 
   const stats = [
     {
@@ -128,7 +128,9 @@ export default function Dashboard() {
     {
       label: "Payments received",
       value: summary ? Number(summary.totalPayments) : undefined,
-      hint: summary ? `${money.format(Number(summary.monthlyRent))} monthly rent` : "Loading…",
+      hint: summary
+        ? `${formatWholeCurrency(Number(summary.monthlyRent))} monthly rent`
+        : "Loading…",
       icon: CircleDollarSign,
     },
   ];
@@ -148,8 +150,8 @@ export default function Dashboard() {
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Dashboard</h1>
-          <p className="mt-1 text-sm text-slate-500">Welcome! Use the sidebar to navigate.</p>
+          <h1 className="page-title">Dashboard</h1>
+          <p className="mt-1 text-sm text-muted">Welcome! Use the sidebar to navigate.</p>
         </div>
         <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-brand-dark">
           Rental operations
@@ -165,12 +167,10 @@ export default function Dashboard() {
       <section aria-label="Revenue analytics" className="panel mt-6">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line p-5">
           <div>
-            <h2 className="text-sm font-semibold tracking-wide text-slate-700">
-              Revenue analytics
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <h2 className="text-sm font-semibold tracking-wide text-ink-soft">Revenue analytics</h2>
+            <p className="mt-1 text-sm text-muted">
               {analytics
-                ? `${preciseMoney.format(analytics.collected)} collected · ${revenueChange}`
+                ? `${formatCurrency(analytics.collected)} collected · ${revenueChange}`
                 : "Loading analytics…"}
             </p>
           </div>
@@ -195,25 +195,21 @@ export default function Dashboard() {
           <>
             <dl className="mt-4 grid gap-3 px-5 sm:grid-cols-3">
               <div>
-                <dt className="text-xs uppercase tracking-widest text-slate-500">Occupancy</dt>
-                <dd className="text-lg font-semibold text-slate-900">
+                <dt className="text-xs uppercase tracking-widest text-muted">Occupancy</dt>
+                <dd className="text-lg font-semibold text-ink">
                   {analytics.occupancyRate.toFixed(1)}%
                 </dd>
               </div>
               <div>
-                <dt className="text-xs uppercase tracking-widest text-slate-500">
+                <dt className="text-xs uppercase tracking-widest text-muted">
                   Leases expiring soon
                 </dt>
-                <dd className="text-lg font-semibold text-slate-900">
-                  {analytics.leasesExpiringSoon}
-                </dd>
+                <dd className="text-lg font-semibold text-ink">{analytics.leasesExpiringSoon}</dd>
               </div>
               <div>
-                <dt className="text-xs uppercase tracking-widest text-slate-500">
-                  Previous period
-                </dt>
-                <dd className="text-lg font-semibold text-slate-900">
-                  {preciseMoney.format(analytics.previousCollected)}
+                <dt className="text-xs uppercase tracking-widest text-muted">Previous period</dt>
+                <dd className="text-lg font-semibold text-ink">
+                  {formatCurrency(analytics.previousCollected)}
                 </dd>
               </div>
             </dl>
@@ -228,15 +224,31 @@ export default function Dashboard() {
 
       <section aria-label="Maintenance status" className="panel mt-6">
         <h2 className="panel-title">Maintenance status</h2>
-        {statuses.length > 0 ? (
+        {analyticsLoading ? (
+          <p className="state-loading">Loading maintenance status…</p>
+        ) : analyticsError ? (
+          <div className="p-5">
+            <p role="alert" className="text-sm text-danger-dark">
+              Maintenance status could not be loaded.
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              className="mt-3"
+              onClick={() => void refetchAnalytics()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : statuses.length > 0 ? (
           <ul className="space-y-3 p-5">
             {statuses.map((status) => (
               <li key={status.status}>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-600">{status.status}</span>
-                  <span className="font-medium text-slate-900">{status.count}</span>
+                  <span className="text-muted">{status.status}</span>
+                  <span className="font-medium text-ink">{status.count}</span>
                 </div>
-                <div className="mt-1 h-2 rounded-full bg-slate-100">
+                <div className="mt-1 h-2 rounded-full bg-surface-muted">
                   <div
                     className="h-2 rounded-full bg-brand"
                     style={{ width: `${(status.count / maxStatus) * 100}%` }}
@@ -246,15 +258,15 @@ export default function Dashboard() {
             ))}
           </ul>
         ) : (
-          <p className="state-loading">Loading maintenance status…</p>
+          <p className="state-loading">No maintenance requests yet</p>
         )}
       </section>
 
       <div className="mb-3 mt-8 flex items-center justify-between">
-        <h2 className="text-sm font-semibold uppercase tracking-widest text-slate-500">
+        <h2 className="text-sm font-semibold uppercase tracking-widest text-muted">
           Quick actions
         </h2>
-        <span className="text-xs text-slate-500">Open a section</span>
+        <span className="text-xs text-muted">Open a section</span>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -268,8 +280,8 @@ export default function Dashboard() {
               <Icon className="h-5 w-5" aria-hidden="true" />
             </span>
             <span>
-              <span className="block font-medium text-slate-900">{label}</span>
-              <span className="block text-sm text-slate-500">{description}</span>
+              <span className="block font-medium text-ink">{label}</span>
+              <span className="block text-sm text-muted">{description}</span>
             </span>
           </Link>
         ))}

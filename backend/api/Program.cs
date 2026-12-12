@@ -1,5 +1,6 @@
 using System.Text;
 using System.Net;
+using System.Security.Claims;
 using System.Text.Json;
 using AutoMapper;
 using backend.Data;
@@ -52,6 +53,7 @@ builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddDbContext<AppDbContext>(opt =>
 {
     opt.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=app.db;");
+    opt.AddInterceptors(new SqlitePragmaConnectionInterceptor());
 });
 
 
@@ -79,6 +81,32 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.Key)),
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userIdValue = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var tokenStamp = context.Principal?.FindFirstValue(ClaimNames.SecurityStamp);
+                if (!int.TryParse(userIdValue, out var userId) || string.IsNullOrWhiteSpace(tokenStamp))
+                {
+                    context.Fail("Access token is missing session metadata.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                var currentStamp = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => u.SecurityStamp)
+                    .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                if (currentStamp is null ||
+                    !string.Equals(currentStamp, tokenStamp, StringComparison.Ordinal))
+                {
+                    context.Fail("Access token has been revoked.");
+                }
+            }
         };
     });
 
@@ -156,8 +184,18 @@ builder.Services.AddScoped<ISearchService, SearchService>();
 builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddScoped<ITenantInvitationService, TenantInvitationService>();
 builder.Services.AddScoped<ITenantPortalService, TenantPortalService>();
+builder.Services.AddScoped<ILeaseAgreementService, LeaseAgreementService>();
 builder.Services.AddScoped<IAccountRecoveryService, AccountRecoveryService>();
-if (string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:Host"]))
+var emailSinkDirectory = builder.Configuration["Email:TestSinkDirectory"];
+if (!string.IsNullOrWhiteSpace(emailSinkDirectory))
+{
+    if (!builder.Environment.IsDevelopment())
+        throw new InvalidOperationException(
+            "Email:TestSinkDirectory is only supported in the Development environment.");
+
+    builder.Services.AddScoped<IEmailSender, FileEmailSender>();
+}
+else if (string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:Host"]))
     builder.Services.AddScoped<IEmailSender, LoggingEmailSender>();
 else
     builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();

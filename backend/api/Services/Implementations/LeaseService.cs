@@ -156,9 +156,20 @@ public class LeaseService : ILeaseService
             if (overlap) throw new InvalidOperationException("Unit already has an active overlapping lease.");
         }
 
+        var wasActive = existing.IsActive;
         _mapper.Map(dto, existing);
         existing.IsActive = dto.IsActive;
         existing.UpdatedAtUtc = DateTime.UtcNow;
+        if (dto.IsActive)
+        {
+            existing.TerminatedAtUtc = null;
+        }
+        else if (wasActive && existing.TerminatedAtUtc is null)
+        {
+            // Remember when the lease was terminated so rent stops accruing on
+            // the tenant portal even though the scheduled end date is unchanged.
+            existing.TerminatedAtUtc = existing.UpdatedAtUtc;
+        }
 
         repo.Update(existing);
         await _uow.SaveChangesWithAuditAsync(

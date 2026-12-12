@@ -23,10 +23,10 @@ function formatDate(value: string) {
 }
 
 const statusStyles: Record<string, string> = {
-  Pending: "bg-amber-50 text-amber-700",
-  Accepted: "bg-emerald-50 text-emerald-700",
-  Revoked: "bg-slate-100 text-slate-600",
-  Expired: "bg-red-50 text-red-700",
+  Pending: "bg-warning-soft text-warning-dark",
+  Accepted: "bg-success-soft text-success-dark",
+  Revoked: "bg-surface-muted text-muted",
+  Expired: "bg-danger-soft text-danger-dark",
 };
 
 export default function InvitationsPage() {
@@ -101,15 +101,25 @@ export default function InvitationsPage() {
   };
 
   const mutationError = createState.error ?? resendState.error ?? revokeState.error ?? null;
+  const mutationErrorMessage = mutationError
+    ? getErrorMessage(mutationError, "The invitation action failed.")
+    : null;
+  const selectedTenant = tenantOptions.find((tenant) => String(tenant.id) === tenantId);
+  const pendingDuplicate =
+    createState.error && mutationErrorMessage?.includes("already pending") && selectedTenant
+      ? invitations.data?.items.find(
+          (invitation) =>
+            invitation.status === "Pending" &&
+            invitation.email.toLowerCase() === selectedTenant.email.toLowerCase(),
+        )
+      : undefined;
 
   return (
     <div className="p-4">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Tenant invitations
-          </h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="page-title">Tenant invitations</h1>
+          <p className="text-sm text-muted">
             Invite a tenant to create a portal account. Links are single-use and expire
             automatically.
           </p>
@@ -148,12 +158,12 @@ export default function InvitationsPage() {
           </Button>
         </form>
         {tenants.isError ? (
-          <p role="alert" className="px-5 pb-5 text-sm text-red-700">
+          <p role="alert" className="px-5 pb-5 text-sm text-danger-dark">
             {getErrorMessage(tenants.error, "Tenants could not be loaded.")}
           </p>
         ) : null}
         {tenantOptions.length === 0 && !tenants.isLoading ? (
-          <p className="px-5 pb-5 text-sm text-slate-500">
+          <p className="px-5 pb-5 text-sm text-muted">
             No tenants are available yet. Add a tenant before sending an invitation.
           </p>
         ) : null}
@@ -162,15 +172,30 @@ export default function InvitationsPage() {
       {notice ? (
         <p
           role="status"
-          className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700"
+          className="mb-4 rounded-lg bg-success-soft px-3 py-2 text-sm text-success-dark"
         >
           {notice}
         </p>
       ) : null}
 
       {mutationError ? (
-        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          {getErrorMessage(mutationError, "The invitation action failed.")}
+        <p
+          role="alert"
+          className="mb-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-dark"
+        >
+          {mutationErrorMessage}{" "}
+          {pendingDuplicate ? (
+            <Button
+              type="button"
+              variant="secondary"
+              className="ml-2 px-2 py-1 text-xs"
+              aria-label={`Resend invitation for ${pendingDuplicate.email}`}
+              disabled={resendState.isLoading}
+              onClick={() => void resend(pendingDuplicate.id)}
+            >
+              Resend invitation
+            </Button>
+          ) : null}
         </p>
       ) : null}
 
@@ -183,7 +208,7 @@ export default function InvitationsPage() {
             Invitation link for {created.email}
           </h2>
           <div className="space-y-3 p-5">
-            <p className="text-sm text-slate-700">
+            <p className="text-sm text-ink-soft">
               Share this link with the tenant if email delivery is not configured. It expires{" "}
               {formatDate(created.expiresAtUtc)}.
             </p>
@@ -214,21 +239,21 @@ export default function InvitationsPage() {
         </h2>
         <div className="p-5">
           {invitations.isLoading ? (
-            <p className="text-sm text-slate-500">Loading invitations...</p>
+            <p className="text-sm text-muted">Loading invitations...</p>
           ) : null}
           {invitations.isError ? (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className="text-sm text-danger-dark">
               {getErrorMessage(invitations.error, "Invitations could not be loaded.")}
             </p>
           ) : null}
           {invitations.data && invitations.data.items.length === 0 ? (
-            <p className="text-sm text-slate-500">No invitations have been sent yet.</p>
+            <p className="text-sm text-muted">No invitations have been sent yet.</p>
           ) : null}
           {invitations.data && invitations.data.items.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-line text-slate-500">
+                  <tr className="border-b border-line text-muted">
                     <th scope="col" className="py-2 pr-4 font-medium">
                       Tenant
                     </th>
@@ -253,7 +278,7 @@ export default function InvitationsPage() {
                       <td className="py-2 pr-4">
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                            statusStyles[invitation.status] ?? "bg-slate-100 text-slate-600"
+                            statusStyles[invitation.status] ?? "bg-surface-muted text-muted"
                           }`}
                         >
                           {invitation.status}
@@ -263,7 +288,7 @@ export default function InvitationsPage() {
                       <td className="py-2 pr-4">{formatDate(invitation.expiresAtUtc)}</td>
                       <td className="py-2">
                         {invitation.status === "Accepted" ? (
-                          <span className="text-xs text-slate-500">Account linked</span>
+                          <span className="text-xs text-muted">Account linked</span>
                         ) : (
                           <div className="flex flex-wrap gap-2">
                             {invitation.status !== "Revoked" ? (
@@ -310,7 +335,7 @@ export default function InvitationsPage() {
               >
                 Previous
               </Button>
-              <span className="text-slate-600">
+              <span className="text-muted">
                 Page {invitations.data.page} of {totalPages}
               </span>
               <Button

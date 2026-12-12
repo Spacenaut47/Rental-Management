@@ -1,0 +1,71 @@
+using backend.Dtos.Common;
+using backend.Dtos.Documents;
+
+namespace backend.Services.Interfaces;
+
+public interface ILeaseAgreementService
+{
+    // Staff surface (authorization enforced by controllers/policies).
+    Task<PagedResult<LeaseAgreementReadDto>> GetAllAsync(
+        PagedQuery paging,
+        string? status,
+        int? propertyId,
+        int? tenantId,
+        int? leaseId,
+        CancellationToken cancellationToken = default);
+
+    Task<LeaseAgreementReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
+
+    Task<(byte[] Content, string FileName)?> GetPdfAsync(int id, CancellationToken cancellationToken = default);
+
+    Task<LeaseAgreementReadDto> CreateAsync(
+        LeaseAgreementCreateDto dto,
+        string actor,
+        CancellationToken cancellationToken = default);
+
+    Task<LeaseAgreementReadDto?> UpdateDraftAsync(
+        int id,
+        LeaseAgreementUpdateDto dto,
+        string actor,
+        CancellationToken cancellationToken = default);
+
+    Task<LeaseAgreementReadDto?> IssueAsync(
+        int id,
+        LeaseAgreementIssueDto dto,
+        string actor,
+        CancellationToken cancellationToken = default);
+
+    Task<LeaseAgreementReadDto?> VoidAsync(
+        int id,
+        LeaseAgreementVoidDto dto,
+        string actor,
+        CancellationToken cancellationToken = default);
+
+    Task<LeaseAgreementReadDto?> RenewAsync(
+        int sourceAgreementId,
+        LeaseAgreementRenewDto dto,
+        string actor,
+        CancellationToken cancellationToken = default);
+
+    // Tenant surface (ownership resolved from the authenticated account).
+    Task<IReadOnlyList<LeaseAgreementReadDto>> GetForTenantAsync(
+        int userId,
+        string? status,
+        CancellationToken cancellationToken = default);
+
+    Task<LeaseAgreementReadDto?> GetForTenantByIdAsync(
+        int userId,
+        int id,
+        CancellationToken cancellationToken = default);
+
+    Task<(byte[] Content, string FileName)?> GetForTenantPdfAsync(
+        int userId,
+        int id,
+        CancellationToken cancellationToken = default);
+
+    Task<LeaseAgreementReadDto?> SignByTenantAsync(
+        int userId,
+        int id,
+        TenantSignAgreementDto dto,
+        CancellationToken cancellationToken = default);
+}

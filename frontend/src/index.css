@@ -1,15 +1,43 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource-variable/newsreader/index.css";
 
 @theme {
-  --font-sans: ui-sans-serif, system-ui, sans-serif;
-  --color-brand: #2563eb;
-  --color-brand-dark: #1d4ed8;
-  --color-brand-soft: #eff6ff;
-  --color-canvas: #f8fafc;
-  --color-surface: #ffffff;
-  --color-line: #e2e8f0;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Newsreader Variable", ui-serif, Georgia, Cambria, "Times New Roman", serif;
+
+  --color-brand: #b4532f;
+  --color-brand-dark: #8f3f24;
+  --color-brand-soft: #f7ebe4;
+
+  --color-canvas: #faf9f5;
+  --color-surface: #fffdfa;
+  --color-surface-muted: #f5f0e8;
+  --color-line: #e6dfd8;
+  --color-line-strong: #d1cfc5;
+
+  --color-ink: #141413;
+  --color-ink-soft: #3d3d3a;
+  --color-muted: #6c6a64;
+  --color-muted-soft: #8e8b82;
+
+  --color-success: #4d6b42;
+  --color-success-dark: #3d5634;
+  --color-success-soft: #edf3e8;
+  --color-success-line: #cddcc4;
+
+  --color-danger: #b42318;
+  --color-danger-dark: #912018;
+  --color-danger-soft: #fdf0ee;
+  --color-danger-line: #f2c9c4;
+
+  --color-warning: #9a6a1a;
+  --color-warning-dark: #7a5314;
+  --color-warning-soft: #fbf3e2;
+  --color-warning-line: #ecd9ad;
+
   --radius-card: 1rem;
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 12px 32px rgb(15 23 42 / 0.06);
+  --shadow-card: 0 1px 2px rgb(20 20 19 / 0.04), 0 12px 32px rgb(20 20 19 / 0.06);
 }
 
 @layer base {
@@ -18,7 +46,11 @@
   }
 
   body {
-    @apply bg-canvas text-slate-900 antialiased;
+    @apply bg-canvas text-ink antialiased;
+  }
+
+  ::selection {
+    @apply bg-brand-soft text-brand-dark;
   }
 
   :focus-visible {
@@ -27,12 +59,16 @@
 }
 
 @layer components {
+  .page-title {
+    @apply font-display text-[1.75rem] font-medium leading-tight tracking-tight text-ink;
+  }
+
   .panel {
     @apply rounded-card border border-line bg-surface shadow-card;
   }
 
   .panel-title {
-    @apply sticky top-14 z-10 flex items-center justify-between gap-3 border-b border-line bg-surface px-5 py-4 text-sm font-semibold tracking-wide text-slate-700;
+    @apply sticky top-14 z-10 flex items-center justify-between gap-3 border-b border-line bg-surface px-5 py-4 text-sm font-semibold tracking-wide text-ink-soft;
   }
 
   .field {
@@ -40,11 +76,11 @@
   }
 
   .field-label {
-    @apply text-sm font-medium text-slate-700;
+    @apply text-sm font-medium text-ink-soft;
   }
 
   .field-input {
-    @apply w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-slate-900 shadow-xs transition placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none;
+    @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs transition placeholder:text-muted focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none;
   }
 
   .form-actions {
@@ -75,15 +111,15 @@
   }
 
   .row-title {
-    @apply font-medium text-slate-900;
+    @apply font-medium text-ink;
   }
 
   .row-meta {
-    @apply text-sm text-slate-500;
+    @apply text-sm text-muted;
   }
 
   .row-action {
-    @apply rounded-md px-3 py-1 text-sm text-red-600 transition hover:bg-red-50;
+    @apply rounded-md px-3 py-1 text-sm text-danger transition hover:bg-danger-soft;
   }
 
   .row-action-brand {
@@ -91,11 +127,11 @@
   }
 
   .row-action-success {
-    @apply rounded-md px-3 py-1 text-sm font-medium text-emerald-700 transition hover:bg-emerald-50;
+    @apply rounded-md px-3 py-1 text-sm font-medium text-success-dark transition hover:bg-success-soft;
   }
 
   .list > .list-row:nth-child(even) {
-    @apply bg-slate-50/60;
+    @apply bg-surface-muted/60;
   }
 
   .list > .list-row:hover {
@@ -103,7 +139,7 @@
   }
 
   .sort-hint {
-    @apply text-xs font-normal tracking-normal text-slate-500;
+    @apply text-xs font-normal tracking-normal text-muted;
   }
 
   .state-loading,
@@ -112,11 +148,11 @@
   }
 
   .state-loading {
-    @apply text-slate-500;
+    @apply text-muted;
   }
 
   .state-error {
-    @apply text-red-600;
+    @apply text-danger;
   }
 
   .status-badge {
@@ -124,10 +160,10 @@
   }
 
   .status-active {
-    @apply bg-emerald-50 text-emerald-700;
+    @apply bg-success-soft text-success-dark;
   }
 
   .status-inactive {
-    @apply bg-slate-100 text-slate-600;
+    @apply bg-surface-muted text-muted;
   }
 }

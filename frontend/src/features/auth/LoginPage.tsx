@@ -9,8 +9,8 @@ import { normalizeRole } from "../../lib/roles";
 import { getErrorMessage } from "../../lib/errors";
 
 export default function LoginPage() {
-  const [usernameOrEmail, setUser] = useState("admin");
-  const [password, setPass] = useState("Admin@12345");
+  const [usernameOrEmail, setUser] = useState(import.meta.env.DEV ? "admin" : "");
+  const [password, setPass] = useState(import.meta.env.DEV ? "Admin@12345" : "");
   const [login, { isLoading }] = useLoginMutation();
   const dispatch = useAppDispatch();
   const nav = useNavigate();
@@ -89,7 +89,7 @@ export default function LoginPage() {
         {localError ? (
           <p
             role="alert"
-            className="rounded-lg bg-red-50 px-3 py-2 text-sm whitespace-pre-line text-red-700"
+            className="rounded-lg bg-danger-soft px-3 py-2 text-sm whitespace-pre-line text-danger-dark"
           >
             {localError}
           </p>

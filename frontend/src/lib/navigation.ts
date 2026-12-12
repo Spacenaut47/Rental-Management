@@ -1,6 +1,7 @@
 import {
   Building2,
   DoorOpen,
+  FileSignature,
   FileText,
   LayoutDashboard,
   Mail,
@@ -29,6 +30,7 @@ export const navigation: NavItem[] = [
   { to: "/leases", label: "Leases", icon: FileText },
   { to: "/payments", label: "Payments", icon: Wallet },
   { to: "/maintenance", label: "Maintenance", icon: Wrench },
+  { to: "/documents", label: "Documents", icon: FileSignature },
   { to: "/invitations", label: "Invitations", icon: Mail, managerOnly: true },
   { to: "/admin/audit", label: "Audit", icon: ScrollText, adminOnly: true },
 ];
