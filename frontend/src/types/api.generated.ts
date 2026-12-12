@@ -663,6 +663,15 @@ export type GetApiExportsAuditData = {
     url: '/api/Exports/audit';
 };
 
+export type GetApiExportsAuditErrors = {
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+};
+
+export type GetApiExportsAuditError = GetApiExportsAuditErrors[keyof GetApiExportsAuditErrors];
+
 export type GetApiExportsAuditResponses = {
     /**
      * OK
@@ -696,6 +705,10 @@ export type GetApiExportsByEntityErrors = {
      * Bad Request
      */
     400: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
 };
 
 export type GetApiExportsByEntityError = GetApiExportsByEntityErrors[keyof GetApiExportsByEntityErrors];
