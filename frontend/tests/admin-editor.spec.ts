@@ -92,7 +92,7 @@ test.describe("Admin list editor", () => {
     await dialog.getByRole("button", { name: "Save Lease" }).click();
 
     const row = page.locator("li", { hasText: `Lease #${lease.id}` });
-    await expect(row).toContainText("₹4321");
+    await expect(row).toContainText("$4,321.00");
   });
 
   test("edits a payment and updates the total", async ({ page, request }) => {
