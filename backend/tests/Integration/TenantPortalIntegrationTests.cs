@@ -3,6 +3,10 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using backend.Data;
+using backend.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace backend.Tests.Integration;
@@ -343,6 +347,163 @@ public sealed class TenantPortalIntegrationTests(ApiIntegrationFactory factory)
         {
             Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task DuplicateInvitationCreate_ReturnsConflict_AndKeepsFirstTokenValid()
+    {
+        var admin = await LoginAsAdminAsync();
+        var email = $"tenant-{Guid.NewGuid():N}@test.local";
+        var tenantId = await CreateTenantAsync(admin, email);
+        var firstInvitation = await CreateInvitationAsync(admin, tenantId);
+        var firstToken = firstInvitation.GetProperty("token").GetString()!;
+
+        using var duplicate = await SendAsync(
+            HttpMethod.Post,
+            "/api/tenant-invitations",
+            admin,
+            new { tenantId });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        var duplicateBody = await ReadJsonAsync(duplicate);
+        Assert.Contains("already pending", duplicateBody.GetProperty("detail").GetString());
+        Assert.Contains("Resend", duplicateBody.GetProperty("detail").GetString());
+
+        // The original link is untouched: creation must not revoke it.
+        var validation = await GetJsonAsync(
+            $"/api/tenant-invitations/validate?token={Uri.EscapeDataString(firstToken)}",
+            token: null);
+        Assert.Equal(email, validation.GetProperty("email").GetString());
+    }
+
+    [Fact]
+    public async Task DuplicateEmailAcrossTenantRecords_ReturnsConflict()
+    {
+        var admin = await LoginAsAdminAsync();
+        var email = $"tenant-{Guid.NewGuid():N}@test.local";
+        var firstTenantId = await CreateTenantAsync(admin, email);
+        await CreateInvitationAsync(admin, firstTenantId);
+
+        // A second tenant record carrying the same email address (seeded
+        // directly, bypassing the tenant API's own uniqueness guard) must not
+        // bypass the pending-invitation check, which is keyed by normalized
+        // email across all tenant records.
+        var secondTenantId = await SeedTenantWithEmailAsync(email);
+
+        using var duplicate = await SendAsync(
+            HttpMethod.Post,
+            "/api/tenant-invitations",
+            admin,
+            new { tenantId = secondTenantId });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        var duplicateBody = await ReadJsonAsync(duplicate);
+        Assert.Contains("already pending", duplicateBody.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task ConcurrentInvitationCreates_OnlyOneSucceeds()
+    {
+        var admin = await LoginAsAdminAsync();
+        var email = $"tenant-{Guid.NewGuid():N}@test.local";
+        var tenantId = await CreateTenantAsync(admin, email);
+
+        var responses = await Task.WhenAll(
+            SendAsync(HttpMethod.Post, "/api/tenant-invitations", admin, new { tenantId }),
+            SendAsync(HttpMethod.Post, "/api/tenant-invitations", admin, new { tenantId }));
+
+        try
+        {
+            var statuses = responses.Select(r => r.StatusCode).OrderBy(s => s).ToArray();
+            Assert.Equal([HttpStatusCode.Created, HttpStatusCode.Conflict], statuses);
+        }
+        finally
+        {
+            foreach (var response in responses)
+                response.Dispose();
+        }
+
+        var list = await GetJsonAsync($"/api/tenant-invitations?tenantId={tenantId}", admin);
+        var pending = list.GetProperty("items").EnumerateArray()
+            .Count(item => item.GetProperty("status").GetString() == "Pending");
+        Assert.Equal(1, pending);
+    }
+
+    [Fact]
+    public async Task CreateInvitation_AfterRevoke_Succeeds()
+    {
+        var admin = await LoginAsAdminAsync();
+        var tenantId = await CreateTenantAsync(admin, $"tenant-{Guid.NewGuid():N}@test.local");
+        var firstInvitation = await CreateInvitationAsync(admin, tenantId);
+        var firstId = firstInvitation.GetProperty("id").GetInt32();
+
+        using (var revoke = await SendAsync(
+            HttpMethod.Post,
+            $"/api/tenant-invitations/{firstId}/revoke",
+            admin))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
+        }
+
+        var secondInvitation = await CreateInvitationAsync(admin, tenantId);
+        Assert.NotEqual(
+            firstInvitation.GetProperty("token").GetString(),
+            secondInvitation.GetProperty("token").GetString());
+    }
+
+    [Fact]
+    public async Task CreateInvitation_AfterExpiry_Succeeds()
+    {
+        var admin = await LoginAsAdminAsync();
+        var email = $"tenant-{Guid.NewGuid():N}@test.local";
+        var tenantId = await CreateTenantAsync(admin, email);
+        var firstInvitation = await CreateInvitationAsync(admin, tenantId);
+        var firstId = firstInvitation.GetProperty("id").GetInt32();
+        var firstToken = firstInvitation.GetProperty("token").GetString()!;
+
+        await ExpireInvitationAsync(firstId);
+
+        var secondInvitation = await CreateInvitationAsync(admin, tenantId);
+        var secondToken = secondInvitation.GetProperty("token").GetString()!;
+        Assert.NotEqual(firstToken, secondToken);
+
+        using var oldValidation = await SendAsync(
+            HttpMethod.Get,
+            $"/api/tenant-invitations/validate?token={Uri.EscapeDataString(firstToken)}",
+            token: null);
+        Assert.Equal(HttpStatusCode.BadRequest, oldValidation.StatusCode);
+
+        var currentValidation = await GetJsonAsync(
+            $"/api/tenant-invitations/validate?token={Uri.EscapeDataString(secondToken)}",
+            token: null);
+        Assert.Equal(email, currentValidation.GetProperty("email").GetString());
+    }
+
+    private async Task<int> SeedTenantWithEmailAsync(string email)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        // Tenants.NormalizedEmail has a unique index, so the duplicate record
+        // carries the same address (in different case, with surrounding
+        // whitespace) under a distinct normalized key — the invitation check
+        // must still match it after trim + case normalization.
+        var tenant = new Tenant
+        {
+            FirstName = "Duplicate",
+            LastName = "Record",
+            Email = $" {email.ToUpperInvariant()} ",
+            NormalizedEmail = $"SEEDED-{Guid.NewGuid():N}"
+        };
+        db.Tenants.Add(tenant);
+        await db.SaveChangesAsync(CancellationToken);
+        return tenant.Id;
+    }
+
+    private async Task ExpireInvitationAsync(int invitationId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var invitation = await db.TenantInvitations.SingleAsync(i => i.Id == invitationId, CancellationToken);
+        invitation.ExpiresAtUtc = DateTime.UtcNow.AddHours(-1);
+        await db.SaveChangesAsync(CancellationToken);
     }
 
     private async Task<string> LoginAsAdminAsync()

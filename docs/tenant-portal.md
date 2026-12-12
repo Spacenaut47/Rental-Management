@@ -25,14 +25,14 @@ secret store.
 Staff with the `Manager` or `Admin` role can manage invitations from
 **Tenant access → Invitations** or through the API.
 
-| Operation | Endpoint | Notes |
-| --- | --- | --- |
-| List | `GET /api/tenant-invitations?page=1&pageSize=20` | Optional `tenantId` filter. |
-| Create | `POST /api/tenant-invitations` `{ "tenantId": 42 }` | Revokes any active invitation for that tenant first. |
-| Resend | `POST /api/tenant-invitations/{id}/resend` | Creates a new token and revokes the previous one. |
-| Revoke | `POST /api/tenant-invitations/{id}/revoke` | Accepted invitations cannot be revoked. |
-| Validate | `GET /api/tenant-invitations/validate?token=...` | Anonymous, rate limited. |
-| Accept | `POST /api/tenant-invitations/accept` | Anonymous, rate limited; creates the account and link. |
+| Operation | Endpoint                                            | Notes                                                                                                                |
+| --------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| List      | `GET /api/tenant-invitations?page=1&pageSize=20`    | Optional `tenantId` filter.                                                                                          |
+| Create    | `POST /api/tenant-invitations` `{ "tenantId": 42 }` | Rejected with `409` when a pending, unexpired invitation already exists for the tenant's email (use Resend instead). |
+| Resend    | `POST /api/tenant-invitations/{id}/resend`          | Creates a new token and revokes the previous one.                                                                    |
+| Revoke    | `POST /api/tenant-invitations/{id}/revoke`          | Accepted invitations cannot be revoked.                                                                              |
+| Validate  | `GET /api/tenant-invitations/validate?token=...`    | Anonymous, rate limited.                                                                                             |
+| Accept    | `POST /api/tenant-invitations/accept`               | Anonymous, rate limited; creates the account and link.                                                               |
 
 Invitation properties:
 
@@ -68,15 +68,15 @@ Email delivery goes through `IEmailSender`.
 
 Configuration keys:
 
-| Key | Purpose |
-| --- | --- |
-| `Email:PortalBaseUrl` | Public frontend URL used to build invitation and reset links. |
-| `Email:Smtp:Host` | SMTP host. Leave empty to disable delivery. |
-| `Email:Smtp:Port` | SMTP port, default `587`. |
-| `Email:Smtp:EnableSsl` | TLS toggle, default `true`. |
-| `Email:Smtp:From` | Envelope/from address. |
-| `Email:Smtp:Username` | Optional SMTP username. |
-| `Email:Smtp:Password` | SMTP password, supplied only through a secret store. |
+| Key                    | Purpose                                                       |
+| ---------------------- | ------------------------------------------------------------- |
+| `Email:PortalBaseUrl`  | Public frontend URL used to build invitation and reset links. |
+| `Email:Smtp:Host`      | SMTP host. Leave empty to disable delivery.                   |
+| `Email:Smtp:Port`      | SMTP port, default `587`.                                     |
+| `Email:Smtp:EnableSsl` | TLS toggle, default `true`.                                   |
+| `Email:Smtp:From`      | Envelope/from address.                                        |
+| `Email:Smtp:Username`  | Optional SMTP username.                                       |
+| `Email:Smtp:Password`  | SMTP password, supplied only through a secret store.          |
 
 - End-to-end tests set `Email:TestSinkDirectory` (Development only). The
   backend then writes each outbound message, including its single-use link, to
@@ -122,8 +122,8 @@ identifier exists.
 
 Configuration:
 
-| Key | Purpose |
-| --- | --- |
+| Key                               | Purpose                             |
+| --------------------------------- | ----------------------------------- |
 | `AccountRecovery:LifetimeMinutes` | Reset-token lifetime, default `60`. |
 
 Both recovery endpoints use the same rate limit partition as login
@@ -163,13 +163,13 @@ Example: a lease starting 16 January at 3,100/month accrues 1,600 for January
 
 ## Authorization surface
 
-| Area | Tenant endpoints | Staff equivalents |
-| --- | --- | --- |
-| Profile | `GET/PUT /api/tenant-portal/profile` | `GET/PUT /api/tenants/{id}` |
-| Leases | `GET /api/tenant-portal/leases` | `GET /api/leases` |
-| Payments | `GET /api/tenant-portal/payments` | `GET /api/payments` |
-| Accrued rent | `GET /api/tenant-portal/rent-summary` | Not exposed as a tenant balance |
-| Maintenance | `GET/POST /api/tenant-portal/maintenance` | `GET/POST/PUT/DELETE /api/maintenance` |
+| Area         | Tenant endpoints                          | Staff equivalents                      |
+| ------------ | ----------------------------------------- | -------------------------------------- |
+| Profile      | `GET/PUT /api/tenant-portal/profile`      | `GET/PUT /api/tenants/{id}`            |
+| Leases       | `GET /api/tenant-portal/leases`           | `GET /api/leases`                      |
+| Payments     | `GET /api/tenant-portal/payments`         | `GET /api/payments`                    |
+| Accrued rent | `GET /api/tenant-portal/rent-summary`     | Not exposed as a tenant balance        |
+| Maintenance  | `GET/POST /api/tenant-portal/maintenance` | `GET/POST/PUT/DELETE /api/maintenance` |
 
 Tenant maintenance creation derives the tenant from the account and validates
 that the unit belongs to one of the tenant's currently active leases. Tenant
