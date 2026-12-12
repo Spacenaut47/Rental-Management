@@ -8,7 +8,9 @@ describe("Navbar", () => {
     renderWithProviders(<Navbar />, { auth: { token: null, user: null } });
 
     expect(screen.getByRole("link", { name: "Login" }).querySelector("svg")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Register" }).querySelector("svg")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Accept invitation" }).querySelector("svg"),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Logout" })).not.toBeInTheDocument();
   });
 
@@ -16,8 +18,20 @@ describe("Navbar", () => {
     renderWithProviders(<Navbar />, { auth: authState("Admin") });
 
     expect(screen.getByText("Hi, admin (Admin)")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Properties" })).toHaveAttribute("href", "/properties");
     expect(screen.getByRole("button", { name: "Logout" }).querySelector("svg")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Login" })).not.toBeInTheDocument();
+  });
+
+  it("shows the live IST clock for signed-out and signed-in users", () => {
+    const signedOut = renderWithProviders(<Navbar />, { auth: { token: null, user: null } });
+    expect(screen.getByRole("timer")).toBeInTheDocument();
+    expect(screen.getByRole("timer")).toHaveTextContent(/\d{1,2}:\d{2}\s(AM|PM)/);
+    signedOut.unmount();
+
+    renderWithProviders(<Navbar />, { auth: authState("Admin") });
+    expect(screen.getByRole("timer")).toBeInTheDocument();
+    expect(screen.getByRole("timer")).toHaveTextContent(/IST/);
   });
 
   it("signs the user out when logout is clicked", async () => {

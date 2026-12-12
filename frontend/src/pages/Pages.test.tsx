@@ -252,8 +252,8 @@ describe("admin pages", () => {
     await dialogClosed();
 
     await user.click(screen.getByRole("button", { name: "Edit lease 1" }));
-    await user.clear(screen.getByLabelText("Monthly Rent (₹)"));
-    await user.type(screen.getByLabelText("Monthly Rent (₹)"), "4321");
+    await user.clear(screen.getByLabelText("Monthly Rent (USD)"));
+    await user.type(screen.getByLabelText("Monthly Rent (USD)"), "4321");
     await user.click(screen.getByRole("button", { name: "Save Lease" }));
     await dialogClosed();
 
@@ -280,16 +280,16 @@ describe("admin pages", () => {
     await dialogClosed();
 
     await user.click(screen.getByRole("button", { name: "Add payment" }));
-    await user.clear(screen.getByLabelText("Amount (₹)"));
-    await user.type(screen.getByLabelText("Amount (₹)"), "450.25");
+    await user.clear(screen.getByLabelText("Amount (USD)"));
+    await user.type(screen.getByLabelText("Amount (USD)"), "450.25");
     await user.selectOptions(screen.getByLabelText("Method"), "2");
     await user.type(screen.getByLabelText("Reference (optional)"), "CARD-TEST");
     await user.click(screen.getByRole("button", { name: "Record Payment" }));
     await dialogClosed();
 
     await user.click(screen.getByRole("button", { name: "Edit payment 1" }));
-    await user.clear(screen.getByLabelText("Amount (₹)"));
-    await user.type(screen.getByLabelText("Amount (₹)"), "275.50");
+    await user.clear(screen.getByLabelText("Amount (USD)"));
+    await user.type(screen.getByLabelText("Amount (USD)"), "275.50");
     await user.click(screen.getByRole("button", { name: "Save Payment" }));
     await dialogClosed();
 

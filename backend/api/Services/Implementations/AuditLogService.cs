@@ -29,7 +29,10 @@ public class AuditLogService : IAuditLogService
         _mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
     }
 
-    public async Task<PagedResult<AuditLogReadDto>> GetPagedAsync(PagedQuery paging, string? entity = null)
+    public async Task<PagedResult<AuditLogReadDto>> GetPagedAsync(
+        PagedQuery paging,
+        string? entity = null,
+        CancellationToken cancellationToken = default)
     {
         paging.Normalize();
         var query = _uow.GetRepository<AuditLog>().Query().AsNoTracking();
@@ -50,10 +53,17 @@ public class AuditLogService : IAuditLogService
             _mapper.ConfigurationProvider,
             SortMap,
             a => a.AtUtc,
-            a => a.Id);
+            a => a.Id,
+            cancellationToken: cancellationToken);
     }
 
-    public async Task WriteAsync(string actor, string action, string entityName, int? entityId = null, string? details = null)
+    public async Task AddAsync(
+        string actor,
+        string action,
+        string entityName,
+        int? entityId = null,
+        string? details = null,
+        CancellationToken cancellationToken = default)
     {
         var auditLog = new AuditLog
         {
@@ -64,7 +74,18 @@ public class AuditLogService : IAuditLogService
             Details = details
         };
 
-        await _uow.GetRepository<AuditLog>().AddAsync(auditLog);
-        await _uow.SaveChangesAsync();
+        await _uow.GetRepository<AuditLog>().AddAsync(auditLog, cancellationToken);
+    }
+
+    public async Task WriteAsync(
+        string actor,
+        string action,
+        string entityName,
+        int? entityId = null,
+        string? details = null,
+        CancellationToken cancellationToken = default)
+    {
+        await AddAsync(actor, action, entityName, entityId, details, cancellationToken);
+        await _uow.SaveChangesAsync(cancellationToken);
     }
 }

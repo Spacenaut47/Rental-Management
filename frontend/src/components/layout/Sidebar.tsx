@@ -1,6 +1,6 @@
 import { NavLink } from "react-router-dom";
 import type { NavItem } from "../../lib/navigation";
-import { adminLinks, workspaceLinks } from "../../lib/navigation";
+import { adminLinks, managerLinks, tenantLinks, workspaceLinks } from "../../lib/navigation";
 import { useAppSelector } from "../../app/hooks";
 
 function NavItems({ items }: { items: NavItem[] }) {
@@ -14,14 +14,14 @@ function NavItems({ items }: { items: NavItem[] }) {
             `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
               isActive
                 ? "bg-brand-soft font-semibold text-brand-dark"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                : "text-muted hover:bg-surface-muted hover:text-ink"
             }`
           }
         >
           {({ isActive }) => (
             <>
               <Icon
-                className={`h-4 w-4 shrink-0 ${isActive ? "text-brand" : "text-slate-500"}`}
+                className={`h-4 w-4 shrink-0 ${isActive ? "text-brand" : "text-muted"}`}
                 aria-hidden="true"
               />
               <span>{label}</span>
@@ -39,13 +39,23 @@ export default function Sidebar() {
   return (
     <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-64 shrink-0 overflow-y-auto border-r border-line bg-surface md:block">
       <div className="border-b border-line px-5 py-4">
-        <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">Workspace</p>
+        <p className="text-xs font-semibold uppercase tracking-widest text-muted">Workspace</p>
       </div>
-      <NavItems items={workspaceLinks} />
+      <NavItems items={role === "Tenant" ? tenantLinks : workspaceLinks} />
+      {role === "Admin" || role === "Manager" ? (
+        <>
+          <div className="border-t border-line px-5 py-3">
+            <p className="text-xs font-semibold uppercase tracking-widest text-muted">
+              Tenant access
+            </p>
+          </div>
+          <NavItems items={managerLinks} />
+        </>
+      ) : null}
       {role === "Admin" ? (
         <>
           <div className="border-t border-line px-5 py-3">
-            <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
+            <p className="text-xs font-semibold uppercase tracking-widest text-muted">
               Administration
             </p>
           </div>

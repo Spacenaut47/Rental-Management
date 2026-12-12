@@ -1,0 +1,84 @@
+name: Preview cleanup
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-cleanup-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Remove previews
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete preview deploys
+        continue-on-error: true
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_PREVIEW_AUTH_TOKEN || secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_PREVIEW_SITE_ID: ${{ vars.NETLIFY_PREVIEW_SITE_ID }}
+          NETLIFY_STORYBOOK_PREVIEW_SITE_ID: ${{ vars.NETLIFY_STORYBOOK_PREVIEW_SITE_ID }}
+          PR_ALIAS: pr-${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$NETLIFY_AUTH_TOKEN" ]]; then
+            echo "::warning::No Netlify token is configured; skipping preview cleanup."
+            exit 0
+          fi
+
+          delete_alias_deploys() {
+            local site_id="$1"
+            local label="$2"
+            if [[ -z "$site_id" ]]; then
+              echo "::warning::No site ID configured for ${label}; skipping cleanup."
+              return 0
+            fi
+
+            local total_deleted=0
+            while :; do
+              local response
+              response="$(curl --fail --silent --show-error \
+                -H "Authorization: Bearer ${NETLIFY_AUTH_TOKEN}" \
+                "https://api.netlify.com/api/v1/sites/${site_id}/deploys?branch=${PR_ALIAS}&per_page=100")"
+
+              local ids
+              ids="$(jq -r --arg alias "$PR_ALIAS" '.[] | select(.branch == $alias) | .id' <<< "$response")"
+              if [[ -z "$ids" ]]; then
+                break
+              fi
+
+              local deleted=0
+              while IFS= read -r deploy_id; do
+                [[ -z "$deploy_id" ]] && continue
+                if curl --fail --silent --show-error \
+                  -X DELETE \
+                  -H "Authorization: Bearer ${NETLIFY_AUTH_TOKEN}" \
+                  "https://api.netlify.com/api/v1/deploys/${deploy_id}"; then
+                  deleted=$((deleted + 1))
+                else
+                  echo "::warning::Failed to delete ${label} deploy ${deploy_id}."
+                fi
+              done <<< "$ids"
+
+              total_deleted=$((total_deleted + deleted))
+              if (( deleted == 0 )); then
+                break
+              fi
+            done
+
+            if (( total_deleted == 0 )); then
+              echo "No ${label} preview deploys found for ${PR_ALIAS}."
+            else
+              echo "Deleted ${total_deleted} ${label} preview deploy(s) for ${PR_ALIAS}."
+            fi
+          }
+
+          delete_alias_deploys "$NETLIFY_PREVIEW_SITE_ID" "frontend"
+          delete_alias_deploys "$NETLIFY_STORYBOOK_PREVIEW_SITE_ID" "Storybook"

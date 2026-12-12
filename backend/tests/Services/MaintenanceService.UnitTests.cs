@@ -64,8 +64,17 @@ namespace backend.Tests.Services
             _uowMock.Setup(u => u.GetRepository<Property>()).Returns(new GenericRepository<Property>(db));
 
             _auditMock.Setup(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(),
-                                               It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>()))
+                                               It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(),
+                                               It.IsAny<CancellationToken>()))
                       .Returns(Task.CompletedTask);
+            _auditMock.Setup(a => a.AddAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
 
             var mapper = CreateRealMapper();
             var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);
@@ -77,16 +86,16 @@ namespace backend.Tests.Services
                 Description = "AC not cooling"
             };
 
-            var created = await service.CreateAsync(dto, Actor);
+            var created = await service.CreateAsync(dto, Actor, TestContext.Current.CancellationToken);
 
             created.Should().NotBeNull();
             created.Title.Should().Be("Broken AC");
 
             db.MaintenanceRequests.Should().NotBeNull();
-            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Once);
-            _uowMock.Verify(u => u.SaveChangesAsync(), Times.Once);
+            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
             _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(MaintenanceRequest),
-                                                It.IsAny<int>(), "Broken AC"), Times.Once);
+                                                It.IsAny<int>(), "Broken AC", It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -101,7 +110,7 @@ namespace backend.Tests.Services
             var mapper = CreateRealMapper();
             var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);
 
-            var results = await service.GetAsync(new PagedQuery(), propertyId: 1);
+            var results = await service.GetAsync(new PagedQuery(), propertyId: 1, cancellationToken: TestContext.Current.CancellationToken);
 
             results.Items.Should().ContainSingle(r => r.Title == "Leak");
         }
@@ -115,7 +124,7 @@ namespace backend.Tests.Services
             var mapper = CreateRealMapper();
             var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);
 
-            var result = await service.GetByIdAsync(999);
+            var result = await service.GetByIdAsync(999, TestContext.Current.CancellationToken);
 
             result.Should().BeNull();
         }
@@ -130,18 +139,18 @@ namespace backend.Tests.Services
             db.SaveChanges();
 
             var repoMock = new Mock<IGenericRepository<MaintenanceRequest>>();
-            repoMock.Setup(r => r.GetByIdAsync(existing.Id)).ReturnsAsync(existing);
+            repoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
             _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(repoMock.Object);
             repoMock.Setup(r => r.Query()).Returns(db.MaintenanceRequests);
-            repoMock.Setup(r => r.AddAsync(It.IsAny<MaintenanceRequest>())).Returns(Task.CompletedTask);
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            repoMock.Setup(r => r.AddAsync(It.IsAny<MaintenanceRequest>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var mapper = CreateRealMapper();
             var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);
 
             var dto = new MaintenanceUpdateDto { Title = "Updated", Description = "Fixed", Priority = Domain.Enums.MaintenancePriority.Low, Status = Domain.Enums.MaintenanceStatus.InProgress };
 
-            var updated = await service.UpdateAsync(existing.Id, dto, Actor);
+            var updated = await service.UpdateAsync(existing.Id, dto, Actor, TestContext.Current.CancellationToken);
 
             updated.Should().NotBeNull();
             updated!.Title.Should().Be("Updated");
@@ -157,16 +166,16 @@ namespace backend.Tests.Services
             db.SaveChanges();
 
             var repoMock = new Mock<IGenericRepository<MaintenanceRequest>>();
-            repoMock.Setup(r => r.GetByIdAsync(existing.Id)).ReturnsAsync(existing);
+            repoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
             _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(repoMock.Object);
             repoMock.Setup(r => r.Query()).Returns(db.MaintenanceRequests);
-            repoMock.Setup(r => r.AddAsync(It.IsAny<MaintenanceRequest>())).Returns(Task.CompletedTask);
-            _uowMock.Setup(u => u.SaveChangesAsync()).ReturnsAsync(1);
+            repoMock.Setup(r => r.AddAsync(It.IsAny<MaintenanceRequest>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var mapper = CreateRealMapper();
             var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);
 
-            var ok = await service.DeleteAsync(existing.Id, Actor);
+            var ok = await service.DeleteAsync(existing.Id, Actor, TestContext.Current.CancellationToken);
 
             ok.Should().BeTrue();
             repoMock.Verify(r => r.Remove(It.IsAny<MaintenanceRequest>()), Times.Once);
@@ -178,15 +187,15 @@ namespace backend.Tests.Services
             var db = CreateInMemoryContext(nameof(DeleteAsync_ReturnsFalse_WhenNotFound));
 
             var repoMock = new Mock<IGenericRepository<MaintenanceRequest>>();
-            repoMock.Setup(r => r.GetByIdAsync(999)).ReturnsAsync((MaintenanceRequest?)null);
+            repoMock.Setup(r => r.GetByIdAsync(999, It.IsAny<CancellationToken>())).ReturnsAsync((MaintenanceRequest?)null);
             _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(repoMock.Object);
             repoMock.Setup(r => r.Query()).Returns(db.MaintenanceRequests);
-            repoMock.Setup(r => r.AddAsync(It.IsAny<MaintenanceRequest>())).Returns(Task.CompletedTask);
+            repoMock.Setup(r => r.AddAsync(It.IsAny<MaintenanceRequest>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
 
             var mapper = CreateRealMapper();
             var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);
 
-            var ok = await service.DeleteAsync(999, Actor);
+            var ok = await service.DeleteAsync(999, Actor, TestContext.Current.CancellationToken);
 
             ok.Should().BeFalse();
         }

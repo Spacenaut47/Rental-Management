@@ -1,0 +1,174 @@
+using System.Security.Claims;
+using backend.Dtos.Documents;
+using backend.Dtos.TenantPortal;
+using backend.Security;
+using backend.Services.Interfaces;
+using FluentValidation;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace backend.Controllers;
+
+[ApiController]
+[Route("api/tenant-portal")]
+[Authorize(Policy = Policies.TenantOnly)]
+public class TenantPortalController : ControllerBase
+{
+    private readonly ITenantPortalService _service;
+    private readonly ILeaseAgreementService _agreements;
+    private readonly IValidator<TenantMaintenanceCreateDto> _maintenanceValidator;
+    private readonly IValidator<TenantPortalProfileUpdateDto> _profileValidator;
+    private readonly IValidator<TenantSignAgreementDto> _signValidator;
+
+    public TenantPortalController(
+        ITenantPortalService service,
+        ILeaseAgreementService agreements,
+        IValidator<TenantMaintenanceCreateDto> maintenanceValidator,
+        IValidator<TenantPortalProfileUpdateDto> profileValidator,
+        IValidator<TenantSignAgreementDto> signValidator)
+    {
+        _service = service ?? throw new ArgumentNullException(nameof(service));
+        _agreements = agreements ?? throw new ArgumentNullException(nameof(agreements));
+        _maintenanceValidator = maintenanceValidator
+            ?? throw new ArgumentNullException(nameof(maintenanceValidator));
+        _profileValidator = profileValidator
+            ?? throw new ArgumentNullException(nameof(profileValidator));
+        _signValidator = signValidator
+            ?? throw new ArgumentNullException(nameof(signValidator));
+    }
+
+    [HttpGet("profile")]
+    [ProducesResponseType(typeof(TenantPortalProfileDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<TenantPortalProfileDto>> GetProfile()
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        return Ok(await _service.GetProfileAsync(userId));
+    }
+
+    [HttpPut("profile")]
+    [ProducesResponseType(typeof(TenantPortalProfileDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<TenantPortalProfileDto>> UpdateProfile(
+        TenantPortalProfileUpdateDto dto)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+
+        var validation = await _profileValidator.ValidateAsync(dto);
+        if (!validation.IsValid) return BadRequest(validation.Errors);
+
+        var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        return Ok(await _service.UpdateProfileAsync(userId, dto, actor));
+    }
+
+    [HttpGet("leases")]
+    [ProducesResponseType(typeof(IReadOnlyList<TenantPortalLeaseDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TenantPortalLeaseDto>>> GetLeases()
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        return Ok(await _service.GetLeasesAsync(userId));
+    }
+
+    [HttpGet("payments")]
+    [ProducesResponseType(typeof(IReadOnlyList<TenantPortalPaymentDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TenantPortalPaymentDto>>> GetPayments(
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        return Ok(await _service.GetPaymentsAsync(userId, page, pageSize));
+    }
+
+    [HttpGet("rent-summary")]
+    [ProducesResponseType(typeof(IReadOnlyList<TenantPortalRentSummaryDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TenantPortalRentSummaryDto>>> GetRentSummary()
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        return Ok(await _service.GetRentSummaryAsync(userId));
+    }
+
+    [HttpGet("maintenance")]
+    [ProducesResponseType(typeof(IReadOnlyList<TenantPortalMaintenanceDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TenantPortalMaintenanceDto>>> GetMaintenance(
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        return Ok(await _service.GetMaintenanceAsync(userId, page, pageSize));
+    }
+
+    [HttpPost("maintenance")]
+    [ProducesResponseType(typeof(TenantPortalMaintenanceDto), StatusCodes.Status201Created)]
+    public async Task<ActionResult<TenantPortalMaintenanceDto>> CreateMaintenance(
+        TenantMaintenanceCreateDto dto)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+
+        var validation = await _maintenanceValidator.ValidateAsync(dto);
+        if (!validation.IsValid) return BadRequest(validation.Errors);
+
+        var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        var created = await _service.CreateMaintenanceAsync(userId, dto, actor);
+
+        return Created($"/api/tenant-portal/maintenance/{created.Id}", created);
+    }
+
+    [HttpGet("agreements")]
+    [ProducesResponseType(typeof(IReadOnlyList<LeaseAgreementReadDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<LeaseAgreementReadDto>>> GetAgreements(
+        [FromQuery] string? status,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        return Ok(await _agreements.GetForTenantAsync(userId, status, cancellationToken));
+    }
+
+    [HttpGet("agreements/{id:int}")]
+    [ProducesResponseType(typeof(LeaseAgreementReadDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<LeaseAgreementReadDto>> GetAgreement(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+
+        var agreement = await _agreements.GetForTenantByIdAsync(userId, id, cancellationToken);
+        return agreement is null ? NotFound() : Ok(agreement);
+    }
+
+    [HttpGet("agreements/{id:int}/pdf")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAgreementPdf(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+
+        var pdf = await _agreements.GetForTenantPdfAsync(userId, id, cancellationToken);
+        return pdf is null
+            ? NotFound()
+            : File(pdf.Value.Content, "application/pdf", pdf.Value.FileName);
+    }
+
+    [HttpPost("agreements/{id:int}/sign")]
+    [ProducesResponseType(typeof(LeaseAgreementReadDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<LeaseAgreementReadDto>> SignAgreement(
+        int id,
+        TenantSignAgreementDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+
+        var validation = await _signValidator.ValidateAsync(dto, cancellationToken);
+        if (!validation.IsValid) return BadRequest(validation.Errors);
+
+        var signed = await _agreements.SignByTenantAsync(userId, id, dto, cancellationToken);
+        return signed is null ? NotFound() : Ok(signed);
+    }
+
+    private bool TryGetUserId(out int userId)
+    {
+        userId = 0;
+        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return !string.IsNullOrWhiteSpace(claim) && int.TryParse(claim, out userId);
+    }
+}

@@ -30,51 +30,59 @@ public class PaymentsController : ControllerBase
 
     [HttpGet("lease/{leaseId:int}")]
     [ProducesResponseType(typeof(PagedResult<PaymentReadDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PagedResult<PaymentReadDto>>> GetForLease([FromQuery] PagedQuery paging, int leaseId)
-        => Ok(await _service.GetForLeaseAsync(paging, leaseId));
+    public async Task<ActionResult<PagedResult<PaymentReadDto>>> GetForLease(
+        [FromQuery] PagedQuery paging,
+        int leaseId,
+        CancellationToken cancellationToken = default)
+        => Ok(await _service.GetForLeaseAsync(paging, leaseId, cancellationToken));
 
     [HttpGet("lease/{leaseId:int}/total")]
-    public async Task<ActionResult<decimal>> GetTotalPaid(int leaseId)
-        => Ok(await _service.GetTotalPaidAsync(leaseId));
+    public async Task<ActionResult<decimal>> GetTotalPaid(int leaseId, CancellationToken cancellationToken = default)
+        => Ok(await _service.GetTotalPaidAsync(leaseId, cancellationToken));
 
     [HttpGet("{id:int}")]
     [ProducesResponseType(typeof(PaymentReadDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PaymentReadDto>> GetById(int id)
+    public async Task<ActionResult<PaymentReadDto>> GetById(int id, CancellationToken cancellationToken = default)
     {
-        var payment = await _service.GetByIdAsync(id);
+        var payment = await _service.GetByIdAsync(id, cancellationToken);
         return payment is null ? NotFound() : Ok(payment);
     }
 
     [HttpPost]
     [Authorize(Policy = Policies.ManagerAndUp)]
-    public async Task<ActionResult<PaymentReadDto>> Create(PaymentCreateDto dto)
+    public async Task<ActionResult<PaymentReadDto>> Create(
+        PaymentCreateDto dto,
+        CancellationToken cancellationToken = default)
     {
-        var result = await _createValidator.ValidateAsync(dto);
+        var result = await _createValidator.ValidateAsync(dto, cancellationToken);
         if (!result.IsValid) return BadRequest(result.Errors);
 
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var created = await _service.CreateAsync(dto, actor);
+        var created = await _service.CreateAsync(dto, actor, cancellationToken);
         return CreatedAtAction(nameof(GetForLease), new { leaseId = created.LeaseId }, created);
     }
 
     [HttpPut("{id:int}")]
     [Authorize(Policy = Policies.ManagerAndUp)]
-    public async Task<ActionResult<PaymentReadDto>> Update(int id, PaymentUpdateDto dto)
+    public async Task<ActionResult<PaymentReadDto>> Update(
+        int id,
+        PaymentUpdateDto dto,
+        CancellationToken cancellationToken = default)
     {
-        var result = await _updateValidator.ValidateAsync(dto);
+        var result = await _updateValidator.ValidateAsync(dto, cancellationToken);
         if (!result.IsValid) return BadRequest(result.Errors);
 
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var updated = await _service.UpdateAsync(id, dto, actor);
+        var updated = await _service.UpdateAsync(id, dto, actor, cancellationToken);
         return updated is null ? NotFound() : Ok(updated);
     }
 
     [HttpDelete("{id:int}")]
     [Authorize(Policy = Policies.AdminOnly)]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken = default)
     {
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var ok = await _service.DeleteAsync(id, actor);
+        var ok = await _service.DeleteAsync(id, actor, cancellationToken);
         return ok ? NoContent() : NotFound();
     }
 }

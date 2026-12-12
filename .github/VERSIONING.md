@@ -9,12 +9,12 @@ belong to their dependencies and do not define the application release.
 
 Starting from the latest stable release:
 
-- **Patch** (`1.0.1`): backward-compatible bug fixes, security fixes,
+- **Patch**: backward-compatible bug fixes, security fixes,
   reliability improvements, and documentation or CI changes that do not alter
   supported behavior.
-- **Minor** (`1.1.0`): backward-compatible user-facing functionality or
+- **Minor**: backward-compatible user-facing functionality or
   capabilities.
-- **Major** (`2.0.0`): incompatible API, data, authentication, or user-facing
+- **Major**: incompatible API, data, authentication, or user-facing
   behavior changes.
 
 For `0.y.z` releases, the public API is not considered stable; breaking changes
@@ -22,53 +22,99 @@ may require a minor-version increment. Use a pre-release suffix such as
 `v1.1.0-rc.1` for release candidates, and mark the corresponding GitHub Release
 as a pre-release.
 
+## Build-once release pipeline
+
+CI and Release are separate workflows, but they do not duplicate validation or
+build work. CI completion does not publish a production release by itself; it
+prepares the tested artifacts and images. The annotated tag is the explicit
+version and deployment decision, which avoids auto-selecting a SemVer increment
+on every merge.
+
+1. A merge to `main` starts **CI**. CI runs the full validation suite, builds
+   the production frontend with `VITE_API_BASE` derived from the
+   `RAILWAY_API_URL` repository variable, builds Storybook, publishes API and
+   frontend images tagged `sha-<commit>`, scans those published image digests,
+   and uploads the `frontend-dist`, `storybook-static`, `backend-publish`, and
+   `release-metadata` artifacts.
+2. Artifacts from main CI runs are retained for 30 days. Create the release tag
+   while the matching CI artifacts are available.
+3. Pushing an annotated `vX.Y.Z` tag starts **Release**. Release does not run
+   validation or rebuild either image. It finds the successful `CI` push run
+   for the tagged commit, waiting if CI is still running, and downloads that
+   run's artifacts.
+4. Release promotes the exact CI image digests to `vX.Y.Z` and, for stable
+   releases, `latest`. It deploys the frontend and Storybook to Netlify and,
+   for stable releases, redeploys the API to Railway from public GHCR
+   `latest`. Finally it creates the GitHub Release with categorized notes.
+5. If no successful CI push run exists for the tagged commit, or the CI
+   artifacts have expired, Release fails instead of rebuilding. Fix CI and
+   re-run Release, or tag a new verified commit; do not move or reuse a
+   published tag.
+
 ## Release checklist
 
-1. Start from an up-to-date `main` branch and select the increment using the
-   rules above.
-2. Ensure the backend tests, frontend format/lint/build/unit/coverage checks,
-   API drift check, Playwright checks, Compose smoke test, and image scans pass.
+1. Merge the change to `main` and wait for the CI run for that commit to pass.
+   CI publishes the `sha-<commit>` images and release metadata used by the
+   release.
+2. Select the increment using the rules above.
 3. Label merged pull requests with the best matching release category:
    `breaking-change`, `enhancement`, `bug`, `documentation`, or `dependencies`.
    Use clear, user-facing PR titles because they appear in generated notes.
 4. Create and push an annotated `vMAJOR.MINOR.PATCH` tag on the verified
-   `main` commit. The Release workflow reruns validation, checks the tag and
-   branch, deploys the frontend to Netlify, publishes the API and frontend
-   images to GHCR, and creates the GitHub Release with categorized notes. Do
-   not reuse or move a published tag.
-5. Confirm the published release points to the intended commit and is marked
-   stable or pre-release as appropriate. For a release candidate, use a
-   SemVer suffix such as `v1.1.0-rc.1`; the workflow marks it as a pre-release.
-
-The workflow requires the `NETLIFY_AUTH_TOKEN` repository Actions secret and
-the `NETLIFY_SITE_ID` repository Actions variable. It deploys the frontend to
-Netlify and publishes the API and frontend Docker images to GitHub Container
-Registry (`ghcr.io/spacenaut47/rental-management-api` and
-`ghcr.io/spacenaut47/rental-management-frontend`). Stable tags also receive a
-`latest` image tag; pre-releases do not. GHCR publishing uses the workflow's
-built-in `GITHUB_TOKEN`. The API image is published, not deployed to a running
-backend host.
+   `main` commit. If the tag is pushed while CI is still running, Release waits
+   for the matching run. Do not reuse or move a published tag.
+5. Confirm the GitHub Release points to the intended commit and is marked
+   stable or pre-release as appropriate. Pre-releases publish only the
+   versioned image tag; they do not move `latest` or redeploy the Railway API.
+   The Netlify frontend and Storybook deployment is part of the release
+   workflow for both stable and pre-release tags.
 
 Example:
 
 ```bash
 git switch main
 git pull --ff-only
-git tag -a v1.0.1 -m "v1.0.1"
-git push origin v1.0.1
+git tag -a vX.Y.Z -m "vX.Y.Z"
+git push origin vX.Y.Z
 ```
+
+Replace `X.Y.Z` with the next version selected using the policy above.
+
+## Configuration
+
+The release workflow requires these repository Actions secrets:
+
+- `NETLIFY_AUTH_TOKEN` - deploys the production frontend and Storybook sites.
+- `RAILWAY_TOKEN` - project token used to redeploy the API service.
+
+These repository Actions variables are required:
+
+- `NETLIFY_SITE_ID`
+- `NETLIFY_STORYBOOK_SITE_ID`
+- `RAILWAY_API_URL` - API origin, without an `/api` suffix. CI bakes
+  `<origin>/api` into the production frontend.
+- `RAILWAY_SERVICE` - Railway service name, currently `Rental-Management`.
+
+The Railway project and environment come from the project token's scope. GHCR
+publishing uses the workflow's built-in `GITHUB_TOKEN` with `packages: write`;
+the API image must remain public for Railway to pull it without registry
+credentials. See [RAILWAY.md](RAILWAY.md) for Railway setup, GHCR visibility,
+and free-plan limits.
+
+## Rolling back
+
+Each `vX.Y.Z` release tag, including pre-release tags, is an immutable image
+reference in GHCR. `latest` follows the newest stable release. To return the API
+to a previous release, promote the previous digest back to `latest` and run
+**Deploy API**, or switch the Railway service source to the previous version
+tag. If the previous digest is not recorded, inspect the previous `vX.Y.Z` image
+in GHCR and use its digest.
+
+Pull-request previews are separate from release deployments. They use the
+`NETLIFY_PREVIEW_SITE_ID` and `NETLIFY_STORYBOOK_PREVIEW_SITE_ID` repository
+variables and never target the production site IDs. See
+[PREVIEWS.md](PREVIEWS.md) for setup, security, and cleanup.
 
 GitHub generates the release notes using `.github/release.yml`, grouping merged
 pull requests by labels and excluding duplicate, invalid, and wontfix items.
 Uncategorized pull requests appear under “Other Changes.”
-
-## v1.0.1 patch scope
-
-The `v1.0.1` patch release contains no intended breaking changes. Its release
-notes cover:
-
-- Dashboard panel spacing and clear messaging when revenue has no previous
-  period for comparison.
-- CI reliability, explicit workflow lint targets, safer handling of temporary
-  test credentials, and the refreshed Linux login screenshot.
-- Updated project, contribution, accessibility, and security guidance.

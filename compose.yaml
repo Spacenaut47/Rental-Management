@@ -7,6 +7,8 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__DefaultConnection: "Data Source=/data/app.db;"
+      Serilog__WriteTo__1__Args__sqliteDbPath: /logs/logs.db
+      Serilog__WriteTo__1__Args__maxDatabaseSize: "2048"
       ForwardedHeaders__KnownProxies__0: 172.28.0.2
       Jwt__Key: ${JWT_KEY:?Set JWT_KEY in .env}
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:?Set SEED_ADMIN_PASSWORD in .env}
@@ -14,6 +16,7 @@ services:
       - "80"
     volumes:
       - rental-data:/data
+      - rental-logs:/logs
     networks:
       rental:
         ipv4_address: 172.28.0.3
@@ -39,3 +42,4 @@ networks:
 
 volumes:
   rental-data:
+  rental-logs:

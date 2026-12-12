@@ -12,18 +12,35 @@ The goal is for the Rental Management UI to meet WCAG 2.1 AA for all core workfl
 
 ## Automated checks
 
-```bash
-cd frontend
-npx playwright test tests/accessibility.spec.ts
-npm run test:visual
-npm run build:storybook
-```
+GitHub Actions runs the Playwright accessibility and visual checks for pull
+requests. Do not run Playwright locally; use the PR check results and uploaded
+artifacts.
 
-The accessibility specs use axe-core with `wcag2a`, `wcag2aa`, `wcag21a`, and `wcag21aa` tags on the login page, dashboard, properties page, and command palette. They fail on serious or critical violations; this automated check supplements, but does not replace, manual review. Visual regression snapshots are checked separately. Storybook includes the accessibility addon for component-level review.
+The axe-core specs use `wcag2a`, `wcag2aa`, `wcag21a`, and `wcag21aa` tags. They
+cover:
+
+- the login page and dashboard;
+- staff pages for properties, tenants, units, leases, payments, maintenance,
+  invitations, and audit;
+- the tenant portal with a linked lease and payment, plus its empty state;
+- open create dialogs, a create-lease form with a server validation error, and
+  a tenant-list API error state;
+- a filtered command palette.
+
+The scans fail on serious or critical violations. Moderate and minor findings
+are printed in the test output for separate review but are not part of the
+assertion yet. Focused keyboard checks assert that dialogs move focus to their
+first field, that Escape dismisses them, and that the command palette supports
+focus, arrow-key selection, Enter, and Escape.
+
+This is a limited automated sample, not proof that every page, state, or
+workflow is accessible. Visual snapshots are checked separately. Storybook's
+accessibility addon is available for component review, but its presence does
+not mean every story is automatically audited in CI.
 
 ## Manual review
 
-Before release:
+Before release, manually review representative core workflows:
 
 - Traverse each primary page with only the keyboard.
 - Open, operate, and dismiss every dialog.

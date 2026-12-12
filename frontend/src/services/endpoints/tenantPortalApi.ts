@@ -1,0 +1,148 @@
+import { baseApi } from "../baseApi";
+import type { LeaseAgreement } from "./documentsApi";
+import { queryString } from "../../types/paging";
+
+export interface TenantProfile {
+  tenantId: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string | null;
+  accountEmail: string;
+  username: string;
+}
+
+export interface TenantLease {
+  id: number;
+  unitId: number;
+  unitNumber: string;
+  propertyId: number;
+  propertyName: string;
+  startDateUtc: string;
+  endDateUtc: string;
+  monthlyRent: number;
+  securityDeposit: number;
+  isActive: boolean;
+}
+
+export interface TenantPayment {
+  id: number;
+  leaseId: number;
+  unitNumber: string;
+  paidOnUtc: string;
+  amount: number;
+  method: number;
+  reference?: string | null;
+  notes?: string | null;
+}
+
+export interface TenantRentCharge {
+  periodStartUtc: string;
+  dueDateUtc: string;
+  amount: number;
+  paid: number;
+  remaining: number;
+}
+
+export interface TenantRentSummary {
+  leaseId: number;
+  unitNumber: string;
+  monthlyRent: number;
+  asOfUtc: string;
+  totalCharged: number;
+  totalPaid: number;
+  balanceDue: number;
+  creditBalance: number;
+  isComplete: boolean;
+  incompleteReason?: string | null;
+  charges: TenantRentCharge[];
+}
+
+export interface TenantMaintenance {
+  id: number;
+  propertyId: number;
+  propertyName: string;
+  unitId?: number | null;
+  unitNumber?: string | null;
+  title: string;
+  description?: string | null;
+  priority: number;
+  status: number;
+  createdAtUtc: string;
+  updatedAtUtc?: string | null;
+}
+
+export type TenantMaintenanceCreate = {
+  unitId: number;
+  title: string;
+  description?: string;
+};
+
+export const tenantPortalApi = baseApi.injectEndpoints({
+  endpoints: (build) => ({
+    getTenantProfile: build.query<TenantProfile, void>({
+      query: () => ({ url: "/tenant-portal/profile" }),
+      providesTags: [{ type: "Tenant", id: "PORTAL" }],
+    }),
+    updateTenantProfile: build.mutation<TenantProfile, { phone?: string | null }>({
+      query: (body) => ({ url: "/tenant-portal/profile", method: "PUT", body }),
+      invalidatesTags: [{ type: "Tenant", id: "PORTAL" }],
+    }),
+    getTenantLeases: build.query<TenantLease[], void>({
+      query: () => ({ url: "/tenant-portal/leases" }),
+      providesTags: [{ type: "Lease", id: "PORTAL" }],
+    }),
+    getTenantPayments: build.query<TenantPayment[], { page?: number; pageSize?: number } | void>({
+      query: (params) => ({
+        url: `/tenant-portal/payments${params ? queryString(params) : ""}`,
+      }),
+      providesTags: [{ type: "Payment", id: "PORTAL" }],
+    }),
+    getTenantRentSummary: build.query<TenantRentSummary[], void>({
+      query: () => ({ url: "/tenant-portal/rent-summary" }),
+      providesTags: [{ type: "Payment", id: "RENT" }],
+    }),
+    getTenantMaintenance: build.query<
+      TenantMaintenance[],
+      { page?: number; pageSize?: number } | void
+    >({
+      query: (params) => ({
+        url: `/tenant-portal/maintenance${params ? queryString(params) : ""}`,
+      }),
+      providesTags: [{ type: "Maintenance", id: "PORTAL" }],
+    }),
+    createTenantMaintenance: build.mutation<TenantMaintenance, TenantMaintenanceCreate>({
+      query: (body) => ({ url: "/tenant-portal/maintenance", method: "POST", body }),
+      invalidatesTags: [{ type: "Maintenance", id: "PORTAL" }],
+    }),
+    getTenantAgreements: build.query<LeaseAgreement[], string | void>({
+      query: (status) => ({
+        url: `/tenant-portal/agreements${status ? queryString({ status }) : ""}`,
+      }),
+      providesTags: [{ type: "Document" as const, id: "PORTAL" }],
+    }),
+    signTenantAgreement: build.mutation<
+      LeaseAgreement,
+      { id: number; signerName: string; consent: boolean }
+    >({
+      query: ({ id, signerName, consent }) => ({
+        url: `/tenant-portal/agreements/${id}/sign`,
+        method: "POST",
+        body: { signerName, consent },
+      }),
+      invalidatesTags: [{ type: "Document" as const, id: "PORTAL" }],
+    }),
+  }),
+});
+
+export const {
+  useGetTenantProfileQuery,
+  useUpdateTenantProfileMutation,
+  useGetTenantLeasesQuery,
+  useGetTenantPaymentsQuery,
+  useGetTenantRentSummaryQuery,
+  useGetTenantMaintenanceQuery,
+  useCreateTenantMaintenanceMutation,
+  useGetTenantAgreementsQuery,
+  useSignTenantAgreementMutation,
+} = tenantPortalApi;

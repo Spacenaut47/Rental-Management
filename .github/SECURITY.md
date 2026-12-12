@@ -6,7 +6,7 @@ Security fixes are applied to the latest released version.
 
 | Version        | Supported |
 | -------------- | --------- |
-| 1.1.x          | Yes       |
+| 1.3.x          | Yes       |
 | Older releases | No        |
 
 ## Reporting a vulnerability
@@ -21,23 +21,56 @@ Before deploying:
 
 - Replace the development JWT signing key with a unique high-entropy value.
 - Replace the development seed administrator password.
+- Public registration is disabled by design; tenant accounts are created only
+  through single-use, time-limited staff invitations. Set `Email:PortalBaseUrl`
+  to the public HTTPS frontend URL and configure SMTP (including credentials)
+  through environment variables or a secret store.
+- Treat invitation and password-reset links and tokens as bearer secrets:
+  deliver them over HTTPS only, and never log, commit, or share them in tickets
+  or chat.
 - Restrict `Cors:AllowedOrigins` to trusted frontend origins.
 - Enforce HTTPS and secure cookie/transport settings at the hosting layer.
+- Passwords use versioned Argon2id hashes. Existing PBKDF2 hashes are upgraded
+  and cleared on successful login; the schema migration is forward-only after
+  accounts begin upgrading. Back up the database before deploying and use a
+  forward fix rather than rolling back after password upgrades have occurred.
 - Store configuration and secrets outside the repository. For Compose, keep the
   local `.env` file private and never commit real values.
-- Restrict filesystem access to the SQLite database and its Compose volume; keep
-  encrypted backups and test restores.
-- Keep the API private behind the frontend proxy unless a separate deployment
-  explicitly requires public API access.
+- Restrict filesystem access to the rental and logging SQLite databases and
+  their Compose volumes; keep encrypted backups and test restores.
+- The anonymous `POST /api/client-logs` endpoint accepts bounded, rate-limited
+  browser log batches so errors can be reported before login. Treat client
+  messages as untrusted; common credential patterns are redacted server-side,
+  but frontend logs must never deliberately include passwords, tokens,
+  authorization headers, payment details, or unnecessary personal data.
+- Keep operational logs privacy-safe: do not log passwords, access tokens,
+  authorization headers, payment details, request bodies, query strings, or
+  unnecessary tenant personal information. Prefer route templates and
+  request/trace identifiers over raw request data.
+- The release workflow publishes the API image to GHCR but does not host a
+  running API. Netlify hosts static frontend and Storybook builds only. Deploy
+  and secure the API separately, then configure the frontend's API base or a
+  same-origin `/api` proxy; do not assume the Netlify site is connected to an
+  API service.
+- Pull-request previews deploy only same-repository frontend and Storybook
+  builds to dedicated Netlify preview sites. Fork pull requests are skipped and
+  never receive the Netlify token. Preview URLs are public; do not include
+  secrets, production data, or personal information in preview builds. Use a
+  Netlify token that can access only the preview sites where possible, and
+  never point the preview variables at the production site IDs. See
+  [PREVIEWS.md](PREVIEWS.md).
 - Review audit logs and retained access records regularly.
 
 ## Development defaults
 
-The development administrator (`admin` / `Admin@12345`) exists only for local setup. Never use it in a shared or production environment.
+Local development uses seeded test data. Keep its credentials out of
+documentation and never reuse development credentials in a shared or
+production environment.
 
 ## Dependencies
 
 Dependabot monitors npm, NuGet, GitHub Actions, and Docker image dependencies.
+Dependency review blocks high-severity dependency changes on pull requests.
 CodeQL analyzes the source, and CI scans container images for unfixed critical
 vulnerabilities. Review dependency advisories and the CI results before release;
 do not bypass failed security checks without documenting the risk.

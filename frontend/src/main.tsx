@@ -4,7 +4,10 @@ import { Provider } from "react-redux";
 import { BrowserRouter } from "react-router-dom";
 import { store } from "./app/store";
 import App from "./App";
+import { installClientLogForwarder } from "./lib/clientLogging";
 import "./index.css";
+
+installClientLogForwarder();
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

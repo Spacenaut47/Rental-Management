@@ -1,0 +1,81 @@
+name: Deploy API
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      RAILWAY_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy API to Railway
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check Railway configuration
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE: ${{ vars.RAILWAY_SERVICE }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in RAILWAY_TOKEN RAILWAY_SERVICE; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Configure ${name}. See .github/RAILWAY.md."
+              missing=1
+            fi
+          done
+          if [[ "$missing" -ne 0 ]]; then
+            exit 1
+          fi
+
+      - name: Install Railway CLI
+        env:
+          RAILWAY_CLI_VERSION: v5.78.0
+        run: |
+          set -euo pipefail
+          archive="railway-${RAILWAY_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl --fail --silent --show-error --location \
+            "https://github.com/railwayapp/cli/releases/download/${RAILWAY_CLI_VERSION}/${archive}" \
+            --output /tmp/railway.tar.gz
+          tar -xzf /tmp/railway.tar.gz -C /tmp railway
+          sudo install -m 0755 /tmp/railway /usr/local/bin/railway
+          railway --version
+
+      - name: Deploy API
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE: ${{ vars.RAILWAY_SERVICE }}
+        run: |
+          railway redeploy -y -s "$RAILWAY_SERVICE" --from-source
+
+      - name: Smoke test deployed API
+        env:
+          RAILWAY_API_URL: ${{ vars.RAILWAY_API_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${RAILWAY_API_URL:-}" ]]; then
+            echo "::notice::Set the RAILWAY_API_URL repository variable to enable the smoke test."
+            exit 0
+          fi
+
+          url="${RAILWAY_API_URL%/}/health/logging"
+          echo "Checking ${url}"
+          if ! status="$(curl --fail --silent --show-error --location \
+            --retry 20 --retry-delay 6 --retry-all-errors \
+            --max-time 30 \
+            --output /dev/null \
+            --write-out '%{http_code}' \
+            "$url")"; then
+            echo "::error::The deployed API failed its health check at ${url}."
+            exit 1
+          fi
+          echo "${url} returned HTTP ${status}."

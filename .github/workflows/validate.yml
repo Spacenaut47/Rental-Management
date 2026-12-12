@@ -2,6 +2,17 @@ name: Validate
 
 on:
   workflow_call:
+    inputs:
+      frontend_api_base:
+        description: API origin baked into the production frontend build.
+        required: false
+        type: string
+        default: ""
+      artifact_retention_days:
+        description: Retention in days for build artifacts used by releases.
+        required: false
+        type: number
+        default: 7
 
 permissions:
   contents: read
@@ -45,6 +56,7 @@ jobs:
         run: |
           ASPNETCORE_ENVIRONMENT=Development \
           ConnectionStrings__DefaultConnection="Data Source=backend-smoke.db;" \
+          Serilog__WriteTo__1__Args__sqliteDbPath="/tmp/backend-smoke-logs.db" \
             dotnet backend.dll --urls http://127.0.0.1:5181 > backend-smoke.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
@@ -66,9 +78,9 @@ jobs:
       - name: Upload backend artifact
         uses: actions/upload-artifact@v7
         with:
-          name: backend-artifact
+          name: backend-publish
           path: backend-publish
-          retention-days: 7
+          retention-days: ${{ inputs.artifact_retention_days }}
           if-no-files-found: error
 
   frontend:
@@ -106,13 +118,6 @@ jobs:
       - name: Restore .NET dependencies
         run: dotnet restore backend/rental-management.sln
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
-          restore-keys: ${{ runner.os }}-playwright-
-
       - name: Format check
         working-directory: frontend
         run: npm run format:check
@@ -127,7 +132,23 @@ jobs:
 
       - name: Build
         working-directory: frontend
-        run: npm run build
+        shell: bash
+        env:
+          VITE_API_BASE: ${{ inputs.frontend_api_base }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${VITE_API_BASE:-}" ]]; then
+            base="${VITE_API_BASE%/}"
+            if [[ "$base" != */api ]]; then
+              base="${base}/api"
+            fi
+            export VITE_API_BASE="$base"
+          fi
+          npm run build
+          if [[ -n "${VITE_API_BASE:-}" ]] && ! grep -R -q -F -- "$VITE_API_BASE" dist; then
+            echo "::error::The built frontend does not contain VITE_API_BASE=${VITE_API_BASE}."
+            exit 1
+          fi
 
       - name: Unit tests and coverage
         working-directory: frontend
@@ -141,13 +162,73 @@ jobs:
         working-directory: frontend
         run: npm run check:api
 
-      - name: Playwright dependencies
+      - name: Upload frontend artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: ${{ inputs.artifact_retention_days }}
+          if-no-files-found: error
+
+      - name: Upload Storybook artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: storybook-static
+          path: frontend/storybook-static
+          retention-days: ${{ inputs.artifact_retention_days }}
+          if-no-files-found: error
+
+  e2e:
+    name: E2E (shard ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    container:
+      image: node:26-bookworm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('backend/Directory.Packages.props', 'backend/**/*.csproj') }}
+          restore-keys: ${{ runner.os }}-nuget-
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-playwright-
+
+      - name: Install Chromium
         working-directory: frontend
         run: npx playwright install --with-deps chromium
 
       - name: Detect visual snapshots
         id: snapshots
         working-directory: frontend
+        shell: bash
         run: |
           if compgen -G "tests/visual.spec.ts-snapshots/*-chromium-linux.png" >/dev/null; then
             echo "available=true" >> "$GITHUB_OUTPUT"
@@ -155,38 +236,30 @@ jobs:
             echo "available=false" >> "$GITHUB_OUTPUT"
             echo "::warning::Linux visual snapshots are missing; visual tests are skipped until they are committed."
           fi
-        shell: bash
 
-      - name: E2E tests
+      - name: E2E tests (shard ${{ matrix.shard }}/3)
         working-directory: frontend
         timeout-minutes: 25
         env:
           SNAPSHOTS_AVAILABLE: ${{ steps.snapshots.outputs.available }}
+        shell: bash
         run: |
-          if [ "$SNAPSHOTS_AVAILABLE" = "true" ]; then
-            npm run test:e2e
-          else
-            npm run test:e2e -- --grep-invert "Visual regression"
+          args=(--shard="${{ matrix.shard }}/3" --workers=2)
+          if [ "$SNAPSHOTS_AVAILABLE" != "true" ]; then
+            args+=(--grep-invert "Visual regression")
           fi
+          npm run test:e2e -- "${args[@]}"
 
       - name: Upload Playwright artifacts
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-artifacts
+          name: playwright-artifacts-shard-${{ matrix.shard }}
           path: |
             frontend/test-results
             frontend/playwright-report
           retention-days: 7
           if-no-files-found: warn
-
-      - name: Upload frontend artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: frontend-artifact
-          path: frontend/dist
-          retention-days: 7
-          if-no-files-found: error
 
   yaml:
     name: YAML
@@ -200,16 +273,25 @@ jobs:
           persist-credentials: false
 
       - name: Install linters
+        env:
+          SHELLCHECK_VERSION: v0.12.0
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl tar
+          apt-get install -y --no-install-recommends ca-certificates curl tar xz-utils
           curl --fail --location \
             https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
             --output /tmp/actionlint.tar.gz
           tar -xzf /tmp/actionlint.tar.gz -C /usr/local/bin actionlint
+          shellcheck_asset="shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          curl --fail --location \
+            "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/${shellcheck_asset}" \
+            --output /tmp/shellcheck.tar.xz
+          tar -xJf /tmp/shellcheck.tar.xz -C /tmp
+          install -m 0755 "/tmp/shellcheck-${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
+          shellcheck --version
           python -m pip install --quiet yamllint==1.37.1
 
-      - name: Lint YAML
+      - name: Lint YAML and shell scripts
         run: |
           actionlint -color .github/workflows/*.yml
           yamllint -f github .github .yamllint.yml compose.yaml
@@ -245,7 +327,7 @@ jobs:
           get_http_status() {
             curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "$1" || true
           }
-          for attempt in {1..60}; do
+          for _ in {1..60}; do
             frontend_status=$(get_http_status http://127.0.0.1:8080/)
             api_status=$(get_http_status http://127.0.0.1:8080/api/auth/me)
             if [ "$frontend_status" = "200" ] && [ "$api_status" = "401" ]; then

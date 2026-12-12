@@ -1,5 +1,3 @@
-using backend.Domain.Entities;
-using backend.Domain.Enums;
 using backend.Dtos.Auth;
 using backend.Repositories.Interfaces;
 using backend.Services.Auth;
@@ -7,8 +5,8 @@ using backend.Services.Interfaces;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.RateLimiting;
+using System.Security.Cryptography;
 using System.Security.Claims;
 
 namespace backend.Controllers;
@@ -20,91 +18,85 @@ public class AuthController : ControllerBase
     private readonly IUnitOfWork _uow;
     private readonly IPasswordHasher _hasher;
     private readonly ITokenService _tokenService;
-    private readonly IValidator<RegisterRequest> _registerValidator;
     private readonly IValidator<LoginRequest> _loginValidator;
+    private readonly IValidator<ForgotPasswordRequest> _forgotPasswordValidator;
+    private readonly IValidator<ResetPasswordRequest> _resetPasswordValidator;
+    private readonly IAccountRecoveryService _recovery;
 
     public AuthController(
         IUnitOfWork uow,
         IPasswordHasher hasher,
         ITokenService tokenService,
-        IValidator<RegisterRequest> registerValidator,
-        IValidator<LoginRequest> loginValidator)
+        IValidator<LoginRequest> loginValidator,
+        IValidator<ForgotPasswordRequest> forgotPasswordValidator,
+        IValidator<ResetPasswordRequest> resetPasswordValidator,
+        IAccountRecoveryService recovery)
     {
         _uow = uow ?? throw new ArgumentNullException(nameof(uow));
         _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
         _tokenService = tokenService ?? throw new ArgumentNullException(nameof(tokenService));
-        _registerValidator = registerValidator ?? throw new ArgumentNullException(nameof(registerValidator));
         _loginValidator = loginValidator ?? throw new ArgumentNullException(nameof(loginValidator));
+        _forgotPasswordValidator = forgotPasswordValidator
+            ?? throw new ArgumentNullException(nameof(forgotPasswordValidator));
+        _resetPasswordValidator = resetPasswordValidator
+            ?? throw new ArgumentNullException(nameof(resetPasswordValidator));
+        _recovery = recovery ?? throw new ArgumentNullException(nameof(recovery));
     }
 
     [HttpPost("register")]
     [AllowAnonymous]
-    public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request)
-    {
-        var validation = await _registerValidator.ValidateAsync(request);
-        if (!validation.IsValid)
-            return BadRequest(validation.Errors);
-
-        var userRepo = _uow.Users;
-        var username = request.Username.Trim();
-        var email = request.Email.Trim();
-        var normalizedUsername = username.ToUpperInvariant();
-        var normalizedEmail = email.ToUpperInvariant();
-
-        if ((await userRepo.FindAsync(u => u.NormalizedUsername == normalizedUsername)).Any())
-            return Conflict(new { message = "Username already exists.", detail = "Username already exists." });
-
-        if ((await userRepo.FindAsync(u => u.NormalizedEmail == normalizedEmail)).Any())
-            return Conflict(new { message = "Email already exists.", detail = "Email already exists." });
-
-        _hasher.CreatePasswordHash(request.Password, out var hash, out var salt);
-
-        var user = new User
-        {
-            Username = username,
-            Email = email,
-            NormalizedUsername = normalizedUsername,
-            NormalizedEmail = normalizedEmail,
-            PasswordHash = hash,
-            PasswordSalt = salt,
-            // Public self-registration always creates a tenant account.
-            // Privileged accounts must be provisioned by an administrator.
-            Role = RoleType.Tenant
-        };
-
-        await userRepo.AddAsync(user);
-        await _uow.SaveChangesAsync();
-
-        var (token, expires) = _tokenService.CreateAccessToken(user);
-
-        return Ok(new AuthResponse
-        {
-            AccessToken = token,
-            ExpiresAtUtc = expires,
-            UserId = user.Id,
-            Username = user.Username,
-            Email = user.Email,
-            Role = user.Role
-        });
-    }
+    [EnableRateLimiting("auth")]
+    public IActionResult Register()
+        => StatusCode(
+            StatusCodes.Status403Forbidden,
+            new
+            {
+                message = "Public registration is disabled. Tenants must accept a staff invitation.",
+                detail = "Public registration is disabled. Tenants must accept a staff invitation."
+            });
 
     [HttpPost("login")]
     [AllowAnonymous]
-    [EnableRateLimiting("login")]
-    public async Task<ActionResult<AuthResponse>> Login(LoginRequest request)
+    [EnableRateLimiting("auth")]
+    public async Task<ActionResult<AuthResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
     {
-        var validation = await _loginValidator.ValidateAsync(request);
+        var validation = await _loginValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
             return BadRequest(validation.Errors);
 
         var userRepo = _uow.Users;
         var normalizedIdentifier = request.UsernameOrEmail.Trim().ToUpperInvariant();
         var user = (await userRepo.FindAsync(u =>
-                u.NormalizedUsername == normalizedIdentifier || u.NormalizedEmail == normalizedIdentifier))
+                u.NormalizedUsername == normalizedIdentifier || u.NormalizedEmail == normalizedIdentifier,
+                cancellationToken))
             .FirstOrDefault();
 
-        if (user is null || !_hasher.VerifyPassword(request.Password, user.PasswordHash, user.PasswordSalt))
+        if (user is null)
             return Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." });
+
+        if (user.LegacyPasswordHash.Length > 0 || user.LegacyPasswordSalt.Length > 0)
+        {
+            if (!_hasher.VerifyLegacyPassword(
+                    request.Password,
+                    user.LegacyPasswordHash,
+                    user.LegacyPasswordSalt))
+            {
+                return Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." });
+            }
+
+            var upgradedHash = _hasher.HashPassword(request.Password);
+            CryptographicOperations.ZeroMemory(user.LegacyPasswordHash);
+            CryptographicOperations.ZeroMemory(user.LegacyPasswordSalt);
+            user.PasswordHash = upgradedHash;
+            user.LegacyPasswordHash = [];
+            user.LegacyPasswordSalt = [];
+            _uow.Users.Update(user);
+            await _uow.SaveChangesAsync(cancellationToken);
+        }
+        else if (!_hasher.VerifyPassword(request.Password, user.PasswordHash))
+        {
+            return Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." });
+        }
 
         var (token, expires) = _tokenService.CreateAccessToken(user);
 
@@ -119,15 +111,48 @@ public class AuthController : ControllerBase
         });
     }
 
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request)
+    {
+        var validation = await _forgotPasswordValidator.ValidateAsync(request);
+        if (!validation.IsValid) return BadRequest(validation.Errors);
+
+        await _recovery.RequestResetAsync(request.EmailOrUsername);
+
+        // The same response is returned whether or not an account matched.
+        return Accepted(new
+        {
+            message = "If an account matches, a password reset link has been sent."
+        });
+    }
+
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ResetPassword(ResetPasswordRequest request)
+    {
+        var validation = await _resetPasswordValidator.ValidateAsync(request);
+        if (!validation.IsValid) return BadRequest(validation.Errors);
+
+        await _recovery.ResetPasswordAsync(request.Token, request.NewPassword);
+        return NoContent();
+    }
+
     [HttpGet("me")]
     [Authorize]
-    public async Task<IActionResult> Me()
+    public async Task<IActionResult> Me(CancellationToken cancellationToken)
     {
         var idClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrWhiteSpace(idClaim) || !int.TryParse(idClaim, out var userId))
             return Unauthorized();
 
-        var user = await _uow.Users.GetByIdAsync(userId);
+        var user = await _uow.Users.GetByIdAsync(userId, cancellationToken);
         if (user is null) return Unauthorized();
 
         return Ok(new

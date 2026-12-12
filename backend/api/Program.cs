@@ -1,8 +1,11 @@
 using System.Text;
 using System.Net;
+using System.Security.Claims;
+using System.Text.Json;
 using AutoMapper;
 using backend.Data;
 using backend.Data.Seed;
+using backend.Health;
 using backend.Mapping;
 using backend.Middleware;
 using backend.OpenApi;
@@ -13,14 +16,25 @@ using backend.Services.Implementations;
 using backend.Services.Interfaces;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 using backend.Security;
+using Serilog;
+
+Serilog.Debugging.SelfLog.Enable(Console.Error);
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddSerilog((services, loggerConfiguration) =>
+    loggerConfiguration
+        .ReadFrom.Configuration(builder.Configuration)
+        .ReadFrom.Services(services)
+        .Enrich.FromLogContext());
 
 var jwtOptions = builder.Configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
 if (string.IsNullOrWhiteSpace(jwtOptions.Issuer)) throw new InvalidOperationException("Jwt:Issuer must be configured.");
@@ -39,6 +53,7 @@ builder.Services.AddSingleton(jwtOptions);
 builder.Services.AddDbContext<AppDbContext>(opt =>
 {
     opt.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=app.db;");
+    opt.AddInterceptors(new SqlitePragmaConnectionInterceptor());
 });
 
 
@@ -67,6 +82,32 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30)
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userIdValue = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var tokenStamp = context.Principal?.FindFirstValue(ClaimNames.SecurityStamp);
+                if (!int.TryParse(userIdValue, out var userId) || string.IsNullOrWhiteSpace(tokenStamp))
+                {
+                    context.Fail("Access token is missing session metadata.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                var currentStamp = await db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == userId)
+                    .Select(u => u.SecurityStamp)
+                    .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                if (currentStamp is null ||
+                    !string.Equals(currentStamp, tokenStamp, StringComparison.Ordinal))
+                {
+                    context.Fail("Access token has been revoked.");
+                }
+            }
+        };
     });
 
 
@@ -75,11 +116,13 @@ builder.Services.AddAuthorization(options =>
 {
     Policies.AddRolePolicies(options);
 });
-var loginPermitsPerMinute = builder.Configuration.GetValue("RateLimiting:LoginPermitsPerMinute", 5);
 builder.Services.AddRateLimiter(options =>
 {
+    var authPermitsPerMinute = builder.Configuration.GetValue("RateLimiting:LoginPermitsPerMinute", 5);
+    var clientLogPermitsPerMinute = builder.Configuration.GetValue("RateLimiting:ClientLogPermitsPerMinute", 30);
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("login", context => LoginRateLimitPolicy.GetPartition(context, loginPermitsPerMinute));
+    options.AddPolicy("auth", context => IpRateLimitPolicy.GetPartition(context, authPermitsPerMinute));
+    options.AddPolicy("client-logs", context => IpRateLimitPolicy.GetPartition(context, clientLogPermitsPerMinute));
 });
 var knownForwardingProxies = builder.Configuration
     .GetSection("ForwardedHeaders:KnownProxies")
@@ -121,6 +164,9 @@ builder.Services.AddOpenApi("v1", options =>
 
 // 8) Controllers
 builder.Services.AddControllers();
+builder.Services
+    .AddHealthChecks()
+    .AddCheck<LogDatabaseHealthCheck>("logging");
 
 // 9) DI for Repos & Services
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -136,11 +182,30 @@ builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<ISearchService, SearchService>();
 builder.Services.AddScoped<IExportService, ExportService>();
+builder.Services.AddScoped<ITenantInvitationService, TenantInvitationService>();
+builder.Services.AddScoped<ITenantPortalService, TenantPortalService>();
+builder.Services.AddScoped<ILeaseAgreementService, LeaseAgreementService>();
+builder.Services.AddScoped<IAccountRecoveryService, AccountRecoveryService>();
+var emailSinkDirectory = builder.Configuration["Email:TestSinkDirectory"];
+if (!string.IsNullOrWhiteSpace(emailSinkDirectory))
+{
+    if (!builder.Environment.IsDevelopment())
+        throw new InvalidOperationException(
+            "Email:TestSinkDirectory is only supported in the Development environment.");
+
+    builder.Services.AddScoped<IEmailSender, FileEmailSender>();
+}
+else if (string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:Host"]))
+    builder.Services.AddScoped<IEmailSender, LoggingEmailSender>();
+else
+    builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 
 var app = builder.Build();
 
 // Middleware
 app.UseForwardedHeaders();
+app.UseRouting();
+app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseMiddleware<ErrorHandlingMiddleware>();
 
 if (app.Environment.IsDevelopment())
@@ -149,7 +214,10 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();
 }
 
-app.UseHttpsRedirection();
+if (builder.Configuration.GetValue("HttpsRedirection:Enabled", true))
+{
+    app.UseHttpsRedirection();
+}
 
 app.UseCors(FrontendCors);
 
@@ -158,6 +226,34 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health/logging", new HealthCheckOptions
+{
+    Predicate = check => check.Name == "logging",
+    ResultStatusCodes =
+    {
+        [HealthStatus.Healthy] = StatusCodes.Status200OK,
+        [HealthStatus.Degraded] = StatusCodes.Status503ServiceUnavailable,
+        [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
+    },
+    ResponseWriter = async (context, report) =>
+    {
+        context.Response.ContentType = "application/json";
+        await JsonSerializer.SerializeAsync(
+            context.Response.Body,
+            new
+            {
+                status = report.Status.ToString(),
+                checks = report.Entries.Select(entry => new
+                {
+                    name = entry.Key,
+                    status = entry.Value.Status.ToString(),
+                    description = entry.Value.Description,
+                    data = entry.Value.Data
+                })
+            },
+            cancellationToken: context.RequestAborted);
+    }
+});
 
 // DB migrate + seed (safer)
 using (var scope = app.Services.CreateScope())

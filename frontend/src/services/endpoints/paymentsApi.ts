@@ -14,6 +14,7 @@ export interface Payment {
 export interface PaymentCreate {
   leaseId: number;
   amount: number;
+  paidOnUtc?: string;
   method: number;
   reference?: string;
   notes?: string;

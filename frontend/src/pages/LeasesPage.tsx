@@ -20,6 +20,7 @@ import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
 import SortFields from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
+import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 import useDownloadCsv from "../hooks/useDownloadCsv";
@@ -72,7 +73,7 @@ function LeaseFields({
 
   return (
     <>
-      <div className="mb-3 grid grid-cols-2 gap-3 rounded-md border bg-gray-50 p-3 text-sm">
+      <div className="mb-3 grid grid-cols-2 gap-3 rounded-md border border-line bg-surface-muted p-3 text-sm">
         <div className="field">
           <label htmlFor="lease-unit-select" className="mb-1 font-medium">
             Unit
@@ -135,7 +136,7 @@ function LeaseFields({
         </div>
         <div className="field">
           <label htmlFor="lease-rent" className="field-label">
-            Monthly Rent (₹)
+            Monthly Rent (USD)
           </label>
           <input
             id="lease-rent"
@@ -149,7 +150,7 @@ function LeaseFields({
         </div>
         <div className="field">
           <label htmlFor="lease-deposit" className="field-label">
-            Security Deposit (₹)
+            Security Deposit (USD)
           </label>
           <input
             id="lease-deposit"
@@ -391,7 +392,7 @@ export default function LeasesPage() {
       <div className="panel">
         <h2 className="panel-title">
           <span>Leases List</span>
-          <span aria-hidden="true" className="sort-hint text-slate-500">
+          <span aria-hidden="true" className="sort-hint text-muted">
             Newest first
           </span>
         </h2>
@@ -416,8 +417,9 @@ export default function LeasesPage() {
                   </span>
                   <span className="row-meta block">
                     {new Date(lease.startDateUtc).toLocaleDateString()} →{" "}
-                    {new Date(lease.endDateUtc).toLocaleDateString()} • ₹{lease.monthlyRent} rent •
-                    ₹{lease.securityDeposit} deposit •{" "}
+                    {new Date(lease.endDateUtc).toLocaleDateString()} •{" "}
+                    {formatCurrency(lease.monthlyRent)} rent •{" "}
+                    {formatCurrency(lease.securityDeposit)} deposit •{" "}
                     <span
                       className={`status-badge ${lease.isActive ? "status-active" : "status-inactive"}`}
                     >
@@ -569,7 +571,7 @@ export default function LeasesPage() {
           <form onSubmit={submit}>
             <LeaseFields form={form} setForm={setForm} units={units} tenants={tenants} />
             {error && (
-              <p role="alert" className="mt-3 text-sm text-red-600">
+              <p role="alert" className="mt-3 text-sm text-danger">
                 {error}
               </p>
             )}

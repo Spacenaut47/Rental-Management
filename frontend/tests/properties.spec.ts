@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { apiLogin, authHeaders, confirmDelete, createProperty, uiLogin, unique } from "./helpers";
+import {
+  apiLogin,
+  authHeaders,
+  confirmDelete,
+  createProperty,
+  createTenantAccount,
+  uiLogin,
+  unique,
+} from "./helpers";
 
 test.describe("Properties", () => {
   test("creates and lists a property in the UI", async ({ page }) => {
@@ -135,18 +143,8 @@ test.describe("Properties", () => {
   test("requires authentication and manager role", async ({ request }) => {
     expect((await request.get("/api/properties")).status()).toBe(401);
 
-    const username = unique("propertyviewer");
-    expect(
-      (
-        await request.post("/api/auth/register", {
-          data: { username, email: `${username}@test.local`, password: "Viewer@12345" },
-        })
-      ).status(),
-    ).toBe(200);
-    const login = await request.post("/api/auth/login", {
-      data: { usernameOrEmail: username, password: "Viewer@12345" },
-    });
-    const headers = authHeaders((await login.json()).accessToken);
+    const account = await createTenantAccount(request);
+    const headers = authHeaders(account.token);
     expect((await request.get("/api/properties", { headers })).status()).toBe(403);
     expect((await request.post("/api/properties", { headers, data: {} })).status()).toBe(403);
   });

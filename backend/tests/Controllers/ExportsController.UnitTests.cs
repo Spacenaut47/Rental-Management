@@ -15,7 +15,9 @@ using backend.Services.Interfaces;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -50,17 +52,20 @@ public class ExportsControllerUnitTests
             CreatedAt = new DateTime(2026, 11, 29, 10, 30, 0, DateTimeKind.Utc)
         };
         var observedPaging = new List<(int Page, int PageSize)>();
-        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>()))
-            .Callback<PagedQuery>(paging => observedPaging.Add((paging.Page, paging.PageSize)))
+        _properties.Setup(s => s.GetAllAsync(It.IsAny<PagedQuery>(), It.IsAny<CancellationToken>()))
+            .Callback<PagedQuery, CancellationToken>((paging, _) => observedPaging.Add((paging.Page, paging.PageSize)))
             .ReturnsAsync(new PagedResult<PropertyReadDto> { Items = [property], Total = 1 });
 
-        var result = await CreateController()
+        using var body = new MemoryStream();
+        var controller = CreateController(body);
+        var result = await controller
             .Export("properties", new ExportQuery { Page = 99, PageSize = 1 }, CancellationToken.None);
 
-        var file = result.Should().BeOfType<FileContentResult>().Subject;
-        var csv = Encoding.UTF8.GetString(file.FileContents);
-        file.ContentType.Should().Be("text/csv");
-        file.FileDownloadName.Should().MatchRegex(@"^properties-\d{8}\.csv$");
+        result.Should().BeOfType<EmptyResult>();
+        var csv = Encoding.UTF8.GetString(body.ToArray());
+        controller.Response.ContentType.Should().Be("text/csv");
+        controller.Response.Headers.ContentDisposition.ToString()
+            .Should().MatchRegex(@"^attachment; filename=""properties-\d{8}\.csv""$");
         csv.Should().StartWith("Id,Name,Description,AddressLine1,AddressLine2,City,State,Zip,Country,CreatedAt,UpdatedAt\r\n");
         csv.Should().Contain("\"Oak, \"\"Prime\"\"\"");
         csv.Should().Contain("2026-11-29T10:30:00.000");
@@ -84,16 +89,19 @@ public class ExportsControllerUnitTests
         db.ChangeTracker.Clear();
         _uow.Setup(u => u.GetRepository<Payment>()).Returns(new GenericRepository<Payment>(db));
 
-        var result = await CreateController()
+        using var body = new MemoryStream();
+        var controller = CreateController(body);
+        var result = await controller
             .Export("payments", new ExportQuery(), CancellationToken.None);
 
-        var file = result.Should().BeOfType<FileContentResult>().Subject;
-        var csv = Encoding.UTF8.GetString(file.FileContents);
+        result.Should().BeOfType<EmptyResult>();
+        var csv = Encoding.UTF8.GetString(body.ToArray());
         csv.Should().StartWith("Id,LeaseId,PaidOnUtc,Amount,Method,Reference,Notes\r\n");
         csv.Should().Contain("\"Ref, \"\"special\"\"\"");
         csv.Should().Contain("\"first line\nsecond line\"");
         csv.Should().Contain(",1234.56,");
-        file.FileDownloadName.Should().MatchRegex(@"^payments-\d{8}\.csv$");
+        controller.Response.Headers.ContentDisposition.ToString()
+            .Should().MatchRegex(@"^attachment; filename=""payments-\d{8}\.csv""$");
         db.ChangeTracker.Entries<Payment>().Should().BeEmpty();
     }
 
@@ -108,19 +116,23 @@ public class ExportsControllerUnitTests
             Reference = "LEASE-4"
         };
         var observedPaging = new List<(int Page, int PageSize)>();
-        _payments.Setup(s => s.GetForLeaseAsync(It.IsAny<PagedQuery>(), 4))
-            .Callback<PagedQuery, int>((paging, _) => observedPaging.Add((paging.Page, paging.PageSize)))
+        _payments.Setup(s => s.GetForLeaseAsync(
+                It.IsAny<PagedQuery>(),
+                4,
+                It.IsAny<CancellationToken>()))
+            .Callback<PagedQuery, int, CancellationToken>((paging, _, _) => observedPaging.Add((paging.Page, paging.PageSize)))
             .ReturnsAsync(new PagedResult<backend.Dtos.Payments.PaymentReadDto>
             {
                 Items = [payment],
                 Total = 1
             });
 
-        var result = await CreateController()
+        using var body = new MemoryStream();
+        var result = await CreateController(body)
             .Export("payments", new ExportQuery { LeaseId = 4 }, CancellationToken.None);
 
-        var file = result.Should().BeOfType<FileContentResult>().Subject;
-        Encoding.UTF8.GetString(file.FileContents).Should().Contain("9,4,");
+        result.Should().BeOfType<EmptyResult>();
+        Encoding.UTF8.GetString(body.ToArray()).Should().Contain("9,4,");
         observedPaging.Should().Equal((1, 200));
     }
 
@@ -159,8 +171,13 @@ public class ExportsControllerUnitTests
         decision.Succeeded.Should().BeFalse();
     }
 
-    private ExportsController CreateController()
-        => new(new ExportService(
+    private ExportsController CreateController(MemoryStream? body = null)
+    {
+        var httpContext = new DefaultHttpContext();
+        if (body is not null)
+            httpContext.Response.Body = body;
+
+        return new ExportsController(new ExportService(
             _uow.Object,
             _properties.Object,
             _tenants.Object,
@@ -168,7 +185,12 @@ public class ExportsControllerUnitTests
             _leases.Object,
             _payments.Object,
             _maintenance.Object,
-            _audit.Object));
+            _audit.Object,
+            new ConfigurationBuilder().Build()))
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
+    }
 
     private static AppDbContext CreateContext(string name)
         => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(name).Options);

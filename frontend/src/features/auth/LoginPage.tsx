@@ -9,8 +9,8 @@ import { normalizeRole } from "../../lib/roles";
 import { getErrorMessage } from "../../lib/errors";
 
 export default function LoginPage() {
-  const [usernameOrEmail, setUser] = useState("admin");
-  const [password, setPass] = useState("Admin@12345");
+  const [usernameOrEmail, setUser] = useState(import.meta.env.DEV ? "admin" : "");
+  const [password, setPass] = useState(import.meta.env.DEV ? "Admin@12345" : "");
   const [login, { isLoading }] = useLoginMutation();
   const dispatch = useAppDispatch();
   const nav = useNavigate();
@@ -51,9 +51,9 @@ export default function LoginPage() {
       subtitle="Sign in to manage your rental portfolio."
       footer={
         <>
-          No account?{" "}
-          <Link to="/register" className="font-medium text-brand hover:underline">
-            Register
+          Have an invitation?{" "}
+          <Link to="/accept-invitation" className="font-medium text-brand hover:underline">
+            Accept invitation
           </Link>
         </>
       }
@@ -89,7 +89,7 @@ export default function LoginPage() {
         {localError ? (
           <p
             role="alert"
-            className="rounded-lg bg-red-50 px-3 py-2 text-sm whitespace-pre-line text-red-700"
+            className="rounded-lg bg-danger-soft px-3 py-2 text-sm whitespace-pre-line text-danger-dark"
           >
             {localError}
           </p>
@@ -98,6 +98,12 @@ export default function LoginPage() {
         <Button disabled={isLoading} className="w-full">
           {isLoading ? "Signing in..." : "Sign In"}
         </Button>
+
+        <p className="text-center text-sm">
+          <Link to="/forgot-password" className="font-medium text-brand hover:underline">
+            Forgot password?
+          </Link>
+        </p>
       </form>
     </AuthShell>
   );

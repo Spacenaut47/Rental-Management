@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace backend.Security;
 
-public static class LoginRateLimitPolicy
+public static class IpRateLimitPolicy
 {
     public static RateLimitPartition<string> GetPartition(HttpContext context, int permitLimit = 5)
     {

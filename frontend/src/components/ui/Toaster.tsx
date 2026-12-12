@@ -10,9 +10,9 @@ const icons: Record<ToastKind, typeof Info> = {
 };
 
 const styles: Record<ToastKind, string> = {
-  success: "border-emerald-200 bg-emerald-50 text-emerald-900",
-  error: "border-red-200 bg-red-50 text-red-900",
-  info: "border-line bg-surface text-slate-800",
+  success: "border-success-line bg-success-soft text-success-dark",
+  error: "border-danger-line bg-danger-soft text-danger-dark",
+  info: "border-line bg-surface text-ink",
 };
 
 function ToastItem({ toast }: { toast: Toast }) {

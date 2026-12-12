@@ -37,7 +37,7 @@ export default function BulkActionBar({
         />
         Select all
       </label>
-      <span className="text-xs text-slate-600">{selectedCount} selected</span>
+      <span className="text-xs text-muted">{selectedCount} selected</span>
       <div className="ml-auto flex flex-wrap items-center gap-2">
         {onMarkInProgress && (
           <Button

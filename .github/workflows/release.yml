@@ -9,172 +9,317 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
-  validate:
-    uses: ./.github/workflows/validate.yml
-    permissions:
-      contents: read
-
   verify-release-tag:
     name: Verify release tag
-    runs-on: ubuntu-latest
+    uses: ./.github/workflows/verify-release-tag.yml
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
+    with:
+      tag: ${{ github.ref_name }}
+      commit: ${{ github.sha }}
 
-      - name: Verify release tag
+  resolve-ci:
+    name: Resolve CI build
+    needs: verify-release-tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run_id: ${{ steps.resolve.outputs.run_id }}
+      run_url: ${{ steps.resolve.outputs.run_url }}
+      api_image: ${{ steps.resolve.outputs.api_image }}
+      api_digest: ${{ steps.resolve.outputs.api_digest }}
+      frontend_image: ${{ steps.resolve.outputs.frontend_image }}
+      frontend_digest: ${{ steps.resolve.outputs.frontend_digest }}
+    steps:
+      - name: Resolve the successful CI run for this commit
+        id: resolve
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           RELEASE_COMMIT: ${{ github.sha }}
+          RAILWAY_API_URL: ${{ vars.RAILWAY_API_URL }}
         run: |
-          semver_regex='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
-          if [[ ! "$RELEASE_TAG" =~ $semver_regex ]]; then
-            echo "::error::Release tag '$RELEASE_TAG' is not a valid vMAJOR.MINOR.PATCH semantic version."
+          set -euo pipefail
+
+          if [[ -z "$RAILWAY_API_URL" ]]; then
+            echo "::error::Set RAILWAY_API_URL as a repository Actions variable before releasing."
             exit 1
           fi
 
-          git fetch origin main:refs/remotes/origin/main
-          if ! git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main; then
-            echo "::error::Release tags must point to a commit on main."
+          api_base="${RAILWAY_API_URL%/}"
+          if [[ "$api_base" != */api ]]; then
+            api_base="${api_base}/api"
+          fi
+
+          deadline=$((SECONDS + 3300))
+          run_id=""
+          while :; do
+            runs="$(gh run list \
+              --workflow ci.yml \
+              --branch main \
+              --commit "$RELEASE_COMMIT" \
+              --event push \
+              --limit 20 \
+              --json databaseId,status,conclusion,headSha,headBranch,event,url)"
+            run="$(jq -r --arg sha "$RELEASE_COMMIT" \
+              '[.[] | select(.headSha == $sha and .event == "push" and .headBranch == "main")] | sort_by(.databaseId) | last // empty' \
+              <<< "$runs")"
+
+            if [[ -n "$run" ]]; then
+              run_id="$(jq -r '.databaseId' <<< "$run")"
+              status="$(jq -r '.status' <<< "$run")"
+              conclusion="$(jq -r '.conclusion // ""' <<< "$run")"
+              run_url="$(jq -r '.url' <<< "$run")"
+              if [[ "$status" == "completed" ]]; then
+                if [[ "$conclusion" == "success" ]]; then
+                  echo "Using CI run ${run_id}: ${run_url}"
+                  break
+                fi
+                echo "::error::CI run ${run_url} for ${RELEASE_COMMIT} concluded ${conclusion:-unknown}."
+                exit 1
+              fi
+              echo "CI run ${run_id} is ${status}; waiting for it to finish..."
+            else
+              echo "No CI run exists for ${RELEASE_COMMIT} yet; waiting..."
+            fi
+
+            if (( SECONDS >= deadline )); then
+              echo "::error::Timed out waiting for a successful CI run for ${RELEASE_COMMIT}."
+              exit 1
+            fi
+            sleep 20
+          done
+
+          artifacts="$(gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts" \
+            --jq '.artifacts[] | select(.expired == false) | .name')"
+          for required in frontend-dist storybook-static release-metadata; do
+            if ! grep -qx "$required" <<< "$artifacts"; then
+              echo "::error::CI run ${run_id} is missing the ${required} artifact."
+              exit 1
+            fi
+          done
+
+          metadata_dir="$(mktemp -d)"
+          if ! gh run download "$run_id" --name release-metadata --dir "$metadata_dir"; then
+            echo "::error::Could not download release metadata from CI run ${run_id}."
+            exit 1
+          fi
+          metadata="$(find "$metadata_dir" -type f -name release-metadata.json -print -quit)"
+          if [[ -z "$metadata" || ! -f "$metadata" ]]; then
+            echo "::error::Release metadata was not found in CI run ${run_id}."
             exit 1
           fi
 
-  deploy-frontend:
-    name: Deploy frontend and Storybook to Netlify
-    needs: [validate, verify-release-tag]
+          if ! jq -e --arg sha "$RELEASE_COMMIT" '.commit_sha == $sha' "$metadata" >/dev/null; then
+            echo "::error::Release metadata does not describe commit ${RELEASE_COMMIT}."
+            exit 1
+          fi
+          if ! jq -e --arg run "$run_id" '.ci_run_id == $run' "$metadata" >/dev/null; then
+            echo "::error::Release metadata does not describe CI run ${run_id}."
+            exit 1
+          fi
+          if ! jq -e --arg base "$api_base" '.frontend_api_base == $base' "$metadata" >/dev/null; then
+            echo "::error::The CI frontend build used a different VITE_API_BASE than the current RAILWAY_API_URL."
+            echo "::error::Re-run CI on ${RELEASE_COMMIT} with the current RAILWAY_API_URL, then re-run this release."
+            exit 1
+          fi
+
+          api_image="$(jq -r '.api_image // ""' "$metadata")"
+          frontend_image="$(jq -r '.frontend_image // ""' "$metadata")"
+          api_digest="$(jq -r '.api_digest // ""' "$metadata")"
+          frontend_digest="$(jq -r '.frontend_digest // ""' "$metadata")"
+
+          if [[ -z "$api_image" || -z "$frontend_image" ]]; then
+            echo "::error::Release metadata is missing an image repository."
+            exit 1
+          fi
+          if [[ "$api_digest" != sha256:* || "$frontend_digest" != sha256:* ]]; then
+            echo "::error::Release metadata is missing an image digest."
+            exit 1
+          fi
+
+          {
+            echo "run_id=${run_id}"
+            echo "run_url=${run_url}"
+            echo "api_image=${api_image}"
+            echo "api_digest=${api_digest}"
+            echo "frontend_image=${frontend_image}"
+            echo "frontend_digest=${frontend_digest}"
+          } >> "$GITHUB_OUTPUT"
+
+  promote-images:
+    name: Promote CI images
+    needs: [verify-release-tag, resolve-ci]
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: frontend/.nvmrc
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install frontend dependencies
-        run: npm ci --prefix frontend
-
-      - name: Build frontend
-        run: npm --prefix frontend run build
-
-      - name: Build Storybook
-        run: npm --prefix frontend run build:storybook
-
-      - name: Deploy frontend to Netlify
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
-        run: |
-          if [[ -z "$NETLIFY_AUTH_TOKEN" ]]; then
-            echo "::error::Add NETLIFY_AUTH_TOKEN as a repository Actions secret."
-            exit 1
-          fi
-          if [[ -z "$NETLIFY_SITE_ID" ]]; then
-            echo "::error::Add NETLIFY_SITE_ID as a repository Actions variable."
-            exit 1
-          fi
-
-          npx --yes netlify-cli@27.22.0 deploy \
-            --prod \
-            --no-build \
-            --dir frontend/dist \
-            --site "$NETLIFY_SITE_ID" \
-            --message "Release ${GITHUB_REF_NAME}"
-
-      - name: Deploy Storybook to Netlify
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_STORYBOOK_SITE_ID: ${{ vars.NETLIFY_STORYBOOK_SITE_ID }}
-        run: |
-          if [[ -z "$NETLIFY_AUTH_TOKEN" ]]; then
-            echo "::error::Add NETLIFY_AUTH_TOKEN as a repository Actions secret."
-            exit 1
-          fi
-          if [[ -z "$NETLIFY_STORYBOOK_SITE_ID" ]]; then
-            echo "::error::Add NETLIFY_STORYBOOK_SITE_ID as a repository Actions variable."
-            exit 1
-          fi
-
-          npx --yes netlify-cli@27.22.0 deploy \
-            --prod \
-            --no-build \
-            --dir frontend/storybook-static \
-            --site "$NETLIFY_STORYBOOK_SITE_ID" \
-            --message "Release ${GITHUB_REF_NAME}"
-
-  publish-images:
-    name: Publish Docker images to GHCR
-    needs: [validate, verify-release-tag]
-    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Generate API image metadata
-        id: api-meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/spacenaut47/rental-management-api
-          tags: |
-            type=ref,event=tag
-            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+      - name: Promote image digests to the release tag
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.verify-release-tag.outputs.prerelease }}
+          API_IMAGE: ${{ needs.resolve-ci.outputs.api_image }}
+          API_DIGEST: ${{ needs.resolve-ci.outputs.api_digest }}
+          FRONTEND_IMAGE: ${{ needs.resolve-ci.outputs.frontend_image }}
+          FRONTEND_DIGEST: ${{ needs.resolve-ci.outputs.frontend_digest }}
+        run: |
+          set -euo pipefail
 
-      - name: Build and push API image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: backend/api/Dockerfile
-          push: true
-          tags: ${{ steps.api-meta.outputs.tags }}
-          labels: ${{ steps.api-meta.outputs.labels }}
+          tags=("$RELEASE_TAG")
+          if [[ "$PRERELEASE" != "true" ]]; then
+            tags+=("latest")
+          fi
 
-      - name: Generate frontend image metadata
-        id: frontend-meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/spacenaut47/rental-management-frontend
-          tags: |
-            type=ref,event=tag
-            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+          promote() {
+            local image="$1"
+            local digest="$2"
+            local args=()
+            local tag
+            for tag in "${tags[@]}"; do
+              args+=(--tag "${image}:${tag}")
+            done
+            docker buildx imagetools create "${args[@]}" "${image}@${digest}"
+          }
 
-      - name: Build and push frontend image
-        uses: docker/build-push-action@v6
+          promote "$FRONTEND_IMAGE" "$FRONTEND_DIGEST"
+          promote "$API_IMAGE" "$API_DIGEST"
+
+          docker buildx imagetools inspect "${API_IMAGE}:${RELEASE_TAG}" >/dev/null
+          docker buildx imagetools inspect "${FRONTEND_IMAGE}:${RELEASE_TAG}" >/dev/null
+          if [[ "$PRERELEASE" != "true" ]]; then
+            docker buildx imagetools inspect "${API_IMAGE}:latest" >/dev/null
+            docker buildx imagetools inspect "${FRONTEND_IMAGE}:latest" >/dev/null
+          fi
+
+  deploy-api:
+    name: Deploy API to Railway
+    needs: [verify-release-tag, promote-images]
+    if: ${{ needs.verify-release-tag.outputs.prerelease != 'true' }}
+    uses: ./.github/workflows/deploy-api.yml
+    permissions:
+      contents: read
+    secrets:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+
+  deploy-frontend:
+    name: Deploy frontend and Storybook to Netlify
+    needs: [verify-release-tag, resolve-ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
         with:
-          context: ./frontend
-          file: frontend/Dockerfile
-          push: true
-          tags: ${{ steps.frontend-meta.outputs.tags }}
-          labels: ${{ steps.frontend-meta.outputs.labels }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+
+      - name: Download frontend build from CI
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          run-id: ${{ needs.resolve-ci.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Download Storybook build from CI
+        uses: actions/download-artifact@v8
+        with:
+          name: storybook-static
+          path: frontend/storybook-static
+          run-id: ${{ needs.resolve-ci.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify downloaded builds
+        run: |
+          test -f frontend/dist/index.html
+          test -f frontend/storybook-static/index.html
+
+      - name: Deploy frontend
+        id: frontend
+        uses: ./.github/actions/deploy-netlify
+        with:
+          auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          site_id: ${{ vars.NETLIFY_SITE_ID }}
+          directory: frontend/dist
+          message: Release ${{ github.ref_name }}
+          prod: "true"
+
+      - name: Deploy Storybook
+        id: storybook
+        uses: ./.github/actions/deploy-netlify
+        with:
+          auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          site_id: ${{ vars.NETLIFY_STORYBOOK_SITE_ID }}
+          directory: frontend/storybook-static
+          message: Release ${{ github.ref_name }}
+          prod: "true"
+
+      - name: Verify production deployments
+        env:
+          FRONTEND_URL: ${{ steps.frontend.outputs.url }}
+          STORYBOOK_URL: ${{ steps.storybook.outputs.url }}
+        run: |
+          set -euo pipefail
+          for url in "$FRONTEND_URL" "$STORYBOOK_URL"; do
+            echo "Checking ${url}"
+            if ! status="$(curl --fail --silent --show-error --location \
+              --retry 5 --retry-delay 5 --retry-all-errors \
+              --max-time 30 \
+              --output /dev/null \
+              --write-out '%{http_code}' \
+              "$url")"; then
+              echo "::error::Production smoke test failed for ${url}."
+              exit 1
+            fi
+            echo "${url} returned HTTP ${status}."
+          done
+
+  recheck-release-tag:
+    name: Re-verify release tag
+    needs: [verify-release-tag, promote-images, deploy-frontend, deploy-api]
+    if: ${{ always() && !cancelled() }}
+    uses: ./.github/workflows/verify-release-tag.yml
+    permissions:
+      contents: read
+    with:
+      tag: ${{ github.ref_name }}
+      commit: ${{ github.sha }}
 
   publish:
     name: Create GitHub Release
-    needs: [deploy-frontend, publish-images]
+    needs: [recheck-release-tag, promote-images, deploy-frontend, deploy-api]
+    if: >-
+      ${{ always() && !cancelled()
+      && needs.recheck-release-tag.result == 'success'
+      && needs.promote-images.result == 'success'
+      && needs.deploy-frontend.result == 'success'
+      && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:
@@ -183,27 +328,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify release tag
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-          RELEASE_COMMIT: ${{ github.sha }}
-        run: |
-          semver_regex='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
-          if [[ ! "$RELEASE_TAG" =~ $semver_regex ]]; then
-            echo "::error::Release tag '$RELEASE_TAG' is not a valid vMAJOR.MINOR.PATCH semantic version."
-            exit 1
-          fi
-
-          git fetch origin main:refs/remotes/origin/main
-          if ! git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main; then
-            echo "::error::Release tags must point to a commit on main."
-            exit 1
-          fi
-
       - name: Create GitHub Release with generated notes
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.recheck-release-tag.outputs.prerelease }}
         run: |
           release_args=(
             "$RELEASE_TAG"
@@ -211,7 +340,7 @@ jobs:
             --title "Rental Management $RELEASE_TAG"
             --generate-notes
           )
-          if [[ "$RELEASE_TAG" == *-* ]]; then
+          if [[ "$PRERELEASE" == "true" ]]; then
             release_args+=(--prerelease)
           fi
           gh release create "${release_args[@]}"

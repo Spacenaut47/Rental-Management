@@ -1,10 +1,20 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
+using backend.Data;
+using backend.Domain.Entities;
+using backend.Domain.Enums;
+using backend.Services.Auth;
+using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace backend.Tests.Integration;
@@ -14,6 +24,9 @@ public sealed class ApiIntegrationFactory : WebApplicationFactory<Program>
     private readonly string _databasePath = Path.Combine(
         Path.GetTempPath(),
         $"rental-management-integration-{Guid.NewGuid():N}.db");
+    private readonly string _logsDatabasePath = Path.Combine(
+        Path.GetTempPath(),
+        $"rental-management-integration-logs-{Guid.NewGuid():N}.db");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -23,6 +36,7 @@ public sealed class ApiIntegrationFactory : WebApplicationFactory<Program>
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] = $"Data Source={_databasePath};Pooling=False",
+                ["Serilog:WriteTo:1:Args:sqliteDbPath"] = _logsDatabasePath,
                 ["Jwt:Issuer"] = "RentalManagement.IntegrationTests",
                 ["Jwt:Audience"] = "RentalManagement.IntegrationTests",
                 ["Jwt:Key"] = "integration-test-signing-key-with-at-least-32-characters",
@@ -30,14 +44,35 @@ public sealed class ApiIntegrationFactory : WebApplicationFactory<Program>
                 ["RateLimiting:LoginPermitsPerMinute"] = "100",
             });
         });
+
+        builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender, CapturingEmailSender>();
+        });
     }
 
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing && File.Exists(_databasePath))
+        if (disposing)
         {
-            File.Delete(_databasePath);
+            SqliteConnection.ClearAllPools();
+            var databasePaths = new[]
+            {
+                _databasePath,
+                _logsDatabasePath,
+                $"{_logsDatabasePath}-shm",
+                $"{_logsDatabasePath}-wal"
+            };
+
+            foreach (var path in databasePaths)
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
         }
     }
 }
@@ -92,6 +127,121 @@ public sealed class ApiIntegrationTests(ApiIntegrationFactory factory)
     }
 
     [Fact]
+    public async Task LoggingHealthEndpointReportsDatabaseStatus()
+    {
+        using var response = await _client.GetAsync("/health/logging", CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
+        Assert.Equal("Healthy", body.RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task ClientLogsEndpointAcceptsAnonymousBatches()
+    {
+        using var response = await _client.PostAsJsonAsync("/api/client-logs", new
+        {
+            entries = new[]
+            {
+                new
+                {
+                    level = "info",
+                    message = "Frontend started",
+                    timestampUtc = DateTimeOffset.UtcNow
+                }
+            }
+        }, CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ClientLogsEndpointRejectsUnknownLevels()
+    {
+        using var response = await _client.PostAsJsonAsync("/api/client-logs", new
+        {
+            entries = new[]
+            {
+                new
+                {
+                    level = "fatal",
+                    message = "Invalid level",
+                    timestampUtc = DateTimeOffset.UtcNow
+                }
+            }
+        }, CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SuccessfulLegacyLoginUpgradesAndClearsThePbkdf2Hash()
+    {
+        const string password = "LegacyPassword9!";
+        var username = $"legacy-{Guid.NewGuid():N}";
+        var salt = RandomNumberGenerator.GetBytes(16);
+        var hash = Rfc2898DeriveBytes.Pbkdf2(
+            password,
+            salt,
+            100_000,
+            HashAlgorithmName.SHA256,
+            32);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Users.Add(new User
+            {
+                Username = username,
+                Email = $"{username}@test.local",
+                NormalizedUsername = username.ToUpperInvariant(),
+                NormalizedEmail = $"{username}@test.local".ToUpperInvariant(),
+                PasswordHash = string.Empty,
+                LegacyPasswordHash = hash,
+                LegacyPasswordSalt = salt,
+                Role = RoleType.Tenant
+            });
+            await db.SaveChangesAsync(CancellationToken);
+        }
+
+        using var invalidLogin = await _client.PostAsJsonAsync("/api/auth/login", new
+        {
+            usernameOrEmail = username,
+            password = "WrongPassword9!"
+        }, CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, invalidLogin.StatusCode);
+
+        using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var unchangedUser = await db.Users.SingleAsync(
+                user => user.NormalizedUsername == username.ToUpperInvariant(),
+                CancellationToken);
+            Assert.Equal(hash, unchangedUser.LegacyPasswordHash);
+            Assert.Equal(salt, unchangedUser.LegacyPasswordSalt);
+        }
+
+        using var validLogin = await _client.PostAsJsonAsync("/api/auth/login", new
+        {
+            usernameOrEmail = username,
+            password
+        }, CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, validLogin.StatusCode);
+
+        using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var upgradedUser = await db.Users.SingleAsync(
+                user => user.NormalizedUsername == username.ToUpperInvariant(),
+                CancellationToken);
+            Assert.StartsWith("$argon2id$", upgradedUser.PasswordHash);
+            Assert.Empty(upgradedUser.LegacyPasswordHash);
+            Assert.Empty(upgradedUser.LegacyPasswordSalt);
+            Assert.True(new PasswordHasher().VerifyPassword(password, upgradedUser.PasswordHash));
+        }
+    }
+
+    [Fact]
     public async Task AnonymousRequestsCannotReadStaffCollections()
     {
         foreach (var path in new[] { "/api/properties", "/api/tenants", "/api/admin/audit" })
@@ -102,52 +252,17 @@ public sealed class ApiIntegrationTests(ApiIntegrationFactory factory)
     }
 
     [Fact]
-    public async Task RegistrationPersistsTenantAndEnforcesManagerAuthorization()
+    public async Task PublicRegistrationIsDisabledAndCannotCreateUnlinkedTenantAccounts()
     {
         var username = $"tenant-{Guid.NewGuid():N}";
-        var registration = await _client.PostAsJsonAsync("/api/auth/register", new
+        using var registration = await _client.PostAsJsonAsync("/api/auth/register", new
         {
             username,
             email = $"{username}@test.local",
             password = "Tenant@12345",
         }, CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, registration.StatusCode);
-        using var registrationBody = JsonDocument.Parse(await registration.Content.ReadAsStringAsync(CancellationToken));
-        var token = registrationBody.RootElement.GetProperty("accessToken").GetString();
-        Assert.False(string.IsNullOrWhiteSpace(token));
-        Assert.Equal(4, registrationBody.RootElement.GetProperty("role").GetInt32());
-
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var currentUser = await _client.SendAsync(request, CancellationToken);
-
-        Assert.Equal(HttpStatusCode.OK, currentUser.StatusCode);
-        using var currentUserBody = JsonDocument.Parse(await currentUser.Content.ReadAsStringAsync(CancellationToken));
-        Assert.Equal(username, currentUserBody.RootElement.GetProperty("username").GetString());
-
-        using var protectedRequest = new HttpRequestMessage(HttpMethod.Get, "/api/properties");
-        protectedRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var forbidden = await _client.SendAsync(protectedRequest, CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
-
-        using var createRequest = AuthenticatedRequest(
-            HttpMethod.Post,
-            "/api/properties",
-            token!,
-            new
-            {
-                name = "Tenant cannot create properties",
-                addressLine1 = "1 Test Street",
-                city = "Test City",
-                state = "TS",
-                zip = "00000",
-                country = "Test",
-            });
-        using var createForbidden = await _client.SendAsync(createRequest, CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Forbidden, createForbidden.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, registration.StatusCode);
     }
 
     [Fact]

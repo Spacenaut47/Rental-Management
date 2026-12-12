@@ -1,0 +1,98 @@
+using System.Security.Claims;
+using backend.Dtos.Auth;
+using backend.Dtos.Common;
+using backend.Dtos.TenantInvitations;
+using backend.Security;
+using backend.Services.Interfaces;
+using FluentValidation;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+
+namespace backend.Controllers;
+
+[ApiController]
+[Route("api/tenant-invitations")]
+public class TenantInvitationsController : ControllerBase
+{
+    private readonly ITenantInvitationService _service;
+    private readonly IValidator<TenantInvitationCreateDto> _createValidator;
+    private readonly IValidator<TenantInvitationAcceptDto> _acceptValidator;
+
+    public TenantInvitationsController(
+        ITenantInvitationService service,
+        IValidator<TenantInvitationCreateDto> createValidator,
+        IValidator<TenantInvitationAcceptDto> acceptValidator)
+    {
+        _service = service ?? throw new ArgumentNullException(nameof(service));
+        _createValidator = createValidator ?? throw new ArgumentNullException(nameof(createValidator));
+        _acceptValidator = acceptValidator ?? throw new ArgumentNullException(nameof(acceptValidator));
+    }
+
+    [HttpGet]
+    [Authorize(Policy = Policies.ManagerAndUp)]
+    [ProducesResponseType(typeof(PagedResult<TenantInvitationReadDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResult<TenantInvitationReadDto>>> GetAll(
+        [FromQuery] PagedQuery paging,
+        [FromQuery] int? tenantId)
+        => Ok(await _service.GetAllAsync(paging, tenantId));
+
+    [HttpPost]
+    [Authorize(Policy = Policies.ManagerAndUp)]
+    [ProducesResponseType(typeof(TenantInvitationCreatedDto), StatusCodes.Status201Created)]
+    public async Task<ActionResult<TenantInvitationCreatedDto>> Create(
+        TenantInvitationCreateDto dto)
+    {
+        var validation = await _createValidator.ValidateAsync(dto);
+        if (!validation.IsValid) return BadRequest(validation.Errors);
+
+        var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        var created = await _service.CreateAsync(dto.TenantId, actor);
+
+        return CreatedAtAction(nameof(GetAll), new { tenantId = created.TenantId }, created);
+    }
+
+    [HttpPost("{id:int}/resend")]
+    [Authorize(Policy = Policies.ManagerAndUp)]
+    [ProducesResponseType(typeof(TenantInvitationCreatedDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<TenantInvitationCreatedDto>> Resend(int id)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        var resent = await _service.ResendAsync(id, actor);
+        return resent is null ? NotFound() : Ok(resent);
+    }
+
+    [HttpPost("{id:int}/revoke")]
+    [Authorize(Policy = Policies.ManagerAndUp)]
+    public async Task<IActionResult> Revoke(int id)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        return await _service.RevokeAsync(id, actor) ? NoContent() : NotFound();
+    }
+
+    [HttpGet("validate")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    [ProducesResponseType(typeof(TenantInvitationValidationDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<TenantInvitationValidationDto>> Validate(
+        [FromQuery] string token)
+    {
+        var result = await _service.ValidateAsync(token);
+        return result is null
+            ? BadRequest(new { message = "Invitation is invalid or has expired." })
+            : Ok(result);
+    }
+
+    [HttpPost("accept")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<AuthResponse>> Accept(TenantInvitationAcceptDto dto)
+    {
+        var validation = await _acceptValidator.ValidateAsync(dto);
+        if (!validation.IsValid) return BadRequest(validation.Errors);
+
+        return Ok(await _service.AcceptAsync(dto));
+    }
+}

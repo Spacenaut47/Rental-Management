@@ -1,0 +1,225 @@
+name: Preview
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - "frontend/**"
+      - ".github/actions/deploy-netlify/**"
+      - ".github/workflows/preview.yml"
+      - "netlify.toml"
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to preview
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  configuration:
+    name: Check preview configuration
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+      same_repo: ${{ steps.pr.outputs.same_repo }}
+      pr_number: ${{ steps.pr.outputs.number }}
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+      short_sha: ${{ steps.pr.outputs.short_sha }}
+    steps:
+      - name: Resolve pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          set -euo pipefail
+          pr_number="${EVENT_PR_NUMBER:-${INPUT_PR_NUMBER:-}}"
+          head_sha="${EVENT_HEAD_SHA:-}"
+          head_repo="${EVENT_HEAD_REPO:-}"
+
+          if [[ -z "$pr_number" ]]; then
+            echo "::error::A pull request number is required."
+            exit 1
+          fi
+
+          if [[ -z "$head_sha" || -z "$head_repo" ]]; then
+            pr_json="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}")"
+            head_sha="$(jq -r '.head.sha' <<< "$pr_json")"
+            head_repo="$(jq -r '.head.repo.full_name // ""' <<< "$pr_json")"
+            if [[ "$(jq -r '.state' <<< "$pr_json")" != "open" ]]; then
+              echo "::error::Pull request #${pr_number} is not open."
+              exit 1
+            fi
+          fi
+
+          if [[ -z "$head_sha" ]]; then
+            echo "::error::Could not resolve the head commit for pull request #${pr_number}."
+            exit 1
+          fi
+
+          same_repo=false
+          if [[ "$head_repo" == "$GITHUB_REPOSITORY" ]]; then
+            same_repo=true
+          else
+            echo "::notice::Pull request #${pr_number} is from a fork; previews are skipped."
+          fi
+
+          {
+            echo "number=${pr_number}"
+            echo "head_sha=${head_sha}"
+            echo "short_sha=${head_sha:0:7}"
+            echo "same_repo=${same_repo}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check preview site variables
+        id: check
+        env:
+          FRONTEND_SITE_ID: ${{ vars.NETLIFY_PREVIEW_SITE_ID }}
+          STORYBOOK_SITE_ID: ${{ vars.NETLIFY_STORYBOOK_PREVIEW_SITE_ID }}
+        run: |
+          if [[ -n "$FRONTEND_SITE_ID" && -n "$STORYBOOK_SITE_ID" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            message="Preview deployments are not configured. Add NETLIFY_PREVIEW_SITE_ID and "
+            message+="NETLIFY_STORYBOOK_PREVIEW_SITE_ID repository variables; see .github/PREVIEWS.md."
+            echo "::notice::${message}"
+          fi
+
+  deploy:
+    name: Deploy previews
+    needs: configuration
+    if: needs.configuration.outputs.same_repo == 'true' && needs.configuration.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.configuration.outputs.head_sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
+
+      - name: Build frontend
+        run: npm --prefix frontend run build
+
+      - name: Build Storybook
+        run: npm --prefix frontend run build:storybook
+
+      - name: Deploy frontend preview
+        id: frontend
+        uses: ./.github/actions/deploy-netlify
+        with:
+          auth_token: ${{ secrets.NETLIFY_PREVIEW_AUTH_TOKEN || secrets.NETLIFY_AUTH_TOKEN }}
+          site_id: ${{ vars.NETLIFY_PREVIEW_SITE_ID }}
+          directory: frontend/dist
+          message: "PR #${{ needs.configuration.outputs.pr_number }} frontend preview (${{ needs.configuration.outputs.short_sha }})"
+          prod: "false"
+          alias: pr-${{ needs.configuration.outputs.pr_number }}
+
+      - name: Deploy Storybook preview
+        id: storybook
+        uses: ./.github/actions/deploy-netlify
+        with:
+          auth_token: ${{ secrets.NETLIFY_PREVIEW_AUTH_TOKEN || secrets.NETLIFY_AUTH_TOKEN }}
+          site_id: ${{ vars.NETLIFY_STORYBOOK_PREVIEW_SITE_ID }}
+          directory: frontend/storybook-static
+          message: "PR #${{ needs.configuration.outputs.pr_number }} Storybook preview (${{ needs.configuration.outputs.short_sha }})"
+          prod: "false"
+          alias: pr-${{ needs.configuration.outputs.pr_number }}
+
+      - name: Verify preview URLs
+        env:
+          FRONTEND_PREVIEW_URL: ${{ steps.frontend.outputs.url }}
+          STORYBOOK_PREVIEW_URL: ${{ steps.storybook.outputs.url }}
+        run: |
+          set -euo pipefail
+          for url in "$FRONTEND_PREVIEW_URL" "$STORYBOOK_PREVIEW_URL"; do
+            echo "Checking ${url}"
+            if ! status="$(curl --fail --silent --show-error --location \
+              --retry 5 --retry-delay 5 --retry-all-errors \
+              --max-time 30 \
+              --output /dev/null \
+              --write-out '%{http_code}' \
+              "$url")"; then
+              echo "::error::Preview smoke test failed for ${url}."
+              exit 1
+            fi
+            echo "${url} returned HTTP ${status}."
+          done
+
+      - name: Update pull request preview comment
+        uses: actions/github-script@v9
+        env:
+          FRONTEND_PREVIEW_URL: ${{ steps.frontend.outputs.url }}
+          STORYBOOK_PREVIEW_URL: ${{ steps.storybook.outputs.url }}
+          HEAD_SHA: ${{ needs.configuration.outputs.head_sha }}
+          PR_NUMBER: ${{ needs.configuration.outputs.pr_number }}
+        with:
+          script: |
+            const marker = '<!-- pr-preview -->';
+            const body = [
+              marker,
+              '## Preview deployments',
+              '',
+              '| Surface | Preview |',
+              '| --- | --- |',
+              `| Frontend | [Open frontend preview](${process.env.FRONTEND_PREVIEW_URL}) |`,
+              `| Storybook | [Open Storybook preview](${process.env.STORYBOOK_PREVIEW_URL}) |`,
+              '',
+              `Built from \`${process.env.HEAD_SHA.slice(0, 7)}\`. The frontend preview is a static production build; ` +
+                'API-backed flows are unavailable. Storybook is the interactive review surface.',
+              '',
+              'Previews are replaced on each run and removed when the pull request closes. ' +
+                'They are public; do not include sensitive data.',
+            ].join('\n');
+            const { owner, repo } = context.repo;
+            const issue_number = Number(process.env.PR_NUMBER);
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            });
+            const existing = comments.find((comment) => comment.body?.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body,
+              });
+            }

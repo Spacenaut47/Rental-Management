@@ -1,54 +1,177 @@
 # Agent guidelines
 
-## Repository layout
+These instructions apply to changes throughout this repository. Follow the
+user's request first, preserve unrelated work, and keep each change focused.
 
-- `backend/api` — ASP.NET Core 10 Web API, EF Core/SQLite data access, services, validators, and OpenAPI/Scalar docs.
-- `backend/tests` — backend unit tests.
-- `backend/rental-management.sln` — both .NET projects.
-- `backend/Directory.Packages.props` — central NuGet package versions.
-- `frontend` — React + TypeScript + Vite client, RTK Query endpoints, Vitest unit tests, and Playwright E2E specs.
-- `global.json` — pinned .NET SDK.
-- `.gitattributes` — line-ending and binary-file rules.
-- `.github/CODEOWNERS` — code ownership.
-- `.github/workflows` — CI, pull-request validation, CodeQL, and shared validation workflows.
-- `.github/dependabot.yml` — weekly updates for npm, NuGet, GitHub Actions, and Docker images.
-- `compose.yaml` — local API/frontend containers and persistent SQLite storage.
+## Repository map
 
-## Working rules
+- `backend/api` — ASP.NET Core 10 API, controllers, DTOs, validation, services,
+  repositories, EF Core data access, SQLite configuration, and OpenAPI.
+- `backend/tests` — .NET unit and integration tests.
+- `backend/rental-management.sln` — API and test projects.
+- `backend/Directory.Packages.props` — centrally managed NuGet package versions.
+- `frontend/src` — React + TypeScript application, Redux Toolkit store, RTK
+  Query services, pages (including the tenant portal), components, and shared
+  utilities.
+- `frontend/src/types/api.generated.ts` — generated client types from the API
+  OpenAPI document.
+- `frontend/src/stories` — Storybook stories; `frontend/.storybook` contains
+  Storybook configuration.
+- `frontend/tests` — Playwright end-to-end, accessibility, and visual specs.
+- `frontend/src/**/*.test.*` — Vitest unit tests.
+- `docs/tenant-portal.md` — tenant invitation operations, email and
+  account-recovery configuration, and accrued-rent rules.
+- `.github/workflows/ci.yml` and `pr.yml` — push/scheduled/manual and PR
+  entrypoints; both call the shared `validate.yml` workflow. CI on `main` also
+  publishes `sha-<commit>` images and release metadata.
+- `.github/workflows/validate.yml` — backend, frontend, YAML/ShellCheck, and
+  container validation; uploads frontend, Storybook, and backend artifacts.
+- `.github/workflows/publish-images.yml` — reusable API/frontend image build,
+  push, digest scan, and digest output workflow.
+- `.github/workflows/verify-release-tag.yml` — reusable SemVer, annotated-tag,
+  and `main` ancestry verification.
+- `.github/actions/deploy-netlify/action.yml` — shared Netlify CLI deployment
+  used by release and preview workflows.
+- `.github/workflows/dependency-review.yml` — pull-request dependency review.
+- `.github/workflows/labeler.yml` and `.github/labeler.yml` — automatic
+  pull-request labels based on changed paths.
+- `.github/workflows/release.yml` — reuses the successful CI run for a release
+  tag, promotes its image digests, deploys Netlify and Railway, and creates the
+  GitHub Release.
+- `.github/workflows/deploy-api.yml` — redeploys the Railway API from public
+  GHCR `latest`; called by the release workflow for stable tags and runnable
+  manually.
+- `.github/workflows/preview.yml` and `preview-cleanup.yml` — per-pull-request
+  frontend and Storybook previews on dedicated Netlify sites, plus cleanup
+  when a pull request closes.
+- `.github/SECURITY.md`, `CONTRIBUTING.md`, `ACCESSIBILITY.md`, `PREVIEWS.md`,
+  `RAILWAY.md`, and `VERSIONING.md` — repository policies, deployment setup,
+  and release instructions.
+- `compose.yaml` — local API/frontend deployment with separate persistent
+  SQLite volumes for rental data and Serilog logs; the frontend container
+  proxies `/api` to the API container.
+- `global.json`, `frontend/.nvmrc`, and package manifests — pinned SDK/runtime
+  versions and dependencies.
 
-- Keep code minimal, optimized, and consistent with the surrounding style. Avoid redundant comments and explanatory noise.
-- Preserve public identifiers used by tests: route paths, element IDs, `aria-label`s, and role gates.
-- Admin lists use page-specific filter dialogs, toolbar add dialogs, editable rows, and newest-first ordering. Do not move create/edit forms back onto the list pages.
-- Do not commit secrets. Development seed credentials are for local use only.
+## Architecture and implementation conventions
 
-## Commands
+- The browser calls the frontend, which uses RTK Query for API requests. The
+  default API base is `/api` (`VITE_API_BASE` can override it). Vite proxies
+  this path in development; Nginx does so in the Docker Compose deployment.
+- Backend requests flow through controllers, DTO validation, services, and
+  repositories/EF Core to SQLite. Keep business rules out of controllers and
+  preserve the existing service and repository patterns.
+- Enforce authentication and authorization on the API. Frontend route guards
+  and role-based UI improve navigation but are not security boundaries.
+- Keep API contracts, generated client types, and tests aligned. When changing
+  an endpoint or DTO, regenerate `frontend/src/types/api.generated.ts` with
+  `npm run generate:api`; do not hand-edit generated output. Verify it with
+  `npm run check:api`.
+- Preserve established public routes, role gates, accessible names, DOM IDs,
+  and test selectors unless the requested behavior intentionally changes.
+- Preserve the current admin-list interaction pattern: page-specific filter
+  dialogs, toolbar create actions, row editing, and newest-first defaults.
+- Reuse nearby components, validators, helpers, and naming conventions. Avoid
+  broad refactors, duplicate state, unnecessary abstractions, and unrelated
+  formatting changes.
 
-Run from the repository root unless stated otherwise:
+## Security and configuration
+
+- Never add real secrets, credentials, private keys, or production data to
+  source, documentation, examples, logs, screenshots, or commits. Do not copy
+  development seed credentials into documentation or responses.
+- Use environment variables, local untracked `.env` files, GitHub Actions
+  secrets, or repository variables as appropriate. Do not commit populated
+  secret files; keep examples placeholder-only.
+- Validate backend authorization and input at the API boundary. Do not rely on
+  client-side validation or hidden UI controls for access control.
+- Keep CORS origins, JWT signing keys, forwarded-header trust, database
+  permissions, and transport security explicit for production deployments.
+- The release workflow is build-once: CI on `main` builds the production
+  frontend and Storybook, publishes `sha-<commit>` API/frontend images to public
+  GHCR, scans the digests, and stores release metadata. Release tags reuse that
+  CI run, promote the same image digests to `v*`/`latest`, deploy the CI-built
+  Netlify artifacts, redeploy stable releases to Railway from public GHCR
+  `latest`, and create the GitHub Release. Do not add validation or image
+  rebuilds back to the tag workflow. The Railway free plan is for demo or
+  low-traffic use and sleeps when idle; see `RAILWAY.md` for limits and required
+  configuration.
+  The frontend uses `VITE_API_BASE` when `RAILWAY_API_URL` is configured and
+  otherwise falls back to a same-origin `/api` proxy. Main CI requires
+  `RAILWAY_API_URL` so the uploaded release artifact is production-ready.
+- Pull-request previews run only for same-repository pull requests, use the
+  dedicated `NETLIFY_PREVIEW_SITE_ID` and `NETLIFY_STORYBOOK_PREVIEW_SITE_ID`
+  variables, and never target the production Netlify sites. Preview sites are
+  public; do not expose secrets, production data, or personal information.
+  See `PREVIEWS.md`.
+- The API Dockerfile uses the repository root as its build context. If shared
+  project files or package metadata move, update its `COPY` and restore steps
+  together; validate both the normal .NET build and container integration job.
+
+## Testing and validation
+
+Run relevant local checks from the repository root:
 
 ```bash
-dotnet build backend/rental-management.sln
+dotnet restore backend/rental-management.sln
+dotnet build backend/rental-management.sln --configuration Release
 dotnet test backend/rental-management.sln
 ```
 
-Run from `frontend`:
+For frontend work, run from `frontend`:
 
 ```bash
 npm ci
 npm run check
 npm run test:coverage
 npm run check:api
-npm run test:e2e
 ```
 
-`npm run dev` starts the API on `http://127.0.0.1:5180` and Vite on `http://127.0.0.1:5173`.
-`npm run check:api` starts the API if needed and verifies the generated client types.
-Docker Compose integration and image vulnerability scans run in GitHub Actions.
+`npm run check` covers formatting, .NET formatting, lint, frontend build, unit
+tests, and the Storybook build. Coverage and API drift are separate checks.
+`npm run check:api` starts the local backend when it is not already reachable.
+Use the narrowest checks that cover the change, then run broader checks when
+the change or a failure warrants them.
+
+**Do not run Playwright locally.** This includes E2E, accessibility, visual,
+headed, and UI-mode Playwright commands, and local snapshot updates. GitHub
+Actions runs these checks on pull requests; use those results and artifacts to
+validate browser behavior. Never report Playwright as passing based on a local
+run or skip a failing CI check without explaining the blocker.
+
+For workflow or configuration changes, preserve least-privilege
+`permissions`, avoid exposing secrets to untrusted code, and keep `actionlint`,
+ShellCheck, and `yamllint` clean. Changes to the shared validation workflow
+affect PRs, CI, and releases, so verify all relevant callers and job
+dependencies. Container integration and image scans run in GitHub Actions.
+The dependency-review workflow rejects high-severity dependency changes, and
+the labeler workflow applies labels from `.github/labeler.yml`; keep its
+patterns and the repository's available labels aligned with file layout.
+
+## Git and change hygiene
+
+- Inspect the working tree before editing. Do not discard, overwrite, or stage
+  unrelated user changes.
+- Work on the requested branch. Do not rewrite shared history or force-push.
+- Stage only files relevant to the task. Do not commit build output, local
+  databases, coverage reports, Playwright artifacts, or generated files unless
+  the change explicitly requires tracked generated output.
+- Do not commit, push, or create a pull request unless the user requests it.
+- Keep documentation accurate to the current workflows and deployment model.
+  Avoid publishing development test credentials even when discussing local
+  authentication.
 
 ## Definition of done
 
-- Backend tests: `0` failures.
-- Frontend unit tests: `0` failures.
-- Playwright E2E and visual regression: `0` failures (Linux snapshots are required for CI).
-- `npm run build` and `npm run lint`: clean.
-- Working tree is clean after the commit.
-- Follow [VERSIONING.md](VERSIONING.md) for release numbering and tagging; stable tags use `vMAJOR.MINOR.PATCH`.
+- The requested behavior or documentation change is implemented without
+  unrelated edits.
+- Relevant backend/frontend checks pass, and generated API types are current
+  when the API contract changes.
+- Playwright checks are left to GitHub Actions; confirm their PR status instead
+  of running them locally.
+- YAML/workflow changes pass the repository's YAML validation and have
+  appropriate permissions, triggers, and secret handling.
+- Review the final diff for accidental files, secrets, stale instructions, and
+  unexplained behavior changes. Report any validation that could not be run.
+- Follow [VERSIONING.md](VERSIONING.md) for release numbering and tagging;
+  stable releases use `vMAJOR.MINOR.PATCH`.

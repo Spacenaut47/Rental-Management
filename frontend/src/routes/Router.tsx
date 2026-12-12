@@ -5,6 +5,9 @@ import Dashboard from "../pages/Dashboard";
 import PropertiesPage from "../pages/PropertiesPage";
 import LoginPage from "../features/auth/LoginPage";
 import RegisterPage from "../features/auth/RegisterPage";
+import AcceptInvitationPage from "../features/auth/AcceptInvitationPage";
+import ForgotPasswordPage from "../features/auth/ForgotPasswordPage";
+import ResetPasswordPage from "../features/auth/ResetPasswordPage";
 import ProtectedRoute from "../features/auth/ProtectedRoute";
 
 import TenantsPage from "../pages/TenantsPage";
@@ -13,7 +16,18 @@ import LeasesPage from "../pages/LeasesPage";
 import PaymentsPage from "../pages/PaymentsPage";
 import MaintenancePage from "../pages/MaintenancePage";
 import AdminAuditPage from "../pages/AdminAuditPage";
+import TenantPortalPage from "../pages/TenantPortalPage";
+import InvitationsPage from "../pages/InvitationsPage";
+import DocumentsPage from "../pages/DocumentsPage";
 import { useAppSelector } from "../app/hooks";
+import type { Role } from "../types/auth";
+
+const staffRoles: Role[] = ["Admin", "Manager", "Staff"];
+
+function HomePage() {
+  const role = useAppSelector((s) => s.auth.user?.role);
+  return role === "Tenant" ? <TenantPortalPage /> : <Dashboard />;
+}
 
 export default function Router() {
   const authenticated = Boolean(useAppSelector((s) => s.auth.token));
@@ -31,14 +45,22 @@ export default function Router() {
               path="/"
               element={
                 <ProtectedRoute>
-                  <Dashboard />
+                  <HomePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/tenant"
+              element={
+                <ProtectedRoute roles={["Tenant"]}>
+                  <TenantPortalPage />
                 </ProtectedRoute>
               }
             />
             <Route
               path="/properties"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={staffRoles}>
                   <PropertiesPage />
                 </ProtectedRoute>
               }
@@ -46,7 +68,7 @@ export default function Router() {
             <Route
               path="/tenants"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={staffRoles}>
                   <TenantsPage />
                 </ProtectedRoute>
               }
@@ -54,7 +76,7 @@ export default function Router() {
             <Route
               path="/units"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={staffRoles}>
                   <UnitsPage />
                 </ProtectedRoute>
               }
@@ -62,7 +84,7 @@ export default function Router() {
             <Route
               path="/leases"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={staffRoles}>
                   <LeasesPage />
                 </ProtectedRoute>
               }
@@ -70,7 +92,7 @@ export default function Router() {
             <Route
               path="/payments"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={staffRoles}>
                   <PaymentsPage />
                 </ProtectedRoute>
               }
@@ -78,15 +100,31 @@ export default function Router() {
             <Route
               path="/maintenance"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={staffRoles}>
                   <MaintenancePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/invitations"
+              element={
+                <ProtectedRoute roles={["Admin", "Manager"]}>
+                  <InvitationsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/documents"
+              element={
+                <ProtectedRoute roles={staffRoles}>
+                  <DocumentsPage />
                 </ProtectedRoute>
               }
             />
             <Route
               path="/admin/audit"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute roles={["Admin"]}>
                   <AdminAuditPage />
                 </ProtectedRoute>
               }
@@ -94,6 +132,9 @@ export default function Router() {
 
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
           </Routes>
         </main>
       </div>

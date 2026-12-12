@@ -38,6 +38,7 @@ Frontend is built with React, TypeScript, Redux Toolkit, RTK Query, and Tailwind
 - [Frontend](#frontend)
 - [Validation](#validation)
 - [Error handling](#error-handling)
+- [Logging and privacy](#logging-and-privacy)
 - [Running locally](#running-locally)
 - [Running with Docker Compose](#running-with-docker-compose)
 - [Formatting](#formatting)
@@ -58,41 +59,67 @@ flowchart LR
     end
 
     subgraph Backend["ASP.NET Core 10 API"]
+        API["ASP.NET Core API + middleware"]
         Controllers["Controllers"]
         Services["Services + FluentValidation"]
         EF["EF Core"]
-        DB[("SQLite")]
-        Controllers --> Services --> EF --> DB
+        Serilog["Serilog"]
+        API --> Controllers
+        Controllers --> Services --> EF --> DB[("SQLite business data")]
+        API --> Serilog --> Logs[("SQLite operational logs")]
     end
 
     Browser --> UI
     Proxy -->|/api| Controllers
 ```
 
-The frontend proxies `/api` requests to the backend. In development, Vite handles the proxy; in Docker Compose, Nginx serves the SPA and proxies the API.
+The frontend uses `/api` by default. In development, Vite proxies that path; in
+Docker Compose, Nginx serves the SPA and proxies it to the API.
 
 ## Overview
 
 The system allows managing properties, units, tenants, leases, payments, and maintenance requests.  
 It supports authentication with JWT and role-based authorization for Admin, Manager, Staff, and Tenant.  
-Audit logging is included for important actions, and data is validated both on the backend (FluentValidation) and frontend.
+Tenants join the self-service portal only through a single-use staff invitation; public registration is disabled.  
+Audit logging is included for important actions, and data is validated both on the backend (FluentValidation) and frontend. See [`docs/tenant-portal.md`](docs/tenant-portal.md) for invitation operations, email/recovery configuration, and accrued-rent rules.
 
 ## CI/CD and deployment
 
-| Workflow | Trigger | What it does |
-| --- | --- | --- |
-| [CI](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/ci.yml) | Push to `main`, nightly, manual | Runs the full validation suite: backend tests, frontend format/lint/build/unit/coverage, API drift, Storybook, Playwright E2E and visual regression, Compose smoke tests, and container image scans. |
-| [PR](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/pr.yml) | Pull requests to `main` | Runs the same validation suite before merge. |
-| [CodeQL](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/codeql.yml) | Push and pull requests to `main`, weekly | Static analysis for GitHub Actions, C#, and JavaScript/TypeScript. |
-| [Release](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/release.yml) | `v*` tag push | Re-validates the tagged commit, deploys the frontend and Storybook to Netlify, publishes both images to GHCR, and creates the GitHub Release with categorized notes. |
+| Workflow                                                                                                                | Trigger                                     | What it does                                                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [CI](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/ci.yml)                               | Push to `main`, nightly, manual            | Runs the full validation suite. On `main` pushes it also builds the production frontend and Storybook artifacts, publishes `sha-<commit>` API/frontend images to GHCR, scans those image digests, and uploads release metadata. |
+| [PR](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/pr.yml)                               | Pull requests to `main`                     | Runs the same validation suite before merge.                                                                                                                                                         |
+| [Preview](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/preview.yml)                     | Pull requests to `main` (same-repo)         | Builds and deploys per-pull-request frontend and Storybook previews to dedicated Netlify sites and comments the URLs on the pull request.                                                            |
+| [Preview cleanup](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/preview-cleanup.yml)     | Pull request closed                         | Removes the closed pull request's preview deploys from the preview sites.                                                                                                                            |
+| [CodeQL](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/codeql.yml)                       | Push and pull requests to `main`, weekly    | Static analysis for GitHub Actions, C#, and JavaScript/TypeScript.                                                                                                                                   |
+| [Dependency review](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/dependency-review.yml) | Pull requests to `main`                     | Fails on high-severity dependency changes and comments on failures.                                                                                                                                  |
+| [Labeler](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/labeler.yml)                     | Pull requests                               | Applies labels based on changed files using `.github/labeler.yml`.                                                                                                                                   |
+| [Release](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/release.yml)                     | `v*` tag push                               | Reuses the successful CI run for the tagged commit, promotes its image digests to `vX.Y.Z` and `latest`, deploys Netlify and (for stable tags) Railway, and creates the GitHub Release. No revalidation or rebuild. |
+| [Deploy API](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/deploy-api.yml)               | Called by Release or manual                 | Redeploys the Railway API from public GHCR `latest`, then smoke-tests its health endpoint.                                                                                                            |
 
 - **Frontend deployment:** [rental-management-frontend.netlify.app](https://rental-management-frontend.netlify.app)
 - **Storybook:** [rental-management-storybook.netlify.app](https://rental-management-storybook.netlify.app)
-- **API image:** [`ghcr.io/spacenaut47/rental-management-api`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-api)
-- **Frontend image:** [`ghcr.io/spacenaut47/rental-management-frontend`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-frontend)
+- **Pull-request previews:** same-repository pull requests that change frontend files get a sticky comment with frontend and Storybook preview URLs. Previews are static; API-backed flows are unavailable. See [PREVIEWS.md](.github/PREVIEWS.md) for setup, security, and cleanup.
+- **API hosting:** deployed to Railway by GitHub Actions. See [RAILWAY.md](.github/RAILWAY.md) for setup, free-plan limits, environment variables, and troubleshooting.
+- **API image:** [`ghcr.io/spacenaut47/rental-management-api`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-api) (published for each `main` commit)
+- **Frontend image:** [`ghcr.io/spacenaut47/rental-management-frontend`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-frontend) (published for parity; the Netlify frontend deploys the CI-built static artifact, not this image)
 - **Releases:** [github.com/Spacenaut47/Rental-Management/releases](https://github.com/Spacenaut47/Rental-Management/releases)
 
-Stable releases tag both images with `vMAJOR.MINOR.PATCH` and `latest`. The API image is published but not hosted by this repository. See [VERSIONING.md](.github/VERSIONING.md) for the release checklist.
+CI on `main` validates the commit, builds the production frontend and
+Storybook, publishes `sha-<commit>` API/frontend images, scans the digests, and
+stores release metadata. A `v*` tag release reuses that CI run instead of
+revalidating or rebuilding. It promotes the same image digests to
+`vMAJOR.MINOR.PATCH` and, for stable releases, `latest`, deploys the CI-built
+frontend and Storybook to Netlify, and redeploys the API to Railway from public
+GHCR `latest`.
+
+When the `RAILWAY_API_URL` repository variable is set, CI builds the production
+frontend with `VITE_API_BASE=https://<service>.up.railway.app/api`. Main CI
+fails before publishing release metadata if it is missing, because the frontend
+artifact would not be production-ready. CI artifacts are retained for 30 days,
+so create release tags while the matching CI run's artifacts are available. See
+[RAILWAY.md](.github/RAILWAY.md) and [VERSIONING.md](.github/VERSIONING.md) for
+the deployment and release checklists.
 
 ## Project structure
 
@@ -106,7 +133,10 @@ Stable releases tag both images with `vMAJOR.MINOR.PATCH` and `latest`. The API 
   Defines the Codespaces and VS Code development container with .NET 10, Node.js 26, forwarded ports, and installed dependencies.
 
 - **.github/**  
-  Contains agent guidelines (`AGENTS.md`), code ownership (`CODEOWNERS`), Dependabot configuration (`dependabot.yml`), issue and pull request templates, community policies, and CI, CodeQL, pull-request, and release workflows in `workflows/`.
+  Contains agent guidelines (`AGENTS.md`), code ownership (`CODEOWNERS`),
+  Dependabot and labeler configuration, issue and pull request templates,
+  community policies, and CI, dependency-review, CodeQL, pull-request, and
+  release workflows in `workflows/`.
 
 ## Prerequisites
 
@@ -115,17 +145,24 @@ Stable releases tag both images with `vMAJOR.MINOR.PATCH` and `latest`. The API 
 - [Docker](https://www.docker.com/) (optional, for Compose)
 
 SQLite requires no external server; `app.db` is created and migrated on startup.
+Serilog automatically creates the separate `logs.db` file and `Logs` table on
+first use; no manual database setup or EF migration is required. In Docker
+Compose, `app.db` and `logs.db` persist in separate named volumes
+(`rental-data` and `rental-logs`).
 
 ## Features
 
 - **Authentication & Authorization**  
-  Login, register, JWT tokens, password hashing, and role-based access policies.
+  Login, invitation-based tenant onboarding, single-use password reset links, JWT tokens, password hashing, and role-based access policies. Public registration is disabled.
 
 - **Properties & Units**  
   Create and manage properties and units, with relationships between them.
 
 - **Tenants**  
-  Register and manage tenants, search by name or email.
+  Manage tenant records and search by name or email. Tenants gain portal access only by accepting a staff invitation.
+
+- **Tenant portal**  
+  Tenants can view their profile, leases, payment history, and accrued rent, and submit maintenance requests against an active lease. All tenant data is resolved server-side from the authenticated account.
 
 - **Leases**  
   Create leases between tenants and units, track rent, deposit, and active status.
@@ -154,30 +191,33 @@ The system defines four roles:
 - **Admin** – full access to all features, including viewing audit logs.
 - **Manager** – can manage properties, units, tenants, leases, payments, and maintenance requests.
 - **Staff** – can assist with maintenance and general operations.
-- **Tenant** – limited access to tenant-specific information.
+- **Tenant** – self-service access to their own profile, lease, payment history, rent balance, and maintenance requests.
 
 Policies enforce these roles at the API level, while the frontend also gates features with a `RoleGate` component.
+Passwords are stored as versioned Argon2id hashes (19 MiB memory, two iterations, one lane). Existing PBKDF2 hashes are verified only for legacy accounts, then replaced and cleared after a successful login. Login, invitation acceptance, and password recovery share an IP-based rate limit to bound password-hashing work.
 
 ## API
 
-The backend exposes REST endpoints for authentication, properties, units, tenants, leases, payments, maintenance, audit logs, global search, analytics, and CSV exports. In development, the OpenAPI document is served at `/openapi/v1.json` and the Scalar API reference at `/scalar/v1`.
+The backend exposes REST endpoints for authentication, tenant invitations, the tenant portal, properties, units, tenants, leases, payments, maintenance, audit logs, global search, analytics, and CSV exports. In development, the OpenAPI document is served at `/openapi/v1.json` and the Scalar API reference at `/scalar/v1`.
 
 <details>
 <summary>Endpoint groups</summary>
 
-| Group | Route |
-| --- | --- |
-| Authentication | `/api/auth` |
-| Properties | `/api/properties` |
-| Units | `/api/units` |
-| Tenants | `/api/tenants` |
-| Leases | `/api/leases` |
-| Payments | `/api/payments` |
-| Maintenance | `/api/maintenance` |
-| Dashboard and analytics | `/api/dashboard` |
-| Global search | `/api/search` |
-| CSV exports | `/api/exports` |
-| Audit logs | `/api/admin/audit` |
+| Group                   | Route                     |
+| ----------------------- | ------------------------- |
+| Authentication          | `/api/auth`               |
+| Properties              | `/api/properties`         |
+| Units                   | `/api/units`              |
+| Tenants                 | `/api/tenants`            |
+| Leases                  | `/api/leases`             |
+| Payments                | `/api/payments`           |
+| Maintenance             | `/api/maintenance`        |
+| Dashboard and analytics | `/api/dashboard`          |
+| Global search           | `/api/search`             |
+| CSV exports             | `/api/exports`            |
+| Audit logs              | `/api/admin/audit`        |
+| Tenant invitations      | `/api/tenant-invitations` |
+| Tenant self-service     | `/api/tenant-portal`      |
 
 </details>
 
@@ -185,16 +225,19 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 
 ## Database
 
-- Uses **SQLite** by default.
-- EF Core manages the schema and relationships.
+- Rental data uses **SQLite** by default in `app.db`; EF Core manages its schema and relationships.
+- Operational logs are also written to SQLite, but in the separate `logs.db` database through the Serilog sink. This database is not managed by EF Core and does not share business tables.
+- Serilog retains logs for 30 days and caps the log database at 2 GiB; if it reaches the cap, database sink writes stop while console JSON output remains enabled.
+- Docker Compose overrides the log database path to `/logs/logs.db` and persists it in the separate `rental-logs` named volume.
+- `GET /health/logging` reports whether the SQLite log database is readable and returns a degraded status when it reaches 80% of the configured cap.
 - On startup, the application seeds default data including an admin account and sample records.
-- Entities include `User`, `Property`, `Unit`, `Tenant`, `Lease`, `Payment`, and `MaintenanceRequest`.
+- Entities include `User`, `Property`, `Unit`, `Tenant`, `Lease`, `Payment`, `MaintenanceRequest`, `TenantInvitation`, and `PasswordResetToken`.
 
 ## Frontend
 
 - Built with **React** and **TypeScript**.
 - Uses **Redux Toolkit** for state management and **RTK Query** for API calls.
-- Features include login, register, protected routes, dashboards, and CRUD pages for all main entities.
+- Features include login, invitation acceptance, password recovery, protected routes, dashboards, the tenant portal, and CRUD pages for all main entities.
 - Role-based UI components hide or show features based on the logged-in user’s role.
 - Styled with **TailwindCSS**, ensuring clean and accessible UI.
 - Component stories live in `frontend/src/stories/`; run `npm run storybook` to open them locally, or browse the [hosted Storybook](https://rental-management-storybook.netlify.app).
@@ -209,12 +252,20 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 - Backend uses a global error handling middleware that converts exceptions into proper JSON error responses.
 - Frontend interprets these responses and shows validation messages or error alerts.
 
+## Logging and privacy
+
+The API writes structured JSON logs to stdout and retains operational logs in the separate SQLite `logs.db`. Each HTTP request produces one completion event with the method, route template, response status, elapsed time, request ID, and trace/span IDs when available. Handled exceptions also include a stable error code, exception type, HTTP method, route template, and response status. Route templates are logged instead of concrete paths; query strings, headers, request bodies, client IPs, and user or tenant identifiers are not added to request logs. Server errors are logged at Error, and unauthorized, forbidden, and rate-limited responses at Warning.
+
+The frontend forwards `console.debug`, `console.log`, `console.info`, `console.warn`, `console.error`, `console.trace`, uncaught errors, and unhandled promise rejections to `POST /api/client-logs` in batches. The endpoint is anonymous so it can report errors before login, and is rate-limited by client IP. Client messages are bounded and common credential patterns are redacted before logging; browser-supplied logs are untrusted and may be incomplete.
+
+Never log passwords, access tokens, authorization headers, payment details, or unnecessary tenant personal information. Keep operational logs distinct from the business audit trail. The application does not configure a hosted log collector or alert provider; deployments should collect the JSON stdout stream and configure alerts for sustained 5xx responses, slow requests, repeated authentication failures or rate limits, and database startup/migration errors.
+
 ## Running locally
 
 ```bash
-# Backend + frontend together (from the repository root)
+# Backend + frontend together
 cd frontend
-npm install
+npm ci
 npm run dev
 
 # Backend only
@@ -222,14 +273,16 @@ dotnet run --project backend/api/backend.csproj --urls http://127.0.0.1:5180
 ```
 
 Vite runs on `http://127.0.0.1:5173` and proxies `/api` to the backend.
-Development seeds an administrator account: `admin` / `Admin@12345`.
+Local development seeds an administrator account. Its test credentials are
+intentionally not documented here and must never be used in a shared or
+production environment.
 
 The repository includes a devcontainer (`.devcontainer/devcontainer.json`). Open it with the Codespaces badge above or use VS Code’s “Reopen in Container”; it installs .NET 10, Node.js 26, and project dependencies.
 
 ## Running with Docker Compose
 
 Docker Compose builds the API and frontend images, routes `/api` requests through
-Nginx, and persists the SQLite database in a named volume.
+Nginx, and persists rental data and operational logs in separate SQLite volumes.
 
 1. Copy `.env.example` to `.env`.
 2. Set `JWT_KEY` to a unique random value of at least 32 characters and set a
@@ -240,11 +293,11 @@ Nginx, and persists the SQLite database in a named volume.
 <details>
 <summary>Environment variables</summary>
 
-| Variable | Required | Description |
-| --- | --- | --- |
-| `JWT_KEY` | Yes | JWT signing key; at least 32 characters. |
-| `SEED_ADMIN_PASSWORD` | Yes | Password for the seeded administrator. |
-| `HTTP_PORT` | No | Host port for the frontend; defaults to `8080`. |
+| Variable              | Required | Description                                     |
+| --------------------- | -------- | ----------------------------------------------- |
+| `JWT_KEY`             | Yes      | JWT signing key; at least 32 characters.        |
+| `SEED_ADMIN_PASSWORD` | Yes      | Password for the seeded administrator.          |
+| `HTTP_PORT`           | No       | Host port for the frontend; defaults to `8080`. |
 
 </details>
 
@@ -278,20 +331,18 @@ npm run test:coverage
 
 # Verify committed API types match the running backend
 npm run check:api
-
-# Accessibility and visual regression checks
-npx playwright test tests/accessibility.spec.ts
-npm run test:visual
-
-# Frontend end-to-end tests (Playwright)
-npm run test:e2e
 ```
+
+Playwright end-to-end, accessibility, and visual regression checks run in
+GitHub Actions for pull requests. Do not run Playwright locally; use the PR
+checks and their uploaded artifacts to review browser-test results.
 
 ## Notes
 
 - Backend and frontend are decoupled but live in the same repository.
 - The frontend communicates with the backend through the `/api` base URL.
-- JWT secret keys and configuration are set in the backend configuration files.
+- Supply secrets through local environment configuration or a secret manager;
+  never commit production values or rely on development defaults.
 
 ## License
 
