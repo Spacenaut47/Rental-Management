@@ -67,6 +67,76 @@ export type GlobalSearchResultDto = {
     href?: string;
 };
 
+export type LeaseAgreementCreateDto = {
+    leaseId: number | string;
+    startDateUtc?: null | string;
+    endDateUtc?: null | string;
+    monthlyRent?: null | number | string;
+    securityDeposit?: null | number | string;
+    paymentDueDay?: null | number | string;
+    termsText?: null | string;
+};
+
+export type LeaseAgreementIssueDto = {
+    managerSignerName?: null | string;
+};
+
+export type LeaseAgreementReadDto = {
+    id?: number | string;
+    leaseId?: number | string;
+    tenantId?: number | string;
+    propertyId?: number | string;
+    unitId?: number | string;
+    status?: string;
+    version?: number | string;
+    propertyName?: string;
+    unitNumber?: string;
+    tenantName?: string;
+    tenantEmail?: string;
+    startDateUtc?: string;
+    endDateUtc?: string;
+    monthlyRent?: number | string;
+    securityDeposit?: number | string;
+    paymentDueDay?: number | string;
+    termsText?: string;
+    contentSha256?: string;
+    issuedAtUtc?: null | string;
+    expiresAtUtc?: null | string;
+    managerSignerName?: null | string;
+    managerSignedAtUtc?: null | string;
+    tenantSignerName?: null | string;
+    tenantSignedAtUtc?: null | string;
+    tenantConsentText?: null | string;
+    tenantConsentAtUtc?: null | string;
+    voidedAtUtc?: null | string;
+    voidReason?: null | string;
+    createdBy?: string;
+    createdAtUtc?: string;
+    updatedAtUtc?: null | string;
+};
+
+export type LeaseAgreementRenewDto = {
+    startDateUtc?: null | string;
+    endDateUtc?: null | string;
+    monthlyRent?: null | number | string;
+    securityDeposit?: null | number | string;
+    paymentDueDay?: null | number | string;
+    termsText?: null | string;
+};
+
+export type LeaseAgreementUpdateDto = {
+    startDateUtc: string;
+    endDateUtc: string;
+    monthlyRent: number | string;
+    securityDeposit: number | string;
+    paymentDueDay: number | string;
+    termsText: string;
+};
+
+export type LeaseAgreementVoidDto = {
+    reason: string;
+};
+
 export type LeaseCreateDto = {
     unitId: number | string;
     tenantId: number | string;
@@ -139,6 +209,14 @@ export type MaintenanceUpdateDto = {
 
 export type PagedResultOfAuditLogReadDto = {
     items?: Array<AuditLogReadDto>;
+    page?: number | string;
+    pageSize?: number | string;
+    total?: number | string;
+    totalPages?: number | string;
+};
+
+export type PagedResultOfLeaseAgreementReadDto = {
+    items?: Array<LeaseAgreementReadDto>;
     page?: number | string;
     pageSize?: number | string;
     total?: number | string;
@@ -425,6 +503,11 @@ export type TenantReadDto = {
     updatedAt?: null | string;
 };
 
+export type TenantSignAgreementDto = {
+    signerName: string;
+    consent: boolean;
+};
+
 export type TenantUpdateDto = {
     firstName: string;
     lastName: string;
@@ -643,6 +726,154 @@ export type GetApiDashboardAnalyticsResponses = {
 };
 
 export type GetApiDashboardAnalyticsResponse = GetApiDashboardAnalyticsResponses[keyof GetApiDashboardAnalyticsResponses];
+
+export type GetApiDocumentsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        Page?: number | string;
+        PageSize?: number | string;
+        Search?: string;
+        SortBy?: string;
+        SortDir?: string;
+        status?: string;
+        propertyId?: number | string;
+        tenantId?: number | string;
+        leaseId?: number | string;
+    };
+    url: '/api/documents';
+};
+
+export type GetApiDocumentsResponses = {
+    /**
+     * OK
+     */
+    200: PagedResultOfLeaseAgreementReadDto;
+};
+
+export type GetApiDocumentsResponse = GetApiDocumentsResponses[keyof GetApiDocumentsResponses];
+
+export type PostApiDocumentsData = {
+    body: LeaseAgreementCreateDto;
+    path?: never;
+    query?: never;
+    url: '/api/documents';
+};
+
+export type PostApiDocumentsResponses = {
+    /**
+     * Created
+     */
+    201: LeaseAgreementReadDto;
+};
+
+export type PostApiDocumentsResponse = PostApiDocumentsResponses[keyof PostApiDocumentsResponses];
+
+export type GetApiDocumentsByIdData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/documents/{id}';
+};
+
+export type GetApiDocumentsByIdResponses = {
+    /**
+     * OK
+     */
+    200: LeaseAgreementReadDto;
+};
+
+export type GetApiDocumentsByIdResponse = GetApiDocumentsByIdResponses[keyof GetApiDocumentsByIdResponses];
+
+export type PutApiDocumentsByIdData = {
+    body: LeaseAgreementUpdateDto;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/documents/{id}';
+};
+
+export type PutApiDocumentsByIdResponses = {
+    /**
+     * OK
+     */
+    200: LeaseAgreementReadDto;
+};
+
+export type PutApiDocumentsByIdResponse = PutApiDocumentsByIdResponses[keyof PutApiDocumentsByIdResponses];
+
+export type GetApiDocumentsByIdPdfData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/documents/{id}/pdf';
+};
+
+export type GetApiDocumentsByIdPdfResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type PostApiDocumentsByIdIssueData = {
+    body: LeaseAgreementIssueDto;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/documents/{id}/issue';
+};
+
+export type PostApiDocumentsByIdIssueResponses = {
+    /**
+     * OK
+     */
+    200: LeaseAgreementReadDto;
+};
+
+export type PostApiDocumentsByIdIssueResponse = PostApiDocumentsByIdIssueResponses[keyof PostApiDocumentsByIdIssueResponses];
+
+export type PostApiDocumentsByIdVoidData = {
+    body: LeaseAgreementVoidDto;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/documents/{id}/void';
+};
+
+export type PostApiDocumentsByIdVoidResponses = {
+    /**
+     * OK
+     */
+    200: LeaseAgreementReadDto;
+};
+
+export type PostApiDocumentsByIdVoidResponse = PostApiDocumentsByIdVoidResponses[keyof PostApiDocumentsByIdVoidResponses];
+
+export type PostApiDocumentsByIdRenewData = {
+    body: LeaseAgreementRenewDto;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/documents/{id}/renew';
+};
+
+export type PostApiDocumentsByIdRenewResponses = {
+    /**
+     * Created
+     */
+    201: LeaseAgreementReadDto;
+};
+
+export type PostApiDocumentsByIdRenewResponse = PostApiDocumentsByIdRenewResponses[keyof PostApiDocumentsByIdRenewResponses];
 
 export type GetApiExportsAuditData = {
     body?: never;
@@ -1366,6 +1597,85 @@ export type PostApiTenantPortalMaintenanceResponses = {
 };
 
 export type PostApiTenantPortalMaintenanceResponse = PostApiTenantPortalMaintenanceResponses[keyof PostApiTenantPortalMaintenanceResponses];
+
+export type GetApiTenantPortalAgreementsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        status?: string;
+    };
+    url: '/api/tenant-portal/agreements';
+};
+
+export type GetApiTenantPortalAgreementsResponses = {
+    /**
+     * OK
+     */
+    200: Array<LeaseAgreementReadDto>;
+};
+
+export type GetApiTenantPortalAgreementsResponse = GetApiTenantPortalAgreementsResponses[keyof GetApiTenantPortalAgreementsResponses];
+
+export type GetApiTenantPortalAgreementsByIdData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/tenant-portal/agreements/{id}';
+};
+
+export type GetApiTenantPortalAgreementsByIdResponses = {
+    /**
+     * OK
+     */
+    200: LeaseAgreementReadDto;
+};
+
+export type GetApiTenantPortalAgreementsByIdResponse = GetApiTenantPortalAgreementsByIdResponses[keyof GetApiTenantPortalAgreementsByIdResponses];
+
+export type GetApiTenantPortalAgreementsByIdPdfData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/tenant-portal/agreements/{id}/pdf';
+};
+
+export type GetApiTenantPortalAgreementsByIdPdfResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type PostApiTenantPortalAgreementsByIdSignData = {
+    body: TenantSignAgreementDto;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/tenant-portal/agreements/{id}/sign';
+};
+
+export type PostApiTenantPortalAgreementsByIdSignErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+};
+
+export type PostApiTenantPortalAgreementsByIdSignError = PostApiTenantPortalAgreementsByIdSignErrors[keyof PostApiTenantPortalAgreementsByIdSignErrors];
+
+export type PostApiTenantPortalAgreementsByIdSignResponses = {
+    /**
+     * OK
+     */
+    200: LeaseAgreementReadDto;
+};
+
+export type PostApiTenantPortalAgreementsByIdSignResponse = PostApiTenantPortalAgreementsByIdSignResponses[keyof PostApiTenantPortalAgreementsByIdSignResponses];
 
 export type GetApiTenantsData = {
     body?: never;

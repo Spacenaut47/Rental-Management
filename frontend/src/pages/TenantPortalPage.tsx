@@ -2,13 +2,17 @@ import { useMemo, useState } from "react";
 import Button from "../components/ui/Button";
 import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
+import { useAppSelector } from "../app/hooks";
+import { API_BASE } from "../lib/constants";
 import {
   useCreateTenantMaintenanceMutation,
+  useGetTenantAgreementsQuery,
   useGetTenantLeasesQuery,
   useGetTenantMaintenanceQuery,
   useGetTenantPaymentsQuery,
   useGetTenantProfileQuery,
   useGetTenantRentSummaryQuery,
+  useSignTenantAgreementMutation,
   useUpdateTenantProfileMutation,
 } from "../services/endpoints/tenantPortalApi";
 
@@ -46,8 +50,16 @@ export default function TenantPortalPage() {
   const payments = useGetTenantPaymentsQuery();
   const rent = useGetTenantRentSummaryQuery();
   const maintenance = useGetTenantMaintenanceQuery();
+  const agreements = useGetTenantAgreementsQuery();
+  const [signAgreement, signState] = useSignTenantAgreementMutation();
+  const token = useAppSelector((state) => state.auth.token);
   const [updateProfile, updateState] = useUpdateTenantProfileMutation();
   const [createMaintenance, createState] = useCreateTenantMaintenanceMutation();
+
+  const [signingId, setSigningId] = useState<number | null>(null);
+  const [signerName, setSignerName] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [agreementNotice, setAgreementNotice] = useState<string | null>(null);
 
   const [phoneEdit, setPhoneEdit] = useState<string | null>(null);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
@@ -64,6 +76,38 @@ export default function TenantPortalPage() {
 
   const phone = phoneEdit ?? profile.data?.phone ?? "";
   const unitId = unitEdit || (activeUnits[0] ? String(activeUnits[0].unitId) : "");
+
+  const downloadAgreementPdf = async (agreementId: number) => {
+    const response = await fetch(`${API_BASE}/tenant-portal/agreements/${agreementId}/pdf`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    if (!response.ok) return;
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `lease-agreement-${agreementId}.pdf`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
+  const submitSignature = async (agreementId: number) => {
+    if (!signerName.trim() || !consent) return;
+    setAgreementNotice(null);
+    try {
+      await signAgreement({
+        id: agreementId,
+        signerName: signerName.trim(),
+        consent,
+      }).unwrap();
+      setSigningId(null);
+      setConsent(false);
+      setAgreementNotice("Agreement signed. Thank you — a signed copy is available below.");
+    } catch {
+      // Mutation state renders the error below.
+    }
+  };
 
   const savePhone = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -323,6 +367,132 @@ export default function TenantPortalPage() {
               </table>
             </div>
           ) : null}
+        </div>
+      </section>
+
+      <section className="panel" aria-labelledby="portal-agreements-title">
+        <h2 id="portal-agreements-title" className="panel-title">
+          Lease agreements
+        </h2>
+        <div className="space-y-3 p-5">
+          {agreements.isLoading ? (
+            <p className="text-sm text-muted">Loading agreements...</p>
+          ) : null}
+          {agreements.isError ? (
+            <p role="alert" className="text-sm text-danger-dark">
+              {getErrorMessage(agreements.error, "Agreements could not be loaded.")}
+            </p>
+          ) : null}
+          {agreements.data?.length === 0 ? (
+            <p className="text-sm text-muted">
+              No agreements have been issued for your account yet.
+            </p>
+          ) : null}
+          {agreementNotice ? (
+            <p role="status" className="text-sm text-success-dark">
+              {agreementNotice}
+            </p>
+          ) : null}
+          {(agreements.data ?? []).map((agreement) => (
+            <article key={agreement.id} className="rounded-lg border border-line p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold">
+                  {agreement.propertyName} · Unit {agreement.unitNumber}
+                </h3>
+                <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand-dark">
+                  {agreement.status === "PendingSignature" ? "Pending signature" : agreement.status}
+                </span>
+              </div>
+              <p className="mt-1 text-sm text-muted">
+                Version {agreement.version} · {formatDate(agreement.startDateUtc)} to{" "}
+                {formatDate(agreement.endDateUtc)} · {formatCurrency(agreement.monthlyRent)}
+                /month
+              </p>
+              {agreement.status === "Signed" ? (
+                <p className="mt-2 text-sm text-ink-soft">
+                  Signed by {agreement.tenantSignerName} on{" "}
+                  {agreement.tenantSignedAtUtc ? formatDate(agreement.tenantSignedAtUtc) : "—"}
+                </p>
+              ) : null}
+              {agreement.status === "PendingSignature" ? (
+                <p className="mt-2 text-sm text-warning-dark">
+                  Please review and sign this agreement
+                  {agreement.expiresAtUtc ? ` before ${formatDate(agreement.expiresAtUtc)}` : ""}.
+                </p>
+              ) : null}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="px-2 py-1 text-xs"
+                  aria-label={`Download agreement ${agreement.id} PDF`}
+                  onClick={() => void downloadAgreementPdf(agreement.id)}
+                >
+                  Download PDF
+                </Button>
+                {agreement.status === "PendingSignature" ? (
+                  <Button
+                    type="button"
+                    className="px-2 py-1 text-xs"
+                    aria-label={`Sign agreement ${agreement.id}`}
+                    onClick={() => {
+                      setSigningId(agreement.id);
+                      setSignerName(
+                        profile.data
+                          ? `${profile.data.firstName} ${profile.data.lastName}`.trim()
+                          : "",
+                      );
+                      setConsent(false);
+                    }}
+                  >
+                    Sign agreement
+                  </Button>
+                ) : null}
+              </div>
+              {signingId === agreement.id ? (
+                <form
+                  className="mt-4 space-y-3 border-t border-line pt-4"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void submitSignature(agreement.id);
+                  }}
+                >
+                  <div className="field">
+                    <label htmlFor="agreement-signer-name" className="field-label">
+                      Type your full name to sign
+                    </label>
+                    <input
+                      id="agreement-signer-name"
+                      className="field-input"
+                      value={signerName}
+                      onChange={(event) => setSignerName(event.target.value)}
+                      required
+                    />
+                  </div>
+                  <label className="flex items-start gap-2 text-sm text-ink-soft">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={consent}
+                      onChange={(event) => setConsent(event.target.checked)}
+                    />
+                    <span>
+                      I confirm that I have read and agree to this agreement (version{" "}
+                      {agreement.version}) and that this electronic signature represents my consent.
+                    </span>
+                  </label>
+                  {signState.isError ? (
+                    <p role="alert" className="text-sm text-danger-dark">
+                      {getErrorMessage(signState.error, "The agreement could not be signed.")}
+                    </p>
+                  ) : null}
+                  <Button disabled={signState.isLoading || !signerName.trim() || !consent}>
+                    {signState.isLoading ? "Signing..." : "Sign electronically"}
+                  </Button>
+                </form>
+              ) : null}
+            </article>
+          ))}
         </div>
       </section>
 
