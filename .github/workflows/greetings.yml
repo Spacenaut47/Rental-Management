@@ -11,6 +11,6 @@ jobs:
     steps:
       - uses: actions/first-interaction@v3
         with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          issue-message: "Hi! Thanks for opening an issue."
-          pr-message: "Thanks for contributing. PR will be merged once reviewed, for faster merges please run copilot review on the pr."
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          issue_message: "Hi! Thanks for opening an issue."
+          pr_message: "Thanks for contributing. PR will be merged once reviewed, for faster merges please run copilot review on the pr."
