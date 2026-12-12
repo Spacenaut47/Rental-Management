@@ -1300,7 +1300,10 @@ export type GetApiTenantPortalLeasesResponse = GetApiTenantPortalLeasesResponses
 export type GetApiTenantPortalPaymentsData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        page?: number | string;
+        pageSize?: number | string;
+    };
     url: '/api/tenant-portal/payments';
 };
 
@@ -1332,7 +1335,10 @@ export type GetApiTenantPortalRentSummaryResponse = GetApiTenantPortalRentSummar
 export type GetApiTenantPortalMaintenanceData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        page?: number | string;
+        pageSize?: number | string;
+    };
     url: '/api/tenant-portal/maintenance';
 };
 

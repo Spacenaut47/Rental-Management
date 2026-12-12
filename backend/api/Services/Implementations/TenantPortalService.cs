@@ -21,8 +21,7 @@ public class TenantPortalService : ITenantPortalService
 
     public async Task<TenantPortalProfileDto> GetProfileAsync(int userId)
     {
-        var user = await ResolveUserAsync(userId);
-        var tenant = await ResolveTenantAsync(userId);
+        var (user, tenant) = await ResolveUserAndTenantAsync(userId);
 
         return new TenantPortalProfileDto
         {
@@ -94,11 +93,14 @@ public class TenantPortalService : ITenantPortalService
             .ToListAsync();
     }
 
-    public async Task<IReadOnlyList<TenantPortalPaymentDto>> GetPaymentsAsync(int userId)
+    public async Task<IReadOnlyList<TenantPortalPaymentDto>> GetPaymentsAsync(
+        int userId,
+        int? page = null,
+        int? pageSize = null)
     {
         var tenant = await ResolveTenantAsync(userId);
 
-        return await _uow.GetRepository<Payment>().Query()
+        var query = _uow.GetRepository<Payment>().Query()
             .AsNoTracking()
             .Where(p => p.Lease!.TenantId == tenant.Id)
             .OrderByDescending(p => p.PaidOnUtc)
@@ -113,20 +115,31 @@ public class TenantPortalService : ITenantPortalService
                 Method = p.Method,
                 Reference = p.Reference,
                 Notes = p.Notes
-            })
-            .ToListAsync();
+            });
+
+        return await ApplyPaging(query, page, pageSize).ToListAsync();
     }
 
     public async Task<IReadOnlyList<TenantPortalRentSummaryDto>> GetRentSummaryAsync(int userId)
     {
         var tenant = await ResolveTenantAsync(userId);
         var asOf = DateTime.UtcNow;
+        // Project only the fields the accrual needs instead of materializing
+        // tracked Lease/Unit entities.
         var leases = await _uow.GetRepository<Lease>().Query()
             .AsNoTracking()
-            .Include(l => l.Unit)
             .Where(l => l.TenantId == tenant.Id)
             .OrderByDescending(l => l.StartDateUtc)
             .ThenByDescending(l => l.Id)
+            .Select(l => new
+            {
+                l.Id,
+                l.StartDateUtc,
+                l.EndDateUtc,
+                l.MonthlyRent,
+                l.TerminatedAtUtc,
+                UnitNumber = l.Unit!.UnitNumber
+            })
             .ToListAsync();
 
         var leaseIds = leases.Select(l => l.Id).ToList();
@@ -175,7 +188,7 @@ public class TenantPortalService : ITenantPortalService
             summaries.Add(new TenantPortalRentSummaryDto
             {
                 LeaseId = lease.Id,
-                UnitNumber = lease.Unit?.UnitNumber ?? string.Empty,
+                UnitNumber = lease.UnitNumber,
                 MonthlyRent = lease.MonthlyRent,
                 AsOfUtc = asOf,
                 TotalCharged = result.TotalCharged,
@@ -198,11 +211,14 @@ public class TenantPortalService : ITenantPortalService
         return summaries;
     }
 
-    public async Task<IReadOnlyList<TenantPortalMaintenanceDto>> GetMaintenanceAsync(int userId)
+    public async Task<IReadOnlyList<TenantPortalMaintenanceDto>> GetMaintenanceAsync(
+        int userId,
+        int? page = null,
+        int? pageSize = null)
     {
         var tenant = await ResolveTenantAsync(userId);
 
-        return await _uow.GetRepository<MaintenanceRequest>().Query()
+        var query = _uow.GetRepository<MaintenanceRequest>().Query()
             .AsNoTracking()
             .Where(m => m.TenantId == tenant.Id)
             .OrderByDescending(m => m.CreatedAtUtc)
@@ -220,8 +236,9 @@ public class TenantPortalService : ITenantPortalService
                 Status = m.Status,
                 CreatedAtUtc = m.CreatedAtUtc,
                 UpdatedAtUtc = m.UpdatedAtUtc
-            })
-            .ToListAsync();
+            });
+
+        return await ApplyPaging(query, page, pageSize).ToListAsync();
     }
 
     public async Task<TenantPortalMaintenanceDto> CreateMaintenanceAsync(
@@ -302,11 +319,26 @@ public class TenantPortalService : ITenantPortalService
     }
 
     private async Task<Tenant> ResolveTenantAsync(int userId)
-    {
-        await ResolveUserAsync(userId);
+        => (await ResolveUserAndTenantAsync(userId)).Tenant;
 
-        return await _uow.GetRepository<Tenant>().Query()
+    private async Task<(User User, Tenant Tenant)> ResolveUserAndTenantAsync(int userId)
+    {
+        var user = await ResolveUserAsync(userId);
+
+        var tenant = await _uow.GetRepository<Tenant>().Query()
             .FirstOrDefaultAsync(t => t.UserId == userId)
             ?? throw new UnauthorizedAccessException();
+
+        return (user, tenant);
+    }
+
+    private static IQueryable<T> ApplyPaging<T>(IQueryable<T> query, int? page, int? pageSize)
+    {
+        if (page is null && pageSize is null)
+            return query;
+
+        var effectivePage = Math.Max(1, page ?? 1);
+        var effectivePageSize = Math.Clamp(pageSize ?? 100, 1, 200);
+        return query.Skip((effectivePage - 1) * effectivePageSize).Take(effectivePageSize);
     }
 }

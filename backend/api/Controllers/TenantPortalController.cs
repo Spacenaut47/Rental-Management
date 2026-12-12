@@ -62,10 +62,12 @@ public class TenantPortalController : ControllerBase
 
     [HttpGet("payments")]
     [ProducesResponseType(typeof(IReadOnlyList<TenantPortalPaymentDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<TenantPortalPaymentDto>>> GetPayments()
+    public async Task<ActionResult<IReadOnlyList<TenantPortalPaymentDto>>> GetPayments(
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        return Ok(await _service.GetPaymentsAsync(userId));
+        return Ok(await _service.GetPaymentsAsync(userId, page, pageSize));
     }
 
     [HttpGet("rent-summary")]
@@ -78,10 +80,12 @@ public class TenantPortalController : ControllerBase
 
     [HttpGet("maintenance")]
     [ProducesResponseType(typeof(IReadOnlyList<TenantPortalMaintenanceDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<TenantPortalMaintenanceDto>>> GetMaintenance()
+    public async Task<ActionResult<IReadOnlyList<TenantPortalMaintenanceDto>>> GetMaintenance(
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        return Ok(await _service.GetMaintenanceAsync(userId));
+        return Ok(await _service.GetMaintenanceAsync(userId, page, pageSize));
     }
 
     [HttpPost("maintenance")]

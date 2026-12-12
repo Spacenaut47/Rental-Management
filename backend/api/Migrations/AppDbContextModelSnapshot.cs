@@ -15,7 +15,7 @@ namespace backend.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("backend.Domain.Entities.AuditLog", b =>
                 {
@@ -45,6 +45,10 @@ namespace backend.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AtUtc");
+
+                    b.HasIndex("EntityName", "AtUtc");
 
                     b.ToTable("AuditLogs");
                 });
@@ -89,9 +93,9 @@ namespace backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("UnitId");
+
+                    b.HasIndex("TenantId", "StartDateUtc");
 
                     b.ToTable("Leases");
                 });
@@ -132,9 +136,11 @@ namespace backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId");
-
                     b.HasIndex("UnitId");
+
+                    b.HasIndex("PropertyId", "CreatedAtUtc");
+
+                    b.HasIndex("TenantId", "CreatedAtUtc");
 
                     b.HasIndex("PropertyId", "UnitId", "TenantId");
 
@@ -203,7 +209,9 @@ namespace backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("LeaseId");
+                    b.HasIndex("LeaseId", "PaidOnUtc");
+
+                    b.HasIndex("PaidOnUtc", "Amount");
 
                     b.ToTable("Payments");
                 });
