@@ -10,8 +10,8 @@ const timeFormatter = new Intl.DateTimeFormat("en-US", {
 
 /**
  * Subtle live clock showing the current time in India (IST). Updates every
- * 30 seconds; the time itself stays visible on small screens while the IST
- * label (secondary detail) collapses below the `sm` breakpoint.
+ * 30 seconds; the time itself stays visible on small screens while secondary
+ * details (the icon below 480px, the IST label below `sm`) collapse.
  */
 export default function SiteClock() {
   const [now, setNow] = useState(() => new Date());
@@ -30,7 +30,7 @@ export default function SiteClock() {
       aria-label={`Current time in India: ${time} IST`}
       title={`Current time in India: ${time} IST`}
     >
-      <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <Clock className="hidden h-4 w-4 shrink-0 min-[480px]:block" aria-hidden="true" />
       <time dateTime={now.toISOString()} className="tabular-nums">
         {time}
       </time>
