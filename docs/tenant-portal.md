@@ -132,6 +132,44 @@ email, not the tenant record email. If delivery fails, confirm that account
 address and the delivery configuration, then have the user request a new link.
 Do not ask users to share tokens or passwords.
 
+## Lease agreements and digital signing
+
+Agreements are **generated in the application** from built-in templates and the
+existing lease data — there is no document/template upload and no external
+document-storage or e-signature service.
+
+- Staff (`Manager`/`Admin`) generate a draft from a lease under **Documents**.
+  The snapshot (property, unit, tenant, rent, deposit, dates, due day, terms)
+  is captured at generation; only the snapshot fields are editable, and only
+  while the agreement is a draft. The lease record itself is never modified.
+- **Issue** records the manager's typed signature and starts a signing window
+  (`Agreements:SigningWindowDays`, default 30). Pending agreements past the
+  window become `Expired` and can no longer be signed.
+- Tenants review and sign in their portal: typed full name plus an explicit
+  consent checkbox. The signer identity, timestamps, consent text, document
+  version, and SHA-256 of the final PDF are recorded. Once `Signed`, the
+  content is immutable (further edits/re-signing are rejected); voiding is a
+  lifecycle transition that leaves the bytes untouched.
+- Statuses: `Draft`, `PendingSignature`, `Signed`, `Expired`, `Void`.
+  Renewal generates a new draft (next version) from the lease, preserving all
+  previous agreements and their history.
+- PDFs are stored as blobs in the SQLite database alongside their SHA-256
+  hash, so they share the existing backup/volume story and need no extra
+  infrastructure. Access is enforced by the API: staff endpoints require
+  `StaffAndUp` (mutations `ManagerAndUp`), tenant endpoints resolve ownership
+  from the authenticated account and return 404 for other tenants' documents.
+- Electronic signing here records identity/consent/timestamps for operational
+  workflow purposes; it does **not** by itself claim legal enforceability —
+  obtain legal verification before relying on signed agreements as binding
+  contracts in your jurisdiction.
+
+Endpoints: `GET/POST /api/documents`, `GET /api/documents/{id}`,
+`PUT /api/documents/{id}` (draft only), `POST /api/documents/{id}/issue`,
+`POST /api/documents/{id}/void`, `POST /api/documents/{id}/renew`,
+`GET /api/documents/{id}/pdf`, and tenant-scoped
+`GET /api/tenant-portal/agreements[/{id}[/pdf]]`,
+`POST /api/tenant-portal/agreements/{id}/sign`.
+
 ## Accrued rent rules
 
 The tenant portal reports a deterministic accrual from lease and payment

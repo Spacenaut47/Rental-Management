@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using backend.Dtos.Documents;
 using backend.Dtos.TenantPortal;
 using backend.Security;
 using backend.Services.Interfaces;
@@ -14,19 +15,26 @@ namespace backend.Controllers;
 public class TenantPortalController : ControllerBase
 {
     private readonly ITenantPortalService _service;
+    private readonly ILeaseAgreementService _agreements;
     private readonly IValidator<TenantMaintenanceCreateDto> _maintenanceValidator;
     private readonly IValidator<TenantPortalProfileUpdateDto> _profileValidator;
+    private readonly IValidator<TenantSignAgreementDto> _signValidator;
 
     public TenantPortalController(
         ITenantPortalService service,
+        ILeaseAgreementService agreements,
         IValidator<TenantMaintenanceCreateDto> maintenanceValidator,
-        IValidator<TenantPortalProfileUpdateDto> profileValidator)
+        IValidator<TenantPortalProfileUpdateDto> profileValidator,
+        IValidator<TenantSignAgreementDto> signValidator)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
+        _agreements = agreements ?? throw new ArgumentNullException(nameof(agreements));
         _maintenanceValidator = maintenanceValidator
             ?? throw new ArgumentNullException(nameof(maintenanceValidator));
         _profileValidator = profileValidator
             ?? throw new ArgumentNullException(nameof(profileValidator));
+        _signValidator = signValidator
+            ?? throw new ArgumentNullException(nameof(signValidator));
     }
 
     [HttpGet("profile")]
@@ -102,6 +110,59 @@ public class TenantPortalController : ControllerBase
         var created = await _service.CreateMaintenanceAsync(userId, dto, actor);
 
         return Created($"/api/tenant-portal/maintenance/{created.Id}", created);
+    }
+
+    [HttpGet("agreements")]
+    [ProducesResponseType(typeof(IReadOnlyList<LeaseAgreementReadDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<LeaseAgreementReadDto>>> GetAgreements(
+        [FromQuery] string? status,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        return Ok(await _agreements.GetForTenantAsync(userId, status, cancellationToken));
+    }
+
+    [HttpGet("agreements/{id:int}")]
+    [ProducesResponseType(typeof(LeaseAgreementReadDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<LeaseAgreementReadDto>> GetAgreement(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+
+        var agreement = await _agreements.GetForTenantByIdAsync(userId, id, cancellationToken);
+        return agreement is null ? NotFound() : Ok(agreement);
+    }
+
+    [HttpGet("agreements/{id:int}/pdf")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAgreementPdf(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+
+        var pdf = await _agreements.GetForTenantPdfAsync(userId, id, cancellationToken);
+        return pdf is null
+            ? NotFound()
+            : File(pdf.Value.Content, "application/pdf", pdf.Value.FileName);
+    }
+
+    [HttpPost("agreements/{id:int}/sign")]
+    [ProducesResponseType(typeof(LeaseAgreementReadDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<LeaseAgreementReadDto>> SignAgreement(
+        int id,
+        TenantSignAgreementDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+
+        var validation = await _signValidator.ValidateAsync(dto, cancellationToken);
+        if (!validation.IsValid) return BadRequest(validation.Errors);
+
+        var signed = await _agreements.SignByTenantAsync(userId, id, dto, cancellationToken);
+        return signed is null ? NotFound() : Ok(signed);
     }
 
     private bool TryGetUserId(out int userId)

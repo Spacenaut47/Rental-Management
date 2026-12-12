@@ -18,6 +18,7 @@ import MaintenancePage from "../pages/MaintenancePage";
 import AdminAuditPage from "../pages/AdminAuditPage";
 import TenantPortalPage from "../pages/TenantPortalPage";
 import InvitationsPage from "../pages/InvitationsPage";
+import DocumentsPage from "../pages/DocumentsPage";
 import { useAppSelector } from "../app/hooks";
 import type { Role } from "../types/auth";
 
@@ -109,6 +110,14 @@ export default function Router() {
               element={
                 <ProtectedRoute roles={["Admin", "Manager"]}>
                   <InvitationsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/documents"
+              element={
+                <ProtectedRoute roles={staffRoles}>
+                  <DocumentsPage />
                 </ProtectedRoute>
               }
             />
