@@ -184,7 +184,16 @@ builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddScoped<ITenantInvitationService, TenantInvitationService>();
 builder.Services.AddScoped<ITenantPortalService, TenantPortalService>();
 builder.Services.AddScoped<IAccountRecoveryService, AccountRecoveryService>();
-if (string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:Host"]))
+var emailSinkDirectory = builder.Configuration["Email:TestSinkDirectory"];
+if (!string.IsNullOrWhiteSpace(emailSinkDirectory))
+{
+    if (!builder.Environment.IsDevelopment())
+        throw new InvalidOperationException(
+            "Email:TestSinkDirectory is only supported in the Development environment.");
+
+    builder.Services.AddScoped<IEmailSender, FileEmailSender>();
+}
+else if (string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:Host"]))
     builder.Services.AddScoped<IEmailSender, LoggingEmailSender>();
 else
     builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();

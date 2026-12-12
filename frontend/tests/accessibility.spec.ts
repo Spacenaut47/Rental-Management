@@ -293,6 +293,55 @@ test.describe("Accessibility", () => {
     await expect(page.getByRole("heading", { name: "Properties", exact: true })).toBeVisible();
   });
 
+  test("forgot password page has no serious or critical WCAG violations", async ({ page }) => {
+    await page.goto("/forgot-password");
+    await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+    await expect(page.getByLabel("Username or email")).toBeVisible();
+    await expectNoSeriousViolations(page, "Forgot password page");
+
+    await page.getByLabel("Username or email").fill("nobody@test.local");
+    await page.getByRole("button", { name: "Send reset link" }).click();
+    await expect(
+      page.getByText(/If an account matches, a password reset link has been sent/),
+    ).toBeVisible();
+    await expectNoSeriousViolations(page, "Forgot password confirmation");
+  });
+
+  test("reset password states have no serious or critical WCAG violations", async ({ page }) => {
+    await page.goto("/reset-password");
+    await expect(page.getByText("This reset link is missing a token.")).toBeVisible();
+    await expectNoSeriousViolations(page, "Reset password missing-token state");
+
+    await page.goto("/reset-password?token=test-token");
+    await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
+    await page.getByLabel("New password").fill("short");
+    await expect(page.getByText("Password must be at least 8 characters.")).toBeVisible();
+    await expectNoSeriousViolations(page, "Reset password form with validation issues");
+  });
+
+  test("unavailable invitation state has no serious or critical WCAG violations", async ({
+    page,
+  }) => {
+    await page.goto("/accept-invitation?token=bogus-token");
+    await expect(page.getByRole("heading", { name: "Invitation unavailable" })).toBeVisible();
+    await expectNoSeriousViolations(page, "Accept invitation unavailable state");
+  });
+
+  test("invitations page with an issued link has no serious or critical WCAG violations", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const tenant = await createTenant(request, token);
+
+    await uiLogin(page);
+    await page.goto("/invitations");
+    await page.locator("#invitation-tenant").selectOption(String(tenant.id));
+    await page.getByRole("button", { name: "Send invitation" }).click();
+    await expect(page.getByLabel("Invitation link")).toBeVisible();
+    await expectNoSeriousViolations(page, "Invitations page with issued link panel");
+  });
+
   test("tenants page error state has no serious or critical WCAG violations", async ({ page }) => {
     await uiLogin(page);
     await page.route(/\/api\/tenants(\?.*)?$/, (route) =>
