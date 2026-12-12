@@ -20,6 +20,10 @@ const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 const seriousImpacts = ["serious", "critical"];
 
 async function expectNoSeriousViolations(page: Page, pageName: string) {
+  // Entrance animations (opacity fades) would dilute measured contrast if
+  // axe runs mid-fade. Emulating reduced motion settles every animation to
+  // its final state first, matching what reduced-motion users experience.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const results = await new AxeBuilder({ page }).withTags(wcagTags).analyze();
   const blocking = results.violations.filter((violation) =>
     seriousImpacts.includes(violation.impact ?? ""),

@@ -148,7 +148,7 @@ export default function Dashboard() {
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
+      <div className="animate-rise mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
         <div>
           <h1 className="page-title">Dashboard</h1>
           <p className="mt-1 text-sm text-muted">Welcome! Use the sidebar to navigate.</p>
@@ -158,13 +158,21 @@ export default function Dashboard() {
         </span>
       </div>
 
-      <section aria-label="Workspace summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section
+        aria-label="Workspace summary"
+        className="grid animate-rise gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        style={{ animationDelay: "60ms" }}
+      >
         {stats.map((stat) => (
           <StatCard key={stat.label} {...stat} />
         ))}
       </section>
 
-      <section aria-label="Revenue analytics" className="panel mt-6">
+      <section
+        aria-label="Revenue analytics"
+        className="panel mt-6 animate-rise"
+        style={{ animationDelay: "140ms" }}
+      >
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line p-5">
           <div>
             <h2 className="text-sm font-semibold tracking-wide text-ink-soft">Revenue analytics</h2>
@@ -213,7 +221,7 @@ export default function Dashboard() {
                 </dd>
               </div>
             </dl>
-            <div className="px-5 pb-5">
+            <div className="animate-fade-in px-5 pb-5">
               <RevenueChart points={analytics.revenueTrend.map((point) => Number(point.amount))} />
             </div>
           </>
@@ -222,7 +230,11 @@ export default function Dashboard() {
         )}
       </section>
 
-      <section aria-label="Maintenance status" className="panel mt-6">
+      <section
+        aria-label="Maintenance status"
+        className="panel mt-6 animate-rise"
+        style={{ animationDelay: "220ms" }}
+      >
         <h2 className="panel-title">Maintenance status</h2>
         {analyticsLoading ? (
           <p className="state-loading">Loading maintenance status…</p>
@@ -270,11 +282,12 @@ export default function Dashboard() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {quickLinks.map(({ to, label, description, icon: Icon }) => (
+        {quickLinks.map(({ to, label, description, icon: Icon }, index) => (
           <Link
             key={to}
             to={to}
-            className="panel group flex items-start gap-3 p-4 transition hover:border-brand/40 hover:shadow-md"
+            className="panel group flex animate-rise items-start gap-3 p-4 transition hover:border-brand/40 hover:shadow-md"
+            style={{ animationDelay: `${280 + index * 50}ms` }}
           >
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-dark transition group-hover:bg-brand group-hover:text-white">
               <Icon className="h-5 w-5" aria-hidden="true" />

@@ -206,6 +206,7 @@ export default function PaymentsPage() {
   };
 
   const applyFilter = () => {
+    if (draft.leaseId !== filters.leaseId) clear();
     applyFilters({
       filters: { leaseId: draft.leaseId },
       search: draft.search.trim(),
@@ -345,8 +346,34 @@ export default function PaymentsPage() {
       />
 
       <div className="panel">
-        <h2 className="panel-title">
-          <span>Payments for Lease #{selectedLeaseId}</span>
+        <h2 className="panel-title flex-wrap">
+          <span className="flex flex-wrap items-center gap-2">
+            <label htmlFor="payments-lease-switcher" className="sr-only">
+              Switch lease
+            </label>
+            <select
+              id="payments-lease-switcher"
+              className="field-input w-64 max-w-full"
+              value={selectedLeaseId}
+              disabled={leases.length === 0}
+              onChange={(event) => {
+                clear();
+                applyFilters({
+                  filters: { leaseId: Number(event.target.value) },
+                  search,
+                  sortBy,
+                  sortDir,
+                });
+              }}
+            >
+              {leases.map((lease) => (
+                <option key={lease.id} value={lease.id}>
+                  Lease #{lease.id} — Unit #{lease.unitId} • Tenant #{lease.tenantId}
+                </option>
+              ))}
+            </select>
+            <span>Payments for Lease #{selectedLeaseId}</span>
+          </span>
           <span aria-hidden="true" className="sort-hint text-muted">
             {sortBy === "paidOnUtc" && sortDir === "desc" ? "Newest first" : "Custom order"}
           </span>

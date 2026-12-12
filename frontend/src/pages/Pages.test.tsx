@@ -298,6 +298,29 @@ describe("admin pages", () => {
     await dialogClosed();
   });
 
+  it("switches leases from the payments header without opening filters", async () => {
+    const secondLease = { ...lease, id: 2, unitId: 2, tenantId: 2 };
+    const firstPayment = { ...payment, id: 1, leaseId: 1, reference: "LEASE-ONE" };
+    const secondPayment = { ...payment, id: 2, leaseId: 2, reference: "LEASE-TWO" };
+    stubApi({
+      "/api/payments/lease/1/total": 100,
+      "/api/payments/lease/2/total": 200,
+      "/api/payments/lease/1": paged([firstPayment]),
+      "/api/payments/lease/2": paged([secondPayment]),
+      "/api/payments": paged([firstPayment]),
+      "/api/leases": paged([lease, secondLease]),
+    });
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+
+    expect(await screen.findByText(/LEASE-ONE/)).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Switch lease"), "2");
+
+    expect(await screen.findByText(/LEASE-TWO/)).toBeInTheDocument();
+    expect(screen.queryByText(/LEASE-ONE/)).not.toBeInTheDocument();
+    expect(screen.getByText("Payments for Lease #2")).toBeInTheDocument();
+  });
+
   it("filters, creates, edits, updates and deletes maintenance requests", async () => {
     stubApi({
       "/api/maintenance": paged([maintenance]),
