@@ -46,7 +46,9 @@ jobs:
         run: dotnet build backend/rental-management.slnx --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test backend/tests/RentalManagement.Tests/RentalManagement.Tests.csproj --configuration Release --no-build --verbosity normal
+        run: >-
+          dotnet test backend/tests/RentalManagement.Tests/RentalManagement.Tests.csproj
+          --configuration Release --no-build --verbosity normal
 
       - name: Publish
         run: dotnet publish backend/src/RentalManagement.Api/RentalManagement.Api.csproj --configuration Release --output backend-publish
