@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using RentalManagement.Api.Health;
@@ -183,7 +184,22 @@ builder.Services.AddOpenApi("v1", options =>
     options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
 });
 
-// 8) Controllers
+// 8) Controllers and response compression. Brotli first, gzip fallback;
+// CSV exports are included because spreadsheet exports compress well.
+// HTTPS is enabled because production traffic arrives over HTTPS through
+// the platform proxy (TLS is terminated before Kestrel sees the request).
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.MimeTypes =
+    [
+        "application/json",
+        "application/problem+json",
+        "application/openapi+json",
+        "text/plain",
+        "text/csv"
+    ];
+});
 builder.Services.AddControllers();
 builder.Services
     .AddHealthChecks()
@@ -254,6 +270,7 @@ var app = builder.Build();
 
 // Middleware
 app.UseForwardedHeaders();
+app.UseResponseCompression();
 app.UseRouting();
 app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseMiddleware<ErrorHandlingMiddleware>();

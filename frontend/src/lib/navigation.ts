@@ -20,22 +20,87 @@ export interface NavItem {
   icon: LucideIcon;
   adminOnly?: boolean;
   managerOnly?: boolean;
+  /**
+   * Starts loading the route's lazy chunk (see routes/Router.tsx). Called
+   * on hover/focus of the nav link so the chunk is ready by click time.
+   * The dynamic imports must stay in sync with the lazy() calls in Router.
+   */
+  preload?: () => Promise<unknown>;
 }
 
 export const navigation: NavItem[] = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/properties", label: "Properties", icon: Building2 },
-  { to: "/tenants", label: "Tenants", icon: Users },
-  { to: "/units", label: "Units", icon: DoorOpen },
-  { to: "/leases", label: "Leases", icon: FileText },
-  { to: "/payments", label: "Payments", icon: Wallet },
-  { to: "/maintenance", label: "Maintenance", icon: Wrench },
-  { to: "/documents", label: "Documents", icon: FileSignature },
-  { to: "/invitations", label: "Invitations", icon: Mail, managerOnly: true },
-  { to: "/admin/audit", label: "Audit", icon: ScrollText, adminOnly: true },
+  {
+    to: "/",
+    label: "Dashboard",
+    icon: LayoutDashboard,
+    preload: () => import("../pages/Dashboard"),
+  },
+  {
+    to: "/properties",
+    label: "Properties",
+    icon: Building2,
+    preload: () => import("../pages/PropertiesPage"),
+  },
+  {
+    to: "/tenants",
+    label: "Tenants",
+    icon: Users,
+    preload: () => import("../pages/TenantsPage"),
+  },
+  {
+    to: "/units",
+    label: "Units",
+    icon: DoorOpen,
+    preload: () => import("../pages/UnitsPage"),
+  },
+  {
+    to: "/leases",
+    label: "Leases",
+    icon: FileText,
+    preload: () => import("../pages/LeasesPage"),
+  },
+  {
+    to: "/payments",
+    label: "Payments",
+    icon: Wallet,
+    preload: () => import("../pages/PaymentsPage"),
+  },
+  {
+    to: "/maintenance",
+    label: "Maintenance",
+    icon: Wrench,
+    preload: () => import("../pages/MaintenancePage"),
+  },
+  {
+    to: "/documents",
+    label: "Documents",
+    icon: FileSignature,
+    preload: () => import("../pages/DocumentsPage"),
+  },
+  {
+    to: "/invitations",
+    label: "Invitations",
+    icon: Mail,
+    managerOnly: true,
+    preload: () => import("../pages/InvitationsPage"),
+  },
+  {
+    to: "/admin/audit",
+    label: "Audit",
+    icon: ScrollText,
+    adminOnly: true,
+    preload: () => import("../pages/AdminAuditPage"),
+  },
 ];
 
-export const tenantLinks: NavItem[] = [{ to: "/tenant", label: "My portal", icon: UserRound }];
+export const tenantLinks: NavItem[] = [
+  {
+    to: "/tenant",
+    label: "My portal",
+    icon: UserRound,
+    preload: () => import("../pages/TenantPortalPage"),
+  },
+];
 
 export const workspaceLinks = navigation.filter(
   (item) => !item.adminOnly && !item.managerOnly && item.to !== "/",

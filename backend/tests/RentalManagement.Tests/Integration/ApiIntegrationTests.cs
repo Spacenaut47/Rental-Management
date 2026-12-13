@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -156,6 +157,27 @@ public sealed class ApiIntegrationTests(ApiIntegrationFactory factory)
         Assert.Equal(HttpStatusCode.OK, aliasResponse.StatusCode);
         using var aliasBody = JsonDocument.Parse(await aliasResponse.Content.ReadAsStringAsync(CancellationToken));
         Assert.Equal("Healthy", aliasBody.RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task ResponsesAreCompressed_WhenClientAcceptsEncoding()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/openapi/v1.json");
+        request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
+
+        using var response = await _client.SendAsync(request, CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("gzip", response.Content.Headers.ContentEncoding);
+
+        // The test client does not auto-decompress; unwrap the gzip stream
+        // and confirm the payload is still the OpenAPI document.
+        await using var responseStream = await response.Content.ReadAsStreamAsync(CancellationToken);
+        await using var gzip = new GZipStream(responseStream, CompressionMode.Decompress);
+        using var decompressed = new MemoryStream();
+        await gzip.CopyToAsync(decompressed, CancellationToken);
+        using var body = JsonDocument.Parse(decompressed.ToArray());
+        Assert.True(body.RootElement.TryGetProperty("openapi", out _));
     }
 
     [Fact]
