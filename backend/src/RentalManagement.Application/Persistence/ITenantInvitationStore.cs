@@ -18,7 +18,12 @@ public interface ITenantInvitationStore
         string normalizedEmail,
         DateTime asOfUtc,
         CancellationToken cancellationToken = default);
-    void Add(TenantInvitation invitation);
+
+    /// <summary>
+    /// Adds and saves the invitation, returning false when a database unique
+    /// constraint rejected it (for example a concurrent duplicate token).
+    /// </summary>
+    Task<bool> TryAddAsync(TenantInvitation invitation, CancellationToken cancellationToken = default);
 }
 
 public interface ITenantInvitationQueries

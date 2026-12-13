@@ -20,7 +20,12 @@ public sealed class PortalOptions
     public string BaseUrl { get; set; } = "http://localhost:5173";
 }
 
+public sealed class ExportOptions
+{
+    public int MaxRows { get; set; } = 10_000;
+}
+
 public static class ClaimNames
 {
-    public const string SecurityStamp = "security_stamp";
+    public const string SecurityStamp = "urn:rental-management:security-stamp";
 }

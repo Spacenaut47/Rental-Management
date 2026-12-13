@@ -40,73 +40,80 @@ public class TenantPortalController : ControllerBase
 
     [HttpGet("profile")]
     [ProducesResponseType(typeof(TenantPortalProfileDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<TenantPortalProfileDto>> GetProfile()
+    public async Task<ActionResult<TenantPortalProfileDto>> GetProfile(
+        CancellationToken cancellationToken = default)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        return Ok(await _service.GetProfileAsync(userId));
+        return Ok(await _service.GetProfileAsync(userId, cancellationToken));
     }
 
     [HttpPut("profile")]
     [ProducesResponseType(typeof(TenantPortalProfileDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<TenantPortalProfileDto>> UpdateProfile(
-        TenantPortalProfileUpdateDto dto)
+        TenantPortalProfileUpdateDto dto,
+        CancellationToken cancellationToken = default)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
 
-        var validation = await _profileValidator.ValidateAsync(dto);
+        var validation = await _profileValidator.ValidateAsync(dto, cancellationToken);
         if (!validation.IsValid) return BadRequest(validation.Errors);
 
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        return Ok(await _service.UpdateProfileAsync(userId, dto, actor));
+        return Ok(await _service.UpdateProfileAsync(userId, dto, actor, cancellationToken));
     }
 
     [HttpGet("leases")]
     [ProducesResponseType(typeof(IReadOnlyList<TenantPortalLeaseDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<TenantPortalLeaseDto>>> GetLeases()
+    public async Task<ActionResult<IReadOnlyList<TenantPortalLeaseDto>>> GetLeases(
+        CancellationToken cancellationToken = default)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        return Ok(await _service.GetLeasesAsync(userId));
+        return Ok(await _service.GetLeasesAsync(userId, cancellationToken));
     }
 
     [HttpGet("payments")]
     [ProducesResponseType(typeof(PagedResult<TenantPortalPaymentDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<TenantPortalPaymentDto>>> GetPayments(
-        [FromQuery] PagedQuery paging)
+        [FromQuery] PagedQuery paging,
+        CancellationToken cancellationToken = default)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        return Ok(await _service.GetPaymentsAsync(userId, paging));
+        return Ok(await _service.GetPaymentsAsync(userId, paging, cancellationToken));
     }
 
     [HttpGet("rent-summary")]
     [ProducesResponseType(typeof(IReadOnlyList<TenantPortalRentSummaryDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<TenantPortalRentSummaryDto>>> GetRentSummary()
+    public async Task<ActionResult<IReadOnlyList<TenantPortalRentSummaryDto>>> GetRentSummary(
+        CancellationToken cancellationToken = default)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        return Ok(await _service.GetRentSummaryAsync(userId));
+        return Ok(await _service.GetRentSummaryAsync(userId, cancellationToken));
     }
 
     [HttpGet("maintenance")]
     [ProducesResponseType(typeof(PagedResult<TenantPortalMaintenanceDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<TenantPortalMaintenanceDto>>> GetMaintenance(
-        [FromQuery] PagedQuery paging)
+        [FromQuery] PagedQuery paging,
+        CancellationToken cancellationToken = default)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
-        return Ok(await _service.GetMaintenanceAsync(userId, paging));
+        return Ok(await _service.GetMaintenanceAsync(userId, paging, cancellationToken));
     }
 
     [HttpPost("maintenance")]
     [ProducesResponseType(typeof(TenantPortalMaintenanceDto), StatusCodes.Status201Created)]
     public async Task<ActionResult<TenantPortalMaintenanceDto>> CreateMaintenance(
-        TenantMaintenanceCreateDto dto)
+        TenantMaintenanceCreateDto dto,
+        CancellationToken cancellationToken = default)
     {
         if (!TryGetUserId(out var userId)) return Unauthorized();
 
-        var validation = await _maintenanceValidator.ValidateAsync(dto);
+        var validation = await _maintenanceValidator.ValidateAsync(dto, cancellationToken);
         if (!validation.IsValid) return BadRequest(validation.Errors);
 
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var created = await _service.CreateMaintenanceAsync(userId, dto, actor);
+        var created = await _service.CreateMaintenanceAsync(userId, dto, actor, cancellationToken);
 
         return Created($"/api/tenant-portal/maintenance/{created.Id}", created);
     }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using RentalManagement.Application.Dtos.Exports;
 using RentalManagement.Api.Security;
 using RentalManagement.Application.Common;
@@ -13,9 +14,13 @@ namespace RentalManagement.Api.Controllers;
 public class ExportsController : ControllerBase
 {
     private readonly IExportService _service;
+    private readonly TimeProvider _timeProvider;
 
-    public ExportsController(IExportService service)
-        => _service = service ?? throw new ArgumentNullException(nameof(service));
+    public ExportsController(IExportService service, TimeProvider timeProvider)
+    {
+        _service = service ?? throw new ArgumentNullException(nameof(service));
+        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+    }
 
     [HttpGet("audit")]
     [Authorize(Policy = Policies.AdminOnly)]
@@ -44,7 +49,8 @@ public class ExportsController : ControllerBase
         // Headers must be set before streaming starts; the service returns the
         // same file-name convention for non-HTTP callers.
         var entityKey = ExportEntities.Normalize(entity);
-        var fileName = $"{entityKey}-{DateTime.UtcNow:yyyyMMdd}.csv";
+        var today = _timeProvider.GetUtcNow().UtcDateTime;
+        var fileName = $"{entityKey}-{today.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}.csv";
         Response.ContentType = "text/csv";
         Response.Headers.ContentDisposition = $"attachment; filename=\"{fileName}\"";
 

@@ -1,21 +1,22 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using RentalManagement.Domain.Entities;
-using RentalManagement.Api.Security;
+using Microsoft.IdentityModel.Tokens;
 using RentalManagement.Application.Abstractions;
 using RentalManagement.Application.Contracts;
-using Microsoft.IdentityModel.Tokens;
+using RentalManagement.Domain.Entities;
 
-namespace RentalManagement.Application.Services;
+namespace RentalManagement.Infrastructure.Security;
 
-public class TokenService : ITokenService
+public sealed class TokenService : ITokenService
 {
     private readonly JwtOptions _jwt;
+    private readonly TimeProvider _timeProvider;
 
-    public TokenService(JwtOptions jwtOptions)
+    public TokenService(JwtOptions jwtOptions, TimeProvider timeProvider)
     {
         _jwt = jwtOptions ?? throw new ArgumentNullException(nameof(jwtOptions));
+        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
     }
 
     public (string token, DateTime expiresAtUtc) CreateAccessToken(User user)
@@ -24,7 +25,7 @@ public class TokenService : ITokenService
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.Key));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var expires = DateTime.UtcNow.AddMinutes(_jwt.AccessTokenMinutes);
+        var expires = _timeProvider.GetUtcNow().UtcDateTime.AddMinutes(_jwt.AccessTokenMinutes);
 
         var claims = new List<Claim>
         {

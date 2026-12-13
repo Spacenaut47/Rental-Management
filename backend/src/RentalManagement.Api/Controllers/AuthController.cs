@@ -1,12 +1,9 @@
 using RentalManagement.Application.Dtos.Auth;
-using RentalManagement.Application.Persistence;
-using RentalManagement.Application.Abstractions;
 using RentalManagement.Application.Contracts;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using System.Security.Cryptography;
 using System.Security.Claims;
 
 namespace RentalManagement.Api.Controllers;
@@ -15,26 +12,20 @@ namespace RentalManagement.Api.Controllers;
 [Route("api/[controller]")]
 public class AuthController : ControllerBase
 {
-    private readonly IUnitOfWork _uow;
-    private readonly IPasswordHasher _hasher;
-    private readonly ITokenService _tokenService;
+    private readonly IAuthService _auth;
     private readonly IValidator<LoginRequest> _loginValidator;
     private readonly IValidator<ForgotPasswordRequest> _forgotPasswordValidator;
     private readonly IValidator<ResetPasswordRequest> _resetPasswordValidator;
     private readonly IAccountRecoveryService _recovery;
 
     public AuthController(
-        IUnitOfWork uow,
-        IPasswordHasher hasher,
-        ITokenService tokenService,
+        IAuthService auth,
         IValidator<LoginRequest> loginValidator,
         IValidator<ForgotPasswordRequest> forgotPasswordValidator,
         IValidator<ResetPasswordRequest> resetPasswordValidator,
         IAccountRecoveryService recovery)
     {
-        _uow = uow ?? throw new ArgumentNullException(nameof(uow));
-        _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
-        _tokenService = tokenService ?? throw new ArgumentNullException(nameof(tokenService));
+        _auth = auth ?? throw new ArgumentNullException(nameof(auth));
         _loginValidator = loginValidator ?? throw new ArgumentNullException(nameof(loginValidator));
         _forgotPasswordValidator = forgotPasswordValidator
             ?? throw new ArgumentNullException(nameof(forgotPasswordValidator));
@@ -58,57 +49,22 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
-    public async Task<ActionResult<AuthResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<AuthResponse>> Login(
+        LoginRequest request,
+        CancellationToken cancellationToken)
     {
         var validation = await _loginValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
             return BadRequest(validation.Errors);
 
-        var userRepo = _uow.Users;
-        var normalizedIdentifier = request.UsernameOrEmail.Trim().ToUpperInvariant();
-        var user = (await userRepo.FindAsync(u =>
-                u.NormalizedUsername == normalizedIdentifier || u.NormalizedEmail == normalizedIdentifier,
-                cancellationToken))
-            .FirstOrDefault();
+        var response = await _auth.LoginAsync(
+            request.UsernameOrEmail,
+            request.Password,
+            cancellationToken);
 
-        if (user is null)
-            return Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." });
-
-        if (user.LegacyPasswordHash.Length > 0 || user.LegacyPasswordSalt.Length > 0)
-        {
-            if (!_hasher.VerifyLegacyPassword(
-                    request.Password,
-                    user.LegacyPasswordHash,
-                    user.LegacyPasswordSalt))
-            {
-                return Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." });
-            }
-
-            var upgradedHash = _hasher.HashPassword(request.Password);
-            CryptographicOperations.ZeroMemory(user.LegacyPasswordHash);
-            CryptographicOperations.ZeroMemory(user.LegacyPasswordSalt);
-            user.PasswordHash = upgradedHash;
-            user.LegacyPasswordHash = [];
-            user.LegacyPasswordSalt = [];
-            _uow.Users.Update(user);
-            await _uow.SaveChangesAsync(cancellationToken);
-        }
-        else if (!_hasher.VerifyPassword(request.Password, user.PasswordHash))
-        {
-            return Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." });
-        }
-
-        var (token, expires) = _tokenService.CreateAccessToken(user);
-
-        return Ok(new AuthResponse
-        {
-            AccessToken = token,
-            ExpiresAtUtc = expires,
-            UserId = user.Id,
-            Username = user.Username,
-            Email = user.Email,
-            Role = user.Role
-        });
+        return response is null
+            ? Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." })
+            : Ok(response);
     }
 
     [HttpPost("forgot-password")]
@@ -116,12 +72,14 @@ public class AuthController : ControllerBase
     [EnableRateLimiting("auth")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request)
+    public async Task<IActionResult> ForgotPassword(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken = default)
     {
-        var validation = await _forgotPasswordValidator.ValidateAsync(request);
+        var validation = await _forgotPasswordValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid) return BadRequest(validation.Errors);
 
-        await _recovery.RequestResetAsync(request.EmailOrUsername);
+        await _recovery.RequestResetAsync(request.EmailOrUsername, cancellationToken);
 
         // The same response is returned whether or not an account matched.
         return Accepted(new
@@ -135,12 +93,14 @@ public class AuthController : ControllerBase
     [EnableRateLimiting("auth")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> ResetPassword(ResetPasswordRequest request)
+    public async Task<IActionResult> ResetPassword(
+        ResetPasswordRequest request,
+        CancellationToken cancellationToken = default)
     {
-        var validation = await _resetPasswordValidator.ValidateAsync(request);
+        var validation = await _resetPasswordValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid) return BadRequest(validation.Errors);
 
-        await _recovery.ResetPasswordAsync(request.Token, request.NewPassword);
+        await _recovery.ResetPasswordAsync(request.Token, request.NewPassword, cancellationToken);
         return NoContent();
     }
 
@@ -152,16 +112,9 @@ public class AuthController : ControllerBase
         if (string.IsNullOrWhiteSpace(idClaim) || !int.TryParse(idClaim, out var userId))
             return Unauthorized();
 
-        var user = await _uow.Users.GetByIdAsync(userId, cancellationToken);
+        var user = await _auth.GetCurrentUserAsync(userId, cancellationToken);
         if (user is null) return Unauthorized();
 
-        return Ok(new
-        {
-            user.Id,
-            user.Username,
-            user.Email,
-            user.Role,
-            user.CreatedAt
-        });
+        return Ok(user);
     }
 }

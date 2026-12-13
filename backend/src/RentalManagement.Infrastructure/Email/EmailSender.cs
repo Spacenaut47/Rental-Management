@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Mail;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using RentalManagement.Application.Contracts;
 
-namespace RentalManagement.Application.Services;
+namespace RentalManagement.Infrastructure.Email;
 
 /// <summary>
 /// Development/no-configuration sender. It deliberately logs only routing data,

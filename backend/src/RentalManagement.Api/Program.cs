@@ -1,29 +1,32 @@
-using System.Text;
 using System.Net;
 using System.Security.Claims;
+using System.Text;
 using System.Text.Json;
-using AutoMapper;
-using RentalManagement.Infrastructure.Persistence;
-using RentalManagement.Infrastructure.Persistence;
-using RentalManagement.Api.Health;
-using RentalManagement.Application.Mapping;
-using RentalManagement.Api.Middleware;
-using RentalManagement.Api.OpenApi;
-using RentalManagement.Infrastructure.Persistence;
-using RentalManagement.Application.Persistence;
-using RentalManagement.Application.Abstractions;
-using RentalManagement.Application.Services;
-using RentalManagement.Application.Contracts;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
-using Scalar.AspNetCore;
+using RentalManagement.Api.Health;
+using RentalManagement.Api.Middleware;
+using RentalManagement.Api.OpenApi;
 using RentalManagement.Api.Security;
+using RentalManagement.Api.Workers;
+using RentalManagement.Application.Abstractions;
+using RentalManagement.Application.Contracts;
+using RentalManagement.Application.Mapping;
+using RentalManagement.Application.Persistence;
+using RentalManagement.Application.Services;
+using RentalManagement.Application.Validators.Auth;
+using RentalManagement.Infrastructure.Email;
+using RentalManagement.Infrastructure.Persistence;
+using RentalManagement.Infrastructure.Persistence.Queries;
+using RentalManagement.Infrastructure.Persistence.Stores;
+using RentalManagement.Infrastructure.Security;
+using RentalManagement.Infrastructure.Services;
+using Scalar.AspNetCore;
 using Serilog;
 
 Serilog.Debugging.SelfLog.Enable(Console.Error);
@@ -48,14 +51,36 @@ if (!builder.Environment.IsDevelopment() && jwtOptions.Key.Contains("REPLACE_WIT
 
 // 1) Configuration
 builder.Services.AddSingleton(jwtOptions);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(new AccountRecoveryOptions
+{
+    LifetimeMinutes = builder.Configuration.GetValue("AccountRecovery:LifetimeMinutes", 60)
+});
+builder.Services.AddSingleton(new TenantInvitationOptions
+{
+    LifetimeHours = builder.Configuration.GetValue("TenantInvitations:LifetimeHours", 168)
+});
+builder.Services.AddSingleton(new LeaseAgreementOptions
+{
+    SigningWindowDays = builder.Configuration.GetValue("Agreements:SigningWindowDays", 30)
+});
+builder.Services.AddSingleton(new PortalOptions
+{
+    BaseUrl = builder.Configuration["Email:PortalBaseUrl"] ?? "http://localhost:5173"
+});
+builder.Services.AddSingleton(new ExportOptions
+{
+    MaxRows = builder.Configuration.GetValue("Exports:MaxRows", 10_000)
+});
 
 // 2) DbContext (SQLite)
 builder.Services.AddDbContext<AppDbContext>(opt =>
 {
-    opt.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=app.db;");
+    opt.UseSqlite(
+        builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=app.db;",
+        sqlite => sqlite.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName));
     opt.AddInterceptors(new SqlitePragmaConnectionInterceptor());
 });
-
 
 // 3) AutoMapper
 builder.Services.AddAutoMapper(cfg =>
@@ -64,7 +89,7 @@ builder.Services.AddAutoMapper(cfg =>
 });
 
 // 4) FluentValidation
-builder.Services.AddValidatorsFromAssemblyContaining<RentalManagement.Application.Validators.Auth.RegisterRequestValidator>();
+builder.Services.AddValidatorsFromAssemblyContaining<RegisterRequestValidator>();
 
 // 5) Auth / JWT
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -94,12 +119,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     return;
                 }
 
-                var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                var currentStamp = await db.Users
-                    .AsNoTracking()
-                    .Where(u => u.Id == userId)
-                    .Select(u => u.SecurityStamp)
-                    .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+                var users = context.HttpContext.RequestServices.GetRequiredService<IUserStore>();
+                var currentStamp = await users.GetSecurityStampAsync(
+                    userId,
+                    context.HttpContext.RequestAborted);
 
                 if (currentStamp is null ||
                     !string.Equals(currentStamp, tokenStamp, StringComparison.Ordinal))
@@ -110,8 +133,6 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-
-// ...
 builder.Services.AddAuthorization(options =>
 {
     Policies.AddRolePolicies(options);
@@ -168,24 +189,53 @@ builder.Services
     .AddHealthChecks()
     .AddCheck<LogDatabaseHealthCheck>("logging");
 
-// 9) DI for Repos & Services
+// 9) Persistence ports, security, and application services
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+builder.Services.AddScoped<IPropertyStore, PropertyStore>();
+builder.Services.AddScoped<ITenantStore, TenantStore>();
+builder.Services.AddScoped<IUnitStore, UnitStore>();
+builder.Services.AddScoped<ILeaseStore, LeaseStore>();
+builder.Services.AddScoped<IPaymentStore, PaymentStore>();
+builder.Services.AddScoped<IMaintenanceStore, MaintenanceStore>();
+builder.Services.AddScoped<IUserStore, UserStore>();
+builder.Services.AddScoped<ITenantInvitationStore, TenantInvitationStore>();
+builder.Services.AddScoped<IPasswordResetTokenStore, PasswordResetTokenStore>();
+builder.Services.AddScoped<ILeaseAgreementStore, LeaseAgreementStore>();
+builder.Services.AddScoped<IAuditLogWriter, AuditLogWriter>();
+builder.Services.AddScoped<IAuditLogReader, AuditLogReader>();
+
+builder.Services.AddScoped<IPropertyQueries, PropertyQueries>();
+builder.Services.AddScoped<ITenantQueries, TenantQueries>();
+builder.Services.AddScoped<IUnitQueries, UnitQueries>();
+builder.Services.AddScoped<ILeaseQueries, LeaseQueries>();
+builder.Services.AddScoped<IPaymentQueries, PaymentQueries>();
+builder.Services.AddScoped<IMaintenanceQueries, MaintenanceQueries>();
+builder.Services.AddScoped<ITenantInvitationQueries, TenantInvitationQueries>();
+builder.Services.AddScoped<ILeaseAgreementQueries, LeaseAgreementQueries>();
+builder.Services.AddScoped<ITenantPortalQueries, TenantPortalQueries>();
+
 builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<ITokenService, TokenService>();
+
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IAccountRecoveryService, AccountRecoveryService>();
 builder.Services.AddScoped<IPropertyService, PropertyService>();
-builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<IUnitService, UnitService>();
 builder.Services.AddScoped<ITenantService, TenantService>();
 builder.Services.AddScoped<ILeaseService, LeaseService>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
-builder.Services.AddScoped<IDashboardService, DashboardService>();
-builder.Services.AddScoped<ISearchService, SearchService>();
-builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddScoped<ITenantInvitationService, TenantInvitationService>();
 builder.Services.AddScoped<ITenantPortalService, TenantPortalService>();
 builder.Services.AddScoped<ILeaseAgreementService, LeaseAgreementService>();
-builder.Services.AddScoped<IAccountRecoveryService, AccountRecoveryService>();
+builder.Services.AddScoped<ILeaseAgreementExpiryProcessor, LeaseAgreementExpiryProcessor>();
+
+builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<ISearchService, SearchService>();
+builder.Services.AddScoped<IExportService, ExportService>();
+
+builder.Services.AddHostedService<LeaseAgreementExpiryWorker>();
+
 var emailSinkDirectory = builder.Configuration["Email:TestSinkDirectory"];
 if (!string.IsNullOrWhiteSpace(emailSinkDirectory))
 {

@@ -34,20 +34,22 @@ public class TenantInvitationsController : ControllerBase
     [ProducesResponseType(typeof(PagedResult<TenantInvitationReadDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<TenantInvitationReadDto>>> GetAll(
         [FromQuery] PagedQuery paging,
-        [FromQuery] int? tenantId)
-        => Ok(await _service.GetAllAsync(paging, tenantId));
+        [FromQuery] int? tenantId,
+        CancellationToken cancellationToken = default)
+        => Ok(await _service.GetAllAsync(paging, tenantId, cancellationToken));
 
     [HttpPost]
     [Authorize(Policy = Policies.ManagerAndUp)]
     [ProducesResponseType(typeof(TenantInvitationCreatedDto), StatusCodes.Status201Created)]
     public async Task<ActionResult<TenantInvitationCreatedDto>> Create(
-        TenantInvitationCreateDto dto)
+        TenantInvitationCreateDto dto,
+        CancellationToken cancellationToken = default)
     {
-        var validation = await _createValidator.ValidateAsync(dto);
+        var validation = await _createValidator.ValidateAsync(dto, cancellationToken);
         if (!validation.IsValid) return BadRequest(validation.Errors);
 
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var created = await _service.CreateAsync(dto.TenantId, actor);
+        var created = await _service.CreateAsync(dto.TenantId, actor, cancellationToken);
 
         return CreatedAtAction(nameof(GetAll), new { tenantId = created.TenantId }, created);
     }
@@ -55,19 +57,21 @@ public class TenantInvitationsController : ControllerBase
     [HttpPost("{id:int}/resend")]
     [Authorize(Policy = Policies.ManagerAndUp)]
     [ProducesResponseType(typeof(TenantInvitationCreatedDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<TenantInvitationCreatedDto>> Resend(int id)
+    public async Task<ActionResult<TenantInvitationCreatedDto>> Resend(
+        int id,
+        CancellationToken cancellationToken = default)
     {
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var resent = await _service.ResendAsync(id, actor);
+        var resent = await _service.ResendAsync(id, actor, cancellationToken);
         return resent is null ? NotFound() : Ok(resent);
     }
 
     [HttpPost("{id:int}/revoke")]
     [Authorize(Policy = Policies.ManagerAndUp)]
-    public async Task<IActionResult> Revoke(int id)
+    public async Task<IActionResult> Revoke(int id, CancellationToken cancellationToken = default)
     {
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        return await _service.RevokeAsync(id, actor) ? NoContent() : NotFound();
+        return await _service.RevokeAsync(id, actor, cancellationToken) ? NoContent() : NotFound();
     }
 
     [HttpGet("validate")]
@@ -76,9 +80,10 @@ public class TenantInvitationsController : ControllerBase
     [ProducesResponseType(typeof(TenantInvitationValidationDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<TenantInvitationValidationDto>> Validate(
-        [FromQuery] string token)
+        [FromQuery] string token,
+        CancellationToken cancellationToken = default)
     {
-        var result = await _service.ValidateAsync(token);
+        var result = await _service.ValidateAsync(token, cancellationToken);
         return result is null
             ? BadRequest(new { message = "Invitation is invalid or has expired." })
             : Ok(result);
@@ -88,11 +93,13 @@ public class TenantInvitationsController : ControllerBase
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
-    public async Task<ActionResult<AuthResponse>> Accept(TenantInvitationAcceptDto dto)
+    public async Task<ActionResult<AuthResponse>> Accept(
+        TenantInvitationAcceptDto dto,
+        CancellationToken cancellationToken = default)
     {
-        var validation = await _acceptValidator.ValidateAsync(dto);
+        var validation = await _acceptValidator.ValidateAsync(dto, cancellationToken);
         if (!validation.IsValid) return BadRequest(validation.Errors);
 
-        return Ok(await _service.AcceptAsync(dto));
+        return Ok(await _service.AcceptAsync(dto, cancellationToken));
     }
 }
