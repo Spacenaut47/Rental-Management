@@ -6,8 +6,8 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "build backend",
-      "program": "${workspaceFolder}/backend/api/bin/Debug/net10.0/backend.dll",
-      "cwd": "${workspaceFolder}/backend/api",
+      "program": "${workspaceFolder}/backend/src/RentalManagement.Api/bin/Debug/net10.0/RentalManagement.Api.dll",
+      "cwd": "${workspaceFolder}/backend/src/RentalManagement.Api",
       "console": "integratedTerminal",
       "stopAtEntry": false,
       "env": {

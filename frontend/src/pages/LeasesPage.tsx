@@ -30,6 +30,21 @@ import { useDeepLinkEditor } from "../hooks/useDeepLinkEditor";
 import useListState from "../hooks/useListState";
 import { useSelection } from "../hooks/useSelection";
 
+/**
+ * Badge derives from the persisted flag plus the date window, so toggling a
+ * future or expired lease visibly changes the badge on every toggle instead
+ * of staying "Inactive" while the button flips.
+ */
+function leaseStatusBadge(lease: Lease): { label: string; className: string } {
+  if (!lease.storedIsActive) return { label: "Inactive", className: "status-inactive" };
+  const now = Date.now();
+  if (now < new Date(lease.startDateUtc).getTime())
+    return { label: "Scheduled", className: "status-inactive" };
+  if (now >= new Date(lease.endDateUtc).getTime())
+    return { label: "Expired", className: "status-inactive" };
+  return { label: "Active", className: "status-active" };
+}
+
 const emptyForm: LeaseCreate = {
   unitId: 0,
   tenantId: 0,
@@ -397,52 +412,51 @@ export default function LeasesPage() {
           <p className="state-error">Failed to load leases.</p>
         ) : (
           <ul className="list">
-            {leases.map((lease) => (
-              <li key={lease.id} className="list-row">
-                <input
-                  type="checkbox"
-                  aria-label={`Select lease ${lease.id}`}
-                  checked={selected.has(lease.id)}
-                  onChange={() => toggle(lease.id)}
-                  className="shrink-0"
-                />
-                <RowEditButton label={`Edit lease ${lease.id}`} onClick={() => openEdit(lease)}>
-                  <span className="row-title block">
-                    Lease #{lease.id} — Unit #{lease.unitId} • Tenant {tenantName(lease.tenantId)}
-                  </span>
-                  <span className="row-meta block">
-                    {new Date(lease.startDateUtc).toLocaleDateString()} →{" "}
-                    {new Date(lease.endDateUtc).toLocaleDateString()} •{" "}
-                    {formatCurrency(lease.monthlyRent)} rent •{" "}
-                    {formatCurrency(lease.securityDeposit)} deposit •{" "}
-                    <span
-                      className={`status-badge ${lease.isActive ? "status-active" : "status-inactive"}`}
-                    >
-                      {lease.isActive ? "Active" : "Inactive"}
+            {leases.map((lease) => {
+              const status = leaseStatusBadge(lease);
+              return (
+                <li key={lease.id} className="list-row">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select lease ${lease.id}`}
+                    checked={selected.has(lease.id)}
+                    onChange={() => toggle(lease.id)}
+                    className="shrink-0"
+                  />
+                  <RowEditButton label={`Edit lease ${lease.id}`} onClick={() => openEdit(lease)}>
+                    <span className="row-title block">
+                      Lease #{lease.id} — Unit #{lease.unitId} • Tenant {tenantName(lease.tenantId)}
                     </span>
-                  </span>
-                </RowEditButton>
-                {canToggle && (
-                  <button
-                    type="button"
-                    aria-label={`${lease.storedIsActive ? "Deactivate" : "Activate"} lease ${lease.id}`}
-                    onClick={() => void toggleActive(lease)}
-                    className="row-action-brand"
-                  >
-                    {lease.storedIsActive ? "Deactivate" : "Activate"}
-                  </button>
-                )}
-                <RoleGate allow={["Admin"]}>
-                  <button
-                    aria-label={`Delete lease ${lease.id}`}
-                    onClick={() => setConfirmId(lease.id)}
-                    className="row-action"
-                  >
-                    Delete
-                  </button>
-                </RoleGate>
-              </li>
-            ))}
+                    <span className="row-meta block">
+                      {new Date(lease.startDateUtc).toLocaleDateString()} →{" "}
+                      {new Date(lease.endDateUtc).toLocaleDateString()} •{" "}
+                      {formatCurrency(lease.monthlyRent)} rent •{" "}
+                      {formatCurrency(lease.securityDeposit)} deposit •{" "}
+                      <span className={`status-badge ${status.className}`}>{status.label}</span>
+                    </span>
+                  </RowEditButton>
+                  {canToggle && (
+                    <button
+                      type="button"
+                      aria-label={`${lease.storedIsActive ? "Deactivate" : "Activate"} lease ${lease.id}`}
+                      onClick={() => void toggleActive(lease)}
+                      className="row-action-brand"
+                    >
+                      {lease.storedIsActive ? "Deactivate" : "Activate"}
+                    </button>
+                  )}
+                  <RoleGate allow={["Admin"]}>
+                    <button
+                      aria-label={`Delete lease ${lease.id}`}
+                      onClick={() => setConfirmId(lease.id)}
+                      className="row-action"
+                    >
+                      Delete
+                    </button>
+                  </RoleGate>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

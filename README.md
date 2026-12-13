@@ -275,7 +275,7 @@ npm ci
 npm run dev
 
 # Backend only
-dotnet run --project backend/api/backend.csproj --urls http://127.0.0.1:5180
+dotnet run --project backend/src/RentalManagement.Api/RentalManagement.Api.csproj --urls http://127.0.0.1:5180
 ```
 
 Vite runs on `http://127.0.0.1:5173` and proxies `/api` to the backend.

@@ -7,7 +7,7 @@ const openApiUrl = "http://127.0.0.1:5180/openapi/v1.json";
 const backendArgs = [
   "run",
   "--project",
-  "../backend/api/backend.csproj",
+  "../backend/src/RentalManagement.Api/RentalManagement.Api.csproj",
   "--urls",
   "http://127.0.0.1:5180",
 ];

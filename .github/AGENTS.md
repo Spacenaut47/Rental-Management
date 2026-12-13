@@ -5,10 +5,16 @@ user's request first, preserve unrelated work, and keep each change focused.
 
 ## Repository map
 
-- `backend/api` — ASP.NET Core 10 API, controllers, DTOs, validation, services,
-  repositories, EF Core data access, SQLite configuration, and OpenAPI.
-- `backend/tests` — .NET unit and integration tests.
-- `backend/rental-management.slnx` — API and test projects.
+- `backend/src/RentalManagement.Api` - ASP.NET Core 10 composition root:
+  controllers, startup/DI, auth handlers, and background workers.
+- `backend/src/RentalManagement.Application` - use-case services, DTOs,
+  validators, mapping, and persistence ports (no EF Core/ASP.NET Core types).
+- `backend/src/RentalManagement.Domain` - entities and enums only.
+- `backend/src/RentalManagement.Infrastructure` - EF Core/SQLite persistence
+  (stores, queries, migrations), security, email, PDF, and export services.
+- `backend/tests/RentalManagement.Tests` - .NET unit and integration tests,
+  including architecture tests enforcing the layer dependencies.
+- `backend/rental-management.slnx` - all backend and test projects.
 - `backend/Directory.Packages.props` — centrally managed NuGet package versions.
 - `frontend/src` — React + TypeScript application, Redux Toolkit store, RTK
   Query services, pages (including the tenant portal and documents), shared
@@ -60,9 +66,12 @@ user's request first, preserve unrelated work, and keep each change focused.
 - The browser calls the frontend, which uses RTK Query for API requests. The
   default API base is `/api` (`VITE_API_BASE` can override it). Vite proxies
   this path in development; Nginx does so in the Docker Compose deployment.
-- Backend requests flow through controllers, DTO validation, services, and
-  repositories/EF Core to SQLite. Keep business rules out of controllers and
-  preserve the existing service and repository patterns.
+- Backend requests flow through controllers, DTO validation, Application
+  command services, focused store/query ports, and Infrastructure EF Core
+  implementations to SQLite. Keep business rules out of controllers, keep
+  Application free of EF Core/SQLite/ASP.NET Core types, and keep GET-class
+  query paths free of maturing mutations — use-case commands run inside
+  explicit `IUnitOfWork` transactions.
 - Enforce authentication and authorization on the API. Frontend route guards
   and role-based UI improve navigation but are not security boundaries.
 - Keep API contracts, generated client types, and tests aligned. When changing

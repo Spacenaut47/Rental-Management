@@ -90,7 +90,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: backend/api/Dockerfile
+          file: backend/src/RentalManagement.Api/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

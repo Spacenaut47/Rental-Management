@@ -46,10 +46,10 @@ jobs:
         run: dotnet build backend/rental-management.slnx --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test backend/tests/backend.Tests.csproj --configuration Release --no-build --verbosity normal
+        run: dotnet test backend/tests/RentalManagement.Tests/RentalManagement.Tests.csproj --configuration Release --no-build --verbosity normal
 
       - name: Publish
-        run: dotnet publish backend/api/backend.csproj --configuration Release --output backend-publish
+        run: dotnet publish backend/src/RentalManagement.Api/RentalManagement.Api.csproj --configuration Release --output backend-publish
 
       - name: Smoke test published API
         working-directory: backend-publish
@@ -57,7 +57,7 @@ jobs:
           ASPNETCORE_ENVIRONMENT=Development \
           ConnectionStrings__DefaultConnection="Data Source=backend-smoke.db;" \
           Serilog__WriteTo__1__Args__sqliteDbPath="/tmp/backend-smoke-logs.db" \
-            dotnet backend.dll --urls http://127.0.0.1:5181 > backend-smoke.log 2>&1 &
+            dotnet RentalManagement.Api.dll --urls http://127.0.0.1:5181 > backend-smoke.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           attempt=1

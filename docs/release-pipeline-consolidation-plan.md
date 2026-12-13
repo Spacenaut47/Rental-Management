@@ -230,7 +230,7 @@ Published GHCR digests are **not** scanned here.
 
 ### Docker
 
-#### `backend/api/Dockerfile`
+#### `backend/src/RentalManagement.Api/Dockerfile`
 
 ```dockerfile
 mcr.microsoft.com/dotnet/sdk:10.0
@@ -239,7 +239,7 @@ mcr.microsoft.com/dotnet/aspnet:10.0
 - restore + publish
 - `ASPNETCORE_URLS=http://+:80`
 - `EXPOSE 80`
-- `dotnet backend.dll`
+- `dotnet RentalManagement.Api.dll`
 - no non-root `USER`
 - no `HEALTHCHECK`
 - SQLite is runtime-mounted `/data`
@@ -336,7 +336,7 @@ frontend
 ```yaml
 image: rental-management-api:local
 context: .
-dockerfile: backend/api/Dockerfile
+dockerfile: backend/src/RentalManagement.Api/Dockerfile
 ASPNETCORE_ENVIRONMENT: Production
 ConnectionStrings__DefaultConnection: Data Source=/data/app.db;
 Serilog__WriteTo__1__Args__sqliteDbPath: /logs/logs.db
@@ -1020,11 +1020,11 @@ Test shipped `node:26-alpine` vs tested `node:26-bookworm`.
 - Keep `try_files`.
 - Non-root Nginx + `tmpfs` + read-only root FS + healthcheck.
 
-### `backend/api/Dockerfile`
+### `backend/src/RentalManagement.Api/Dockerfile`
 
 - `dotnet restore`, `dotnet publish --no-restore`.
 - BuildKit cache mounts for `/root/.nuget`.
-- `dotnet restore` uses `backend/Directory.Packages.props`, `Directory.Build.props`, `backend.csproj`; shared project metadata must remain included in `.dockerignore` exceptions.
+- `dotnet restore` uses `backend/Directory.Packages.props`, `Directory.Build.props`, and the four `RentalManagement.*.csproj` files under `backend/src`; shared project metadata must remain included in `.dockerignore` exceptions.
 - Keep repo-root context because shared `backend/` files.
 - Pin SDK + runtime; match `global.json`.
 - `$APP_UID` + volume permissions.
