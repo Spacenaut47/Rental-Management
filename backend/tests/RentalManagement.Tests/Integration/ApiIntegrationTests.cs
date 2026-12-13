@@ -149,6 +149,13 @@ public sealed class ApiIntegrationTests(ApiIntegrationFactory factory)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
         Assert.Equal("Healthy", body.RootElement.GetProperty("status").GetString());
+
+        // /health is an alias with identical semantics for generic probes.
+        using var aliasResponse = await _client.GetAsync("/health", CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, aliasResponse.StatusCode);
+        using var aliasBody = JsonDocument.Parse(await aliasResponse.Content.ReadAsStringAsync(CancellationToken));
+        Assert.Equal("Healthy", aliasBody.RootElement.GetProperty("status").GetString());
     }
 
     [Fact]
