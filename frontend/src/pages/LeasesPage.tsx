@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  leasesApi,
   useListLeasesQuery,
   useGetLeaseQuery,
   useCreateLeaseMutation,
@@ -35,6 +36,15 @@ import { useSelection } from "../hooks/useSelection";
  * future or expired lease visibly changes the badge on every toggle instead
  * of staying "Inactive" while the button flips.
  */
+function flipStoredActive(lease: Lease): void {
+  lease.storedIsActive = !lease.storedIsActive;
+  const now = Date.now();
+  lease.isActive =
+    lease.storedIsActive &&
+    new Date(lease.startDateUtc).getTime() <= now &&
+    now < new Date(lease.endDateUtc).getTime();
+}
+
 function leaseStatusBadge(lease: Lease): { label: string; className: string } {
   if (!lease.storedIsActive) return { label: "Inactive", className: "status-inactive" };
   const now = Date.now();
@@ -320,12 +330,29 @@ export default function LeasesPage() {
   };
 
   const toggleActive = async (lease: Lease) => {
+    // Optimistic: flip the cached lease immediately (badge and button both
+    // derive from storedIsActive), then roll back if the server rejects.
+    // The mutation's tag invalidation refetches the authoritative value.
+    const patches = [
+      dispatch(
+        leasesApi.util.updateQueryData("listLeases", listParams, (draft) => {
+          const cached = draft.items.find((item) => item.id === lease.id);
+          if (cached) flipStoredActive(cached);
+        }),
+      ),
+      dispatch(
+        leasesApi.util.updateQueryData("getLease", lease.id, (draft) => {
+          flipStoredActive(draft);
+        }),
+      ),
+    ];
     try {
       const updated = await toggleLeaseActive(lease.id).unwrap();
       dispatch(
         toastAdded(updated.storedIsActive ? "lease activated" : "lease deactivated", "success"),
       );
     } catch (err) {
+      patches.forEach((patch) => patch.undo());
       dispatch(toastAdded(getErrorMessage(err, "Failed to update lease."), "error"));
     }
   };

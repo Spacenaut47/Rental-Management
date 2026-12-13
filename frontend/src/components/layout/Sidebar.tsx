@@ -6,10 +6,12 @@ import { useAppSelector } from "../../app/hooks";
 function NavItems({ items }: { items: NavItem[] }) {
   return (
     <nav className="space-y-1 p-3">
-      {items.map(({ to, label, icon: Icon }) => (
+      {items.map(({ to, label, icon: Icon, preload }) => (
         <NavLink
           key={to}
           to={to}
+          onMouseEnter={() => void preload?.()}
+          onFocus={() => void preload?.()}
           className={({ isActive }) =>
             `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
               isActive
