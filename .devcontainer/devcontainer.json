@@ -15,7 +15,7 @@
       "label": "API"
     }
   },
-  "postCreateCommand": "dotnet restore backend/rental-management.sln && npm ci --prefix frontend",
+  "postCreateCommand": "dotnet restore backend/rental-management.slnx && npm ci --prefix frontend",
   "customizations": {
     "vscode": {
       "extensions": [

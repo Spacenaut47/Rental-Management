@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>RentalManagement.Tests</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <UseMicrosoftTestingPlatformV2>true</UseMicrosoftTestingPlatformV2>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
+    <PackageReference Include="Moq" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\RentalManagement.Api\RentalManagement.Api.csproj" />
+    <ProjectReference Include="..\..\src\RentalManagement.Application\RentalManagement.Application.csproj" />
+    <ProjectReference Include="..\..\src\RentalManagement.Domain\RentalManagement.Domain.csproj" />
+    <ProjectReference Include="..\..\src\RentalManagement.Infrastructure\RentalManagement.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

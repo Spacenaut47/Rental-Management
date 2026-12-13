@@ -516,8 +516,9 @@ describe("list URL state and bulk actions", () => {
 
   it("toggles a future lease from its stored flag, not the computed window flag", async () => {
     // Regression: isActive is computed from the date window, so a future
-    // lease that is stored-active reports isActive=false. The toggle must
-    // read storedIsActive, otherwise it re-sends `true` forever.
+    // lease that is stored-active reports isActive=false. The toggle (and
+    // the badge) must read storedIsActive, otherwise the button re-sends
+    // `true` forever and the badge never changes.
     const futureLease = {
       ...lease,
       startDateUtc: "2099-01-01T00:00:00Z",
@@ -525,12 +526,32 @@ describe("list URL state and bulk actions", () => {
       isActive: false,
       storedIsActive: true,
     };
-    const fetchMock = stubApi({
-      "/api/leases": paged([futureLease]),
-      "/api/tenants": paged([tenant]),
-      "/api/units": paged([unit]),
+    let stored = true;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const parsed = new URL(raw, "http://localhost");
+      const url = parsed.pathname + parsed.search;
+      const json = (body: unknown) =>
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      if (url.startsWith("/api/leases/1/toggle-active")) {
+        stored = false;
+        return json({ ...futureLease, storedIsActive: stored });
+      }
+      if (url.startsWith("/api/leases"))
+        return json(paged([{ ...futureLease, storedIsActive: stored }]));
+      if (url.startsWith("/api/tenants")) return json(paged([tenant]));
+      if (url.startsWith("/api/units")) return json(paged([unit]));
+      return new Response(JSON.stringify({ message: "Not found" }), { status: 404 });
     });
+    vi.stubGlobal("fetch", fetchMock);
     const { user, store } = renderWithProviders(<LeasesPage />, { auth: authState("Admin") });
+
+    // Stored-active but not yet started: badge says Scheduled, not Inactive.
+    expect(await screen.findByText("Scheduled")).toBeInTheDocument();
+    expect(screen.queryByText("Active")).not.toBeInTheDocument();
 
     await user.click(await screen.findByRole("button", { name: "Deactivate lease 1" }));
 
@@ -542,12 +563,35 @@ describe("list URL state and bulk actions", () => {
       ).toBe(true);
     });
 
+    // The badge visibly changes after the toggle.
+    expect(await screen.findByText("Inactive")).toBeInTheDocument();
+    expect(screen.queryByText("Scheduled")).not.toBeInTheDocument();
+
     const toggle = fetchMock.mock.calls.find(
       ([input]) =>
         (input as Request).method === "POST" &&
         requestUrl(input).includes("/api/leases/1/toggle-active"),
     );
     expect(toggle).toBeDefined();
+  });
+
+  it("shows an expired badge for a stored-active lease past its end date", async () => {
+    const expiredLease = {
+      ...lease,
+      startDateUtc: "2020-01-01T00:00:00Z",
+      endDateUtc: "2020-12-31T00:00:00Z",
+      isActive: false,
+      storedIsActive: true,
+    };
+    stubApi({
+      "/api/leases": paged([expiredLease]),
+      "/api/tenants": paged([tenant]),
+      "/api/units": paged([unit]),
+    });
+    renderWithProviders(<LeasesPage />, { auth: authState("Admin") });
+
+    expect(await screen.findByText("Expired")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Deactivate lease 1" })).toBeInTheDocument();
   });
 
   it("exports the current list as CSV", async () => {
