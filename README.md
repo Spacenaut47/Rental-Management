@@ -234,7 +234,7 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 - Operational logs are also written to SQLite, but in the separate `logs.db` database through the Serilog sink. This database is not managed by EF Core and does not share business tables.
 - Serilog retains logs for 30 days and caps the log database at 2 GiB; if it reaches the cap, database sink writes stop while console JSON output remains enabled.
 - Docker Compose overrides the log database path to `/logs/logs.db` and persists it in the separate `rental-logs` named volume.
-- `GET /health/logging` reports whether the SQLite log database is readable and returns a degraded status when it reaches 80% of the configured cap.
+- `GET /health/logging` (alias: `GET /health`) reports whether the SQLite log database is readable and returns a degraded status when it reaches 80% of the configured cap.
 - On startup, the application seeds default data including an admin account and sample records.
 - Entities include `User`, `Property`, `Unit`, `Tenant`, `Lease`, `Payment`, `MaintenanceRequest`, `TenantInvitation`, `PasswordResetToken`, and `LeaseAgreement` (generated PDFs stored as blobs with their SHA-256 hash).
 - SQLite runs in WAL mode with a 5s busy timeout (EF Core provider defaults plus a connection interceptor), and query indexes cover the dashboard, payment-history, lease, maintenance, audit, and agreement access patterns. Avoid loading unnecessary columns (for example, agreement metadata reads exclude the PDF blob).
