@@ -8,6 +8,7 @@ using RentalManagement.Domain.Entities;
 using RentalManagement.Domain.Enums;
 using RentalManagement.Application.Abstractions;
 using RentalManagement.Application.Contracts;
+using RentalManagement.Infrastructure.Security;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -68,9 +69,23 @@ public sealed class ApiIntegrationFactory : WebApplicationFactory<Program>
 
             foreach (var path in databasePaths)
             {
-                if (File.Exists(path))
+                // The Serilog SQLite sink may still be flushing during
+                // shutdown; retry briefly instead of failing class cleanup
+                // when Windows reports the file as locked.
+                for (var attempt = 0; attempt < 20 && File.Exists(path); attempt++)
                 {
-                    File.Delete(path);
+                    try
+                    {
+                        File.Delete(path);
+                    }
+                    catch (IOException)
+                    {
+                        Thread.Sleep(50);
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        Thread.Sleep(50);
+                    }
                 }
             }
         }

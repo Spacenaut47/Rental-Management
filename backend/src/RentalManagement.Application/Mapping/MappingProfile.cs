@@ -20,9 +20,7 @@ public class MappingProfile : Profile
         CreateMap<PropertyUpdateDto, Property>();
 
         // Units
-        CreateMap<Unit, UnitReadDto>()
-            .ForMember(d => d.IsOccupied, o => o.MapFrom(s =>
-                s.Leases.Any(l => l.IsActive && l.StartDateUtc <= DateTime.UtcNow && l.EndDateUtc > DateTime.UtcNow)));
+        CreateMap<Unit, UnitReadDto>();
         CreateMap<UnitCreateDto, Unit>().ForMember(d => d.IsOccupied, o => o.Ignore());
         CreateMap<UnitUpdateDto, Unit>().ForMember(d => d.IsOccupied, o => o.Ignore());
 
@@ -33,8 +31,6 @@ public class MappingProfile : Profile
 
         // Leases
         CreateMap<Lease, LeaseReadDto>()
-            .ForMember(d => d.IsActive, o => o.MapFrom(s =>
-                s.IsActive && s.StartDateUtc <= DateTime.UtcNow && s.EndDateUtc > DateTime.UtcNow))
             .ForMember(d => d.StoredIsActive, o => o.MapFrom(s => s.IsActive));
         CreateMap<LeaseCreateDto, Lease>();
         CreateMap<LeaseUpdateDto, Lease>();

@@ -1,25 +1,19 @@
-using RentalManagement.Infrastructure.Persistence;
-using RentalManagement.Domain.Entities;
-using RentalManagement.Infrastructure.Persistence;
-using RentalManagement.Application.Persistence;
-using RentalManagement.Application.Services;
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
-using Moq;
+using RentalManagement.Domain.Entities;
+using RentalManagement.Infrastructure.Services;
 using Xunit;
 
 namespace RentalManagement.Tests.Services;
 
 public class SearchServiceUnitTests
 {
-    private readonly Mock<IUnitOfWork> _uow = new();
-
     [Fact]
     public async Task SearchAsync_FindsAllEntityTypes_WithExactHrefs()
     {
-        var db = CreateContext(nameof(SearchAsync_FindsAllEntityTypes_WithExactHrefs));
-        var now = DateTime.UtcNow;
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var db = database.Db;
+        var now = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
+
         db.Properties.Add(new Property
         {
             Id = 1,
@@ -60,8 +54,7 @@ public class SearchServiceUnitTests
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         db.ChangeTracker.Clear();
 
-        SetupRepositories(db);
-        var results = await new SearchService(_uow.Object)
+        var results = await new SearchService(db)
             .SearchAsync("alpha", TestContext.Current.CancellationToken);
 
         results.Should().HaveCount(5);
@@ -81,8 +74,10 @@ public class SearchServiceUnitTests
     [Fact]
     public async Task SearchAsync_LimitsToFivePerEntityAndTwentyTotal()
     {
-        var db = CreateContext(nameof(SearchAsync_LimitsToFivePerEntityAndTwentyTotal));
-        var now = DateTime.UtcNow;
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var db = database.Db;
+        var now = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
+
         db.Properties.Add(new Property
         {
             Id = 1,
@@ -112,6 +107,7 @@ public class SearchServiceUnitTests
                 FirstName = "Match",
                 LastName = $"Tenant {i}",
                 Email = $"match{i}@test.com",
+                NormalizedEmail = $"MATCH{i}@TEST.COM",
                 CreatedAt = now.AddDays(i)
             });
             db.Units.Add(new Unit { Id = 30 + i, PropertyId = 1, UnitNumber = $"Match-{i}" });
@@ -136,8 +132,7 @@ public class SearchServiceUnitTests
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         db.ChangeTracker.Clear();
 
-        SetupRepositories(db);
-        var results = await new SearchService(_uow.Object)
+        var results = await new SearchService(db)
             .SearchAsync("match", TestContext.Current.CancellationToken);
 
         results.Should().HaveCount(20);
@@ -149,7 +144,9 @@ public class SearchServiceUnitTests
     [Fact]
     public async Task SearchAsync_ReturnsEmpty_ForBlankQuery()
     {
-        var results = await new SearchService(_uow.Object)
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+
+        var results = await new SearchService(database.Db)
             .SearchAsync("   ", TestContext.Current.CancellationToken);
 
         results.Should().BeEmpty();
@@ -159,13 +156,8 @@ public class SearchServiceUnitTests
     public async Task SearchAsync_TreatsLikeWildcardsAsLiteralText()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync(cancellationToken);
-        var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlite(connection)
-            .Options;
-        await using var db = new AppDbContext(options);
-        await db.Database.EnsureCreatedAsync(cancellationToken);
+        await using var database = await SqliteTestDatabase.CreateAsync(cancellationToken);
+        var db = database.Db;
         db.Properties.AddRange(
             new Property
             {
@@ -189,8 +181,7 @@ public class SearchServiceUnitTests
             });
         await db.SaveChangesAsync(cancellationToken);
 
-        SetupRepositories(db);
-        var results = await new SearchService(_uow.Object)
+        var results = await new SearchService(db)
             .SearchAsync("50%", cancellationToken);
 
         results.Should().ContainSingle()
@@ -200,25 +191,13 @@ public class SearchServiceUnitTests
     [Fact]
     public async Task SearchAsync_ObservesCancellation()
     {
-        var db = CreateContext(nameof(SearchAsync_ObservesCancellation));
-        SetupRepositories(db);
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        var act = () => new SearchService(_uow.Object).SearchAsync("alpha", cancellation.Token);
+        var act = () => new SearchService(database.Db)
+            .SearchAsync("alpha", cancellation.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
-
-    private void SetupRepositories(AppDbContext db)
-    {
-        _uow.Setup(u => u.Properties).Returns(new GenericRepository<Property>(db));
-        _uow.Setup(u => u.Units).Returns(new GenericRepository<Unit>(db));
-        _uow.Setup(u => u.GetRepository<Tenant>()).Returns(new GenericRepository<Tenant>(db));
-        _uow.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(db));
-        _uow.Setup(u => u.GetRepository<Payment>()).Returns(new GenericRepository<Payment>(db));
-    }
-
-    private static AppDbContext CreateContext(string name)
-        => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(name).Options);
 }

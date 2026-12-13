@@ -65,9 +65,12 @@ public class DashboardControllerUnitTests
     [Fact]
     public async Task GetAnalytics_ThrowsArgumentException_ForUnsupportedDays()
     {
-        var controller = new DashboardController(new DashboardService(new Mock<IUnitOfWork>().Object));
+        var service = new Mock<IDashboardService>();
+        service.Setup(s => s.GetAnalyticsAsync(14, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ArgumentException("days must be one of 7, 30, 90, or 180.", "days"));
 
-        Func<Task> act = () => controller.GetAnalytics(14, CancellationToken.None);
+        Func<Task> act = () => new DashboardController(service.Object)
+            .GetAnalytics(14, CancellationToken.None);
 
         await act.Should().ThrowAsync<ArgumentException>();
     }

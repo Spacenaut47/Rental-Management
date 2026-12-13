@@ -1,259 +1,242 @@
-using System;
-using System.Threading.Tasks;
-using AutoMapper;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Moq;
-using RentalManagement.Domain.Entities;
 using RentalManagement.Application.Dtos.Tenants;
-using RentalManagement.Infrastructure.Persistence;
 using RentalManagement.Application.Persistence;
 using RentalManagement.Application.Services;
-using RentalManagement.Application.Contracts;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
+using RentalManagement.Domain.Entities;
+using RentalManagement.Infrastructure.Persistence;
+using RentalManagement.Infrastructure.Persistence.Queries;
+using RentalManagement.Infrastructure.Persistence.Stores;
 using Xunit;
 
-namespace RentalManagement.Tests.Services.UnitTests
+namespace RentalManagement.Tests.Services.UnitTests;
+
+public class TenantServiceUnitTests
 {
-    public class TenantServiceUnitTests
+    private static readonly DateTimeOffset Now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+
+    private const string Actor = "unittest";
+
+    [Fact]
+    public async Task CreateAsync_AddsTenant_WhenEmailNotExists()
     {
-        private readonly Mock<IUnitOfWork> _uowMock = new();
-        private readonly Mock<IGenericRepository<Tenant>> _tenantRepoMock = new();
-        private readonly Mock<IMapper> _mapperMock = new();
-        private readonly Mock<IAuditLogService> _auditMock = new();
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var service = CreateService(database.Db);
+        var dto = new TenantCreateDto { FirstName = "John", LastName = "Doe", Email = "j@doe.com" };
 
-        private const string Actor = "unittest";
+        var result = await service.CreateAsync(
+            dto, Actor, TestContext.Current.CancellationToken);
 
-        public TenantServiceUnitTests()
+        result.Should().NotBeNull();
+        result.Id.Should().BePositive();
+        result.Email.Should().Be("j@doe.com");
+
+        var persisted = await database.Db.Tenants
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        persisted.NormalizedEmail.Should().Be("J@DOE.COM");
+
+        var audit = await database.Db.AuditLogs
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        audit.Action.Should().Be("Created");
+        audit.EntityName.Should().Be(nameof(Tenant));
+        audit.EntityId.Should().Be(result.Id);
+    }
+
+    [Fact]
+    public async Task CreateAsync_RollsBackTenant_WhenAuditWriteFails()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var database = await SqliteTestDatabase.CreateAsync(cancellationToken);
+        var service = CreateService(database.Db, FailingAuditWriter());
+        var dto = new TenantCreateDto { FirstName = "Roll", LastName = "Back", Email = "rollback@test.com" };
+
+        var act = () => service.CreateAsync(dto, Actor);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("audit unavailable");
+        (await database.Db.Tenants
+            .AsNoTracking()
+            .CountAsync(cancellationToken)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task CreateAsync_Throws_WhenEmailAlreadyExists()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        database.Db.Tenants.Add(new Tenant
         {
-            _uowMock.Setup(u => u.GetRepository<Tenant>()).Returns(_tenantRepoMock.Object);
+            FirstName = "Existing",
+            LastName = "User",
+            Email = "jane@test.com",
+            NormalizedEmail = "JANE@TEST.COM"
+        });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+        var dto = new TenantCreateDto { FirstName = "Jane", LastName = "Smith", Email = "  jane@test.com  " };
 
-            _auditMock.Setup(a =>
-                a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())
-            ).Returns(Task.CompletedTask);
-            _auditMock.Setup(a =>
-                a.AddAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<string>(),
-                    It.IsAny<string>(),
-                    It.IsAny<int?>(),
-                    It.IsAny<string?>(),
-                    It.IsAny<CancellationToken>())
-            ).Returns(Task.CompletedTask);
-        }
+        var act = () => service.CreateAsync(dto, Actor);
 
-        private static RentalManagement.Infrastructure.Persistence.AppDbContext CreateInMemoryContext(string dbName)
-        {
-            var options = new DbContextOptionsBuilder<RentalManagement.Infrastructure.Persistence.AppDbContext>()
-                .UseInMemoryDatabase(dbName)
-                .Options;
-            return new RentalManagement.Infrastructure.Persistence.AppDbContext(options);
-        }
+        await act.Should().ThrowAsync<ArgumentException>()
+            .WithMessage("A tenant with this email already exists.");
+        (await database.Db.Tenants
+            .AsNoTracking()
+            .CountAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
 
-        [Fact]
-        public async Task CreateAsync_AddsTenant_WhenEmailNotExists()
-        {
-            // Arrange
-            var dto = new TenantCreateDto { FirstName = "John", LastName = "Doe", Email = "j@doe.com" };
-            var entity = new Tenant { Id = 1, FirstName = "John", LastName = "Doe", Email = "j@doe.com", NormalizedEmail = "J@DOE.COM" };
+    [Fact]
+    public async Task UpdateAsync_ReturnsNull_WhenNotFound()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
 
-            var db = CreateInMemoryContext(nameof(CreateAsync_AddsTenant_WhenEmailNotExists));
-            _mapperMock.Setup(m => m.Map<Tenant>(dto)).Returns(entity);
-            _mapperMock.Setup(m => m.Map<TenantReadDto>(entity))
-                .Returns(new TenantReadDto { Id = 1, FirstName = "John", LastName = "Doe", Email = "j@doe.com" });
+        var result = await CreateService(database.Db).UpdateAsync(
+            999,
+            new TenantUpdateDto { FirstName = "X", LastName = "Y", Email = "x@y.com" },
+            Actor,
+            TestContext.Current.CancellationToken);
 
-            _tenantRepoMock.Setup(r => r.Query()).Returns(db.Tenants);
-            _tenantRepoMock.Setup(r => r.AddAsync(It.IsAny<Tenant>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        result.Should().BeNull();
+    }
 
-            var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
-
-            // Act
-            var result = await service.CreateAsync(dto, Actor, TestContext.Current.CancellationToken);
-
-            // Assert
-            result.Should().NotBeNull();
-            result.Email.Should().Be("j@doe.com");
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(Tenant), 1, It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-        }
-
-        [Fact]
-        public async Task CreateAsync_RollsBackTenant_WhenAuditWriteFails()
-        {
-            var cancellationToken = TestContext.Current.CancellationToken;
-            await using var connection = new SqliteConnection("Data Source=:memory:");
-            await connection.OpenAsync(cancellationToken);
-            var options = new DbContextOptionsBuilder<RentalManagement.Infrastructure.Persistence.AppDbContext>()
-                .UseSqlite(connection)
-                .Options;
-            await using var db = new RentalManagement.Infrastructure.Persistence.AppDbContext(options);
-            await db.Database.EnsureCreatedAsync(cancellationToken);
-
-            var dto = new TenantCreateDto { FirstName = "Roll", LastName = "Back", Email = "rollback@test.com" };
-            var entity = new Tenant
+    [Fact]
+    public async Task UpdateAsync_Throws_WhenDuplicateEmail()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        database.Db.Tenants.AddRange(
+            new Tenant
             {
-                FirstName = dto.FirstName,
-                LastName = dto.LastName,
-                Email = dto.Email,
-                NormalizedEmail = dto.Email.ToUpperInvariant()
-            };
-            _mapperMock.Setup(m => m.Map<Tenant>(dto)).Returns(entity);
-            _auditMock
-                .Setup(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new InvalidOperationException("audit unavailable"));
-
-            var service = new TenantService(new UnitOfWork(db), _mapperMock.Object, _auditMock.Object);
-
-            var act = () => service.CreateAsync(dto, Actor);
-
-            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("audit unavailable");
-            (await db.Tenants.AsNoTracking().CountAsync(cancellationToken)).Should().Be(0);
-        }
-
-        [Fact]
-        public async Task CreateAsync_Throws_WhenEmailAlreadyExists()
-        {
-            // Arrange
-            var dto = new TenantCreateDto { FirstName = "Jane", LastName = "Smith", Email = "jane@test.com" };
-
-            var db = CreateInMemoryContext(nameof(CreateAsync_Throws_WhenEmailAlreadyExists));
-            db.Tenants.Add(new Tenant { FirstName = "Existing", LastName = "User", Email = "jane@test.com", NormalizedEmail = "JANE@TEST.COM" });
-            db.SaveChanges();
-            _tenantRepoMock.Setup(r => r.Query()).Returns(db.Tenants);
-
-            var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
-
-            // Act
-            var act = async () => await service.CreateAsync(dto, Actor);
-
-            // Assert
-            await act.Should().ThrowAsync<ArgumentException>()
-                .WithMessage("A tenant with this email already exists.");
-        }
-
-        [Fact]
-        public async Task UpdateAsync_ReturnsNull_WhenNotFound()
-        {
-            // Arrange
-            _tenantRepoMock.Setup(r => r.GetByIdAsync(999, It.IsAny<CancellationToken>())).ReturnsAsync((Tenant?)null);
-
-            var db = CreateInMemoryContext(nameof(UpdateAsync_ReturnsNull_WhenNotFound));
-            var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
-
-            // Act
-            var result = await service.UpdateAsync(999, new TenantUpdateDto { FirstName = "X", LastName = "Y", Email = "x@y.com" }, Actor, TestContext.Current.CancellationToken);
-
-            // Assert
-            result.Should().BeNull();
-        }
-
-        [Fact]
-        public async Task UpdateAsync_Throws_WhenDuplicateEmail()
-        {
-            // Arrange
-            var existing = new Tenant { Id = 1, FirstName = "Old", LastName = "User", Email = "old@test.com", NormalizedEmail = "OLD@TEST.COM" };
-
-            _tenantRepoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
-
-            var db = CreateInMemoryContext(nameof(UpdateAsync_Throws_WhenDuplicateEmail));
-            db.Tenants.Add(new Tenant { Id = 2, FirstName = "Other", LastName = "User", Email = "dup@test.com", NormalizedEmail = "DUP@TEST.COM" });
-            db.SaveChanges();
-            _tenantRepoMock.Setup(r => r.Query()).Returns(db.Tenants);
-
-            var dto = new TenantUpdateDto { FirstName = "New", LastName = "User", Email = "dup@test.com" };
-
-            var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
-
-            // Act
-            var act = async () => await service.UpdateAsync(1, dto, Actor);
-
-            // Assert
-            await act.Should().ThrowAsync<ArgumentException>()
-                .WithMessage("A tenant with this email already exists.");
-        }
-
-        [Fact]
-        public async Task UpdateAsync_UpdatesTenant_WhenValid()
-        {
-            // Arrange
-            var existing = new Tenant { Id = 3, FirstName = "Old", LastName = "Name", Email = "old@test.com", NormalizedEmail = "OLD@TEST.COM" };
-            _tenantRepoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
-
-            var dto = new TenantUpdateDto { FirstName = "New", LastName = "Name", Email = "old@test.com" };
-
-            _mapperMock.Setup(m => m.Map(dto, existing)).Callback(() =>
+                Id = 1,
+                FirstName = "Old",
+                LastName = "User",
+                Email = "old@test.com",
+                NormalizedEmail = "OLD@TEST.COM"
+            },
+            new Tenant
             {
-                existing.FirstName = dto.FirstName;
-                existing.LastName = dto.LastName;
+                Id = 2,
+                FirstName = "Other",
+                LastName = "User",
+                Email = "dup@test.com",
+                NormalizedEmail = "DUP@TEST.COM"
             });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+        var dto = new TenantUpdateDto { FirstName = "New", LastName = "User", Email = "dup@test.com" };
 
-            _mapperMock.Setup(m => m.Map<TenantReadDto>(existing))
-                .Returns(new TenantReadDto { Id = 3, FirstName = "New", LastName = "Name", Email = "old@test.com" });
+        var act = () => service.UpdateAsync(1, dto, Actor);
 
-            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        await act.Should().ThrowAsync<ArgumentException>()
+            .WithMessage("A tenant with this email already exists.");
+        var persisted = await database.Db.Tenants
+            .AsNoTracking()
+            .SingleAsync(t => t.Id == 1, TestContext.Current.CancellationToken);
+        persisted.Email.Should().Be("old@test.com", "the failed update must roll back");
+    }
 
-            var db = CreateInMemoryContext(nameof(UpdateAsync_UpdatesTenant_WhenValid));
-            var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
-
-            // Act
-            var result = await service.UpdateAsync(3, dto, Actor, TestContext.Current.CancellationToken);
-
-            // Assert
-            result.Should().NotBeNull();
-            result!.FirstName.Should().Be("New");
-            _auditMock.Verify(a => a.AddAsync(
-                Actor,
-                "Updated",
-                nameof(Tenant),
-                3,
-                It.IsAny<string>(),
-                It.IsAny<CancellationToken>()), Times.Once);
-        }
-
-        [Fact]
-        public async Task DeleteAsync_ReturnsFalse_WhenNotFound()
+    [Fact]
+    public async Task UpdateAsync_UpdatesTenant_WhenValid()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        database.Db.Tenants.Add(new Tenant
         {
-            // Arrange
-            _tenantRepoMock.Setup(r => r.GetByIdAsync(404, It.IsAny<CancellationToken>())).ReturnsAsync((Tenant?)null);
+            Id = 3,
+            FirstName = "Old",
+            LastName = "Name",
+            Email = "old@test.com",
+            NormalizedEmail = "OLD@TEST.COM"
+        });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+        var dto = new TenantUpdateDto { FirstName = "New", LastName = "Name", Email = "old@test.com" };
 
-            var db = CreateInMemoryContext(nameof(DeleteAsync_ReturnsFalse_WhenNotFound));
-            var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
+        var result = await service.UpdateAsync(
+            3, dto, Actor, TestContext.Current.CancellationToken);
 
-            // Act
-            var result = await service.DeleteAsync(404, Actor, TestContext.Current.CancellationToken);
+        result.Should().NotBeNull();
+        result!.FirstName.Should().Be("New");
+        result.UpdatedAt.Should().Be(Now.UtcDateTime);
 
-            // Assert
-            result.Should().BeFalse();
-        }
+        var persisted = await database.Db.Tenants
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        persisted.FirstName.Should().Be("New");
+        persisted.UpdatedAt.Should().Be(Now.UtcDateTime);
 
-        [Fact]
-        public async Task DeleteAsync_RemovesTenant_WhenFound()
+        var audit = await database.Db.AuditLogs
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        audit.Action.Should().Be("Updated");
+        audit.EntityId.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ReturnsFalse_WhenNotFound()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+
+        var result = await CreateService(database.Db).DeleteAsync(
+            404, Actor, TestContext.Current.CancellationToken);
+
+        result.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task DeleteAsync_RemovesTenant_WhenFound()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        database.Db.Tenants.Add(new Tenant
         {
-            // Arrange
-            var existing = new Tenant { Id = 5, FirstName = "Del", LastName = "Me", Email = "del@test.com" };
+            Id = 5,
+            FirstName = "Del",
+            LastName = "Me",
+            Email = "del@test.com",
+            NormalizedEmail = "DEL@TEST.COM"
+        });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
 
-            _tenantRepoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
-            _tenantRepoMock.Setup(r => r.Remove(existing));
-            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var result = await service.DeleteAsync(
+            5, Actor, TestContext.Current.CancellationToken);
 
-            var db = CreateInMemoryContext(nameof(DeleteAsync_RemovesTenant_WhenFound));
-            _tenantRepoMock.Setup(r => r.Query()).Returns(db.Tenants);
-            _uowMock.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(db));
-            _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(new GenericRepository<MaintenanceRequest>(db));
-            var service = new TenantService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
+        result.Should().BeTrue();
+        (await database.Db.Tenants
+            .AsNoTracking()
+            .CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
 
-            // Act
-            var result = await service.DeleteAsync(5, Actor, TestContext.Current.CancellationToken);
+        var audit = await database.Db.AuditLogs
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        audit.Action.Should().Be("Deleted");
+        audit.EntityId.Should().Be(5);
+    }
 
-            // Assert
-            result.Should().BeTrue();
-            _auditMock.Verify(a => a.AddAsync(
-                Actor,
-                "Deleted",
-                nameof(Tenant),
-                5,
+    private static TenantService CreateService(
+        AppDbContext db,
+        IAuditLogWriter? audit = null) =>
+        new(
+            new TenantStore(db),
+            new TenantQueries(db),
+            new UnitOfWork(db),
+            audit ?? new AuditLogWriter(db),
+            TestMapper.Create(),
+            new FixedTimeProvider(Now));
+
+    private static IAuditLogWriter FailingAuditWriter()
+    {
+        var audit = new Mock<IAuditLogWriter>();
+        audit.Setup(a => a.AddAsync(
                 It.IsAny<string>(),
-                It.IsAny<CancellationToken>()), Times.Once);
-        }
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("audit unavailable"));
+        return audit.Object;
     }
 }

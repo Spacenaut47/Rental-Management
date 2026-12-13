@@ -1,32 +1,36 @@
-using RentalManagement.Infrastructure.Persistence;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using RentalManagement.Application.Services;
 using RentalManagement.Domain.Entities;
 using RentalManagement.Domain.Enums;
 using RentalManagement.Infrastructure.Persistence;
-using RentalManagement.Application.Services;
-using RentalManagement.Application.Contracts;
-using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
-using Moq;
+using RentalManagement.Infrastructure.Persistence.Queries;
+using RentalManagement.Infrastructure.Persistence.Stores;
+using Xunit;
 
 namespace RentalManagement.Tests.Services;
 
 public class TenantPortalServiceUnitTests
 {
-    private static AppDbContext CreateInMemoryContext(string dbName)
-    {
-        var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseInMemoryDatabase(dbName)
-            .Options;
-        return new AppDbContext(options);
-    }
+    private static readonly DateTimeOffset Now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
 
-    private static async Task<(AppDbContext Db, TenantPortalService Service)> SeedTerminatedLeaseAsync(
-        string dbName,
-        DateTime start,
-        DateTime scheduledEnd,
-        DateTime terminatedAt)
+    [Fact]
+    public async Task RentSummary_StopsAccruing_WhenLeaseIsTerminatedEarly()
     {
-        var db = CreateInMemoryContext(dbName);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var database = await SqliteTestDatabase.CreateAsync(cancellationToken);
+        var db = database.Db;
+
+        var monthStart = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var start = monthStart.AddMonths(-6);
+        var scheduledEnd = start.AddYears(1);
+        var terminatedAt = start.AddMonths(2).AddDays(14);
+        var thirdMonth = start.AddMonths(2);
+        var daysInThirdMonth = DateTime.DaysInMonth(thirdMonth.Year, thirdMonth.Month);
+        var expectedProrated = Math.Round(
+            1000m * 14 / daysInThirdMonth,
+            2,
+            MidpointRounding.AwayFromZero);
 
         db.Users.Add(new User
         {
@@ -81,47 +85,25 @@ public class TenantPortalServiceUnitTests
             IsActive = false,
             TerminatedAtUtc = terminatedAt
         });
-        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
 
-        var service = new TenantPortalService(new UnitOfWork(db), Mock.Of<IAuditLogService>());
-        return (db, service);
-    }
+        var service = new TenantPortalService(
+            new UserStore(db),
+            new TenantStore(db),
+            new LeaseStore(db),
+            new UnitStore(db),
+            new MaintenanceStore(db),
+            new TenantPortalQueries(db),
+            new UnitOfWork(db),
+            new AuditLogWriter(db),
+            new FixedTimeProvider(Now));
 
-    [Fact]
-    public async Task RentSummary_StopsAccruing_WhenLeaseIsTerminatedEarly()
-    {
-        var monthStart = new DateTime(
-            DateTime.UtcNow.Year,
-            DateTime.UtcNow.Month,
-            1,
-            0,
-            0,
-            0,
-            DateTimeKind.Utc);
-        var start = monthStart.AddMonths(-6);
-        var scheduledEnd = start.AddYears(1);
-        var terminatedAt = start.AddMonths(2).AddDays(14);
-        var thirdMonth = start.AddMonths(2);
-        var daysInThirdMonth = DateTime.DaysInMonth(thirdMonth.Year, thirdMonth.Month);
-        var expectedProrated = Math.Round(
-            1000m * 14 / daysInThirdMonth,
-            2,
-            MidpointRounding.AwayFromZero);
+        var summaries = await service.GetRentSummaryAsync(10, cancellationToken);
+        var summary = summaries.Single(s => s.LeaseId == 1);
 
-        var (db, service) = await SeedTerminatedLeaseAsync(
-            nameof(RentSummary_StopsAccruing_WhenLeaseIsTerminatedEarly),
-            start,
-            scheduledEnd,
-            terminatedAt);
-
-        await using (db)
-        {
-            var summaries = await service.GetRentSummaryAsync(10);
-            var summary = summaries.Single(s => s.LeaseId == 1);
-
-            summary.Charges.Should().HaveCount(3);
-            summary.TotalCharged.Should().Be(2000m + expectedProrated);
-            summary.IsComplete.Should().BeTrue();
-        }
+        summary.Charges.Should().HaveCount(3);
+        summary.TotalCharged.Should().Be(2000m + expectedProrated);
+        summary.IsComplete.Should().BeTrue();
     }
 }

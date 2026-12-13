@@ -1,497 +1,372 @@
-using System.Threading.Tasks;
-using AutoMapper;
 using FluentAssertions;
-using Moq;
-using RentalManagement.Domain.Entities;
-using RentalManagement.Application.Dtos.Properties;
-using RentalManagement.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Moq;
+using RentalManagement.Application.Dtos.Properties;
 using RentalManagement.Application.Persistence;
 using RentalManagement.Application.Services;
-using Microsoft.Data.Sqlite;
+using RentalManagement.Domain.Entities;
+using RentalManagement.Infrastructure.Persistence;
+using RentalManagement.Infrastructure.Persistence.Stores;
 using Xunit;
 
-namespace RentalManagement.Tests.Services.UnitTests
+namespace RentalManagement.Tests.Services.UnitTests;
+
+public class PropertyServiceUnitTests
 {
-    public class PropertyServiceUnitTests
+    private static readonly DateTimeOffset Now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+
+    private const string Actor = "unittest";
+
+    [Fact]
+    public async Task CreateAsync_Maps_AddsAndSaves_ReturnsReadDto()
     {
-        private readonly Mock<IUnitOfWork> _uowMock = new();
-        private readonly Mock<IGenericRepository<Property>> _propRepoMock = new();
-        private readonly Mock<IMapper> _mapperMock = new();
-        private readonly Mock<RentalManagement.Application.Contracts.IAuditLogService> _auditMock = new();
-
-        private const string Actor = "unittest";
-
-        public PropertyServiceUnitTests()
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var service = CreateService(database.Db);
+        var dto = new PropertyCreateDto
         {
-            _auditMock.Setup(a => a.WriteAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()
-            )).Returns(Task.CompletedTask);
-            _auditMock.Setup(a => a.AddAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()
-            )).Returns(Task.CompletedTask);
-            _uowMock.Setup(u => u.Properties).Returns(_propRepoMock.Object);
-            _uowMock.Setup(u => u.Units).Returns(new GenericRepository<Unit>(CreateUnusedContext()));
-            _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(new GenericRepository<MaintenanceRequest>(CreateUnusedContext()));
-        }
+            Name = "UnitTestProp",
+            AddressLine1 = "Addr",
+            City = "C",
+            State = "S",
+            Zip = "Z",
+            Country = "X"
+        };
 
-        // Create an empty in-memory context. PropertyService reads through _uow, not this ctx.
-        private static RentalManagement.Infrastructure.Persistence.AppDbContext CreateUnusedContext(string dbName = "property_service_tests")
+        var created = await service.CreateAsync(
+            dto, Actor, TestContext.Current.CancellationToken);
+
+        created.Should().NotBeNull();
+        created.Id.Should().BePositive();
+        created.Name.Should().Be(dto.Name);
+        created.AddressLine1.Should().Be(dto.AddressLine1);
+
+        var persisted = await database.Db.Properties
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        persisted.Name.Should().Be(dto.Name);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ReturnsNull_WhenNotFound()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var service = CreateService(database.Db);
+        var dto = new PropertyUpdateDto
         {
-            var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<RentalManagement.Infrastructure.Persistence.AppDbContext>()
-                .UseInMemoryDatabase(dbName)
-                .Options;
-            return new RentalManagement.Infrastructure.Persistence.AppDbContext(options);
-        }
+            Name = "Nope",
+            AddressLine1 = "A",
+            City = "C",
+            State = "S",
+            Zip = "Z",
+            Country = "X"
+        };
 
-        [Fact]
-        public async Task CreateAsync_Maps_AddsAndSaves_ReturnsReadDto()
+        var result = await service.UpdateAsync(
+            999, dto, Actor, TestContext.Current.CancellationToken);
+
+        result.Should().BeNull();
+        (await database.Db.Properties
+            .AsNoTracking()
+            .CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_Updates_WhenExists()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var existing = new Property
         {
-            // Arrange
-            var dto = new PropertyCreateDto
-            {
-                Name = "UnitTestProp",
-                AddressLine1 = "Addr",
-                City = "C",
-                State = "S",
-                Zip = "Z",
-                Country = "X"
-            };
+            Id = 10,
+            Name = "OldName",
+            AddressLine1 = "OldAddr",
+            City = "OldCity",
+            State = "OS",
+            Zip = "OZ",
+            Country = "OX"
+        };
+        database.Db.Properties.Add(existing);
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
 
-            _mapperMock.Setup(m => m.Map<Property>(It.IsAny<PropertyCreateDto>()))
-                .Returns((PropertyCreateDto c) => new Property
-                {
-                    Name = c.Name,
-                    AddressLine1 = c.AddressLine1,
-                    City = c.City,
-                    State = c.State,
-                    Zip = c.Zip,
-                    Country = c.Country
-                });
-
-            _mapperMock.Setup(m => m.Map<PropertyReadDto>(It.IsAny<Property>()))
-                .Returns((Property p) => new PropertyReadDto
-                {
-                    Id = p.Id,
-                    Name = p.Name,
-                    AddressLine1 = p.AddressLine1,
-                    City = p.City,
-                    State = p.State,
-                    Zip = p.Zip,
-                    Country = p.Country
-                });
-
-            _propRepoMock.Setup(r => r.AddAsync(It.IsAny<Property>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
-
-            var ctx = CreateUnusedContext();
-            var service = new PropertyService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
-
-            // Act
-            var created = await service.CreateAsync(dto, Actor, TestContext.Current.CancellationToken);
-
-            // Assert
-            created.Should().NotBeNull();
-            created.Name.Should().Be(dto.Name);
-
-            _propRepoMock.Verify(r => r.AddAsync(It.Is<Property>(p => p.Name == dto.Name), It.IsAny<CancellationToken>()), Times.Once);
-            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-            _mapperMock.Verify(m => m.Map<Property>(It.IsAny<PropertyCreateDto>()), Times.Once);
-            _mapperMock.Verify(m => m.Map<PropertyReadDto>(It.IsAny<Property>()), Times.Once);
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(Property), It.IsAny<int?>(),
-                It.Is<string?>(d => d != null && d.Contains(dto.Name)), It.IsAny<CancellationToken>()), Times.Once);
-        }
-
-        [Fact]
-        public async Task UpdateAsync_ReturnsNull_WhenNotFound()
+        var service = CreateService(database.Db);
+        var dto = new PropertyUpdateDto
         {
-            // Arrange
-            const int missingId = 999;
-            _propRepoMock.Setup(r => r.GetByIdAsync(missingId, It.IsAny<CancellationToken>())).ReturnsAsync((Property?)null);
+            Name = "NewName",
+            AddressLine1 = existing.AddressLine1,
+            City = existing.City,
+            State = existing.State,
+            Zip = existing.Zip,
+            Country = existing.Country
+        };
 
-            var ctx = CreateUnusedContext();
-            var service = new PropertyService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
+        var updated = await service.UpdateAsync(
+            existing.Id, dto, Actor, TestContext.Current.CancellationToken);
 
-            var dto = new PropertyUpdateDto
-            {
-                Name = "Nope",
-                AddressLine1 = "A",
-                City = "C",
-                State = "S",
-                Zip = "Z",
-                Country = "X"
-            };
+        updated.Should().NotBeNull();
+        updated!.Name.Should().Be("NewName");
+        updated.UpdatedAt.Should().Be(Now.UtcDateTime);
 
-            // Act
-            var res = await service.UpdateAsync(missingId, dto, Actor, TestContext.Current.CancellationToken);
+        var persisted = await database.Db.Properties
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        persisted.Name.Should().Be("NewName");
+        persisted.UpdatedAt.Should().Be(Now.UtcDateTime);
+    }
 
-            // Assert
-            res.Should().BeNull();
-            _propRepoMock.Verify(r => r.GetByIdAsync(missingId, It.IsAny<CancellationToken>()), Times.Once);
-            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
-        }
-
-        [Fact]
-        public async Task UpdateAsync_Updates_WhenExists()
+    [Fact]
+    public async Task DeleteAsync_RemovesAndSaves_WhenExists()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        database.Db.Properties.Add(new Property
         {
-            // Arrange
-            var existing = new Property
-            {
-                Id = 10,
-                Name = "OldName",
-                AddressLine1 = "OldAddr",
-                City = "OldCity",
-                State = "OS",
-                Zip = "OZ",
-                Country = "OX"
-            };
+            Id = 55,
+            Name = "ToDelete",
+            AddressLine1 = "Addr",
+            City = "C",
+            State = "S",
+            Zip = "Z",
+            Country = "X"
+        });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
 
-            _propRepoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
+        var service = CreateService(database.Db);
 
-            _mapperMock.Setup(m => m.Map(It.IsAny<PropertyUpdateDto>(), It.IsAny<Property>()))
-                .Callback((PropertyUpdateDto src, Property dest) =>
-                {
-                    dest.Name = src.Name;
-                    dest.AddressLine1 = src.AddressLine1;
-                    dest.City = src.City;
-                    dest.State = src.State;
-                    dest.Zip = src.Zip;
-                    dest.Country = src.Country;
-                });
+        var deleted = await service.DeleteAsync(
+            55, Actor, TestContext.Current.CancellationToken);
 
-            _mapperMock.Setup(m => m.Map<PropertyReadDto>(It.IsAny<Property>()))
-                .Returns((Property p) => new PropertyReadDto
-                {
-                    Id = p.Id,
-                    Name = p.Name,
-                    AddressLine1 = p.AddressLine1,
-                    City = p.City,
-                    State = p.State,
-                    Zip = p.Zip,
-                    Country = p.Country
-                });
+        deleted.Should().BeTrue();
+        (await database.Db.Properties
+            .AsNoTracking()
+            .CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+    }
 
-            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+    [Fact]
+    public async Task DeleteAsync_ReturnsFalse_WhenMissing()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var service = CreateService(database.Db);
 
-            var ctx = CreateUnusedContext();
-            var service = new PropertyService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
+        var deleted = await service.DeleteAsync(
+            999, Actor, TestContext.Current.CancellationToken);
 
-            var dto = new PropertyUpdateDto
-            {
-                Name = "NewName",
-                AddressLine1 = existing.AddressLine1,
-                City = existing.City,
-                State = existing.State,
-                Zip = existing.Zip,
-                Country = existing.Country
-            };
+        deleted.Should().BeFalse();
+    }
 
-            // Act
-            var updated = await service.UpdateAsync(existing.Id, dto, Actor, TestContext.Current.CancellationToken);
-
-            // Assert
-            updated.Should().NotBeNull();
-            updated!.Name.Should().Be("NewName");
-
-            _propRepoMock.Verify(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>()), Times.Once);
-            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-            _mapperMock.Verify(m => m.Map(dto, existing), Times.Once);
-            _auditMock.Verify(a => a.AddAsync(Actor, "Updated", nameof(Property), existing.Id,
-                It.Is<string?>(d => d != null && d.Contains("NewName")), It.IsAny<CancellationToken>()), Times.Once);
-        }
-
-        [Fact]
-        public async Task DeleteAsync_RemovesAndSaves_WhenExists()
+    [Fact]
+    public async Task DeleteAsync_Throws_WhenPropertyHasUnits()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var property = new Property
         {
-            // Arrange
-            var existing = new Property
-            {
-                Id = 55,
-                Name = "ToDelete",
-                AddressLine1 = "Addr",
-                City = "C",
-                State = "S",
-                Zip = "Z",
-                Country = "X"
-            };
-
-            _propRepoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
-            _propRepoMock.Setup(r => r.Remove(It.IsAny<Property>()));
-            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
-
-            var ctx = CreateUnusedContext();
-            var service = new PropertyService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
-
-            // Act
-            var ok = await service.DeleteAsync(existing.Id, Actor, TestContext.Current.CancellationToken);
-
-            // Assert
-            ok.Should().BeTrue();
-            _propRepoMock.Verify(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>()), Times.Once);
-            _propRepoMock.Verify(r => r.Remove(It.Is<Property>(p => p.Id == existing.Id)), Times.Once);
-            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-            _auditMock.Verify(a => a.AddAsync(Actor, "Deleted", nameof(Property), existing.Id,
-                It.Is<string?>(d => d != null && d.Contains(existing.Name)), It.IsAny<CancellationToken>()), Times.Once);
-        }
-
-        [Fact]
-        public async Task DeleteAsync_ReturnsFalse_WhenMissing()
+            Id = 71,
+            Name = "Occupied Property",
+            AddressLine1 = "1 Main Street",
+            City = "Springfield",
+            State = "IL",
+            Zip = "62701",
+            Country = "USA"
+        };
+        database.Db.Properties.Add(property);
+        database.Db.Units.Add(new Unit
         {
-            // Arrange
-            _propRepoMock.Setup(r => r.GetByIdAsync(999, It.IsAny<CancellationToken>())).ReturnsAsync((Property?)null);
+            Id = 1,
+            PropertyId = property.Id,
+            UnitNumber = "1A",
+            Bedrooms = 1,
+            Bathrooms = 1,
+            Rent = 1000,
+            SizeSqFt = 500
+        });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
 
-            var ctx = CreateUnusedContext();
-            var service = new PropertyService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
+        var service = CreateService(database.Db);
 
-            // Act
-            var ok = await service.DeleteAsync(999, Actor, TestContext.Current.CancellationToken);
+        var act = () => service.DeleteAsync(property.Id, Actor);
 
-            // Assert
-            ok.Should().BeFalse();
-            _propRepoMock.Verify(r => r.GetByIdAsync(999, It.IsAny<CancellationToken>()), Times.Once);
-            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
-        }
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Cannot delete a property that still has units.");
+        (await database.Db.Properties
+            .AsNoTracking()
+            .CountAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
 
-        [Fact]
-        public async Task DeleteAsync_Throws_WhenPropertyHasUnits()
+    [Fact]
+    public async Task DeleteAsync_Throws_WhenPropertyHasMaintenanceRequests()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var property = new Property
         {
-            var property = new Property
-            {
-                Id = 71,
-                Name = "Occupied Property",
-                AddressLine1 = "1 Main Street",
-                City = "Springfield",
-                State = "IL",
-                Zip = "62701",
-                Country = "USA"
-            };
-            var db = CreateUnusedContext(nameof(DeleteAsync_Throws_WhenPropertyHasUnits));
-            db.Properties.Add(property);
-            db.Units.Add(new Unit
-            {
-                Id = 1,
-                PropertyId = property.Id,
-                UnitNumber = "1A",
-                Bedrooms = 1,
-                Bathrooms = 1,
-                Rent = 1000,
-                SizeSqFt = 500
-            });
-            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-            _propRepoMock.Setup(r => r.GetByIdAsync(property.Id, It.IsAny<CancellationToken>())).ReturnsAsync(property);
-            _uowMock.Setup(u => u.Units).Returns(new GenericRepository<Unit>(db));
-            var service = new PropertyService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
-
-            var act = () => service.DeleteAsync(property.Id, Actor);
-
-            await act.Should().ThrowAsync<InvalidOperationException>()
-                .WithMessage("Cannot delete a property that still has units.");
-            _propRepoMock.Verify(r => r.Remove(It.IsAny<Property>()), Times.Never);
-            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
-        }
-
-        [Fact]
-        public async Task DeleteAsync_Throws_WhenPropertyHasMaintenanceRequests()
+            Id = 72,
+            Name = "Property With Maintenance",
+            AddressLine1 = "2 Main Street",
+            City = "Springfield",
+            State = "IL",
+            Zip = "62701",
+            Country = "USA"
+        };
+        database.Db.Properties.Add(property);
+        database.Db.MaintenanceRequests.Add(new MaintenanceRequest
         {
-            var property = new Property
-            {
-                Id = 72,
-                Name = "Property With Maintenance",
-                AddressLine1 = "2 Main Street",
-                City = "Springfield",
-                State = "IL",
-                Zip = "62701",
-                Country = "USA"
-            };
-            var db = CreateUnusedContext(nameof(DeleteAsync_Throws_WhenPropertyHasMaintenanceRequests));
-            db.Properties.Add(property);
-            db.MaintenanceRequests.Add(new MaintenanceRequest
-            {
-                Id = 1,
-                PropertyId = property.Id,
-                Title = "Repair request"
-            });
-            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            Id = 1,
+            PropertyId = property.Id,
+            Title = "Repair request"
+        });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
 
-            _propRepoMock.Setup(r => r.GetByIdAsync(property.Id, It.IsAny<CancellationToken>())).ReturnsAsync(property);
-            _uowMock.Setup(u => u.Units).Returns(new GenericRepository<Unit>(db));
-            _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>())
-                .Returns(new GenericRepository<MaintenanceRequest>(db));
-            var service = new PropertyService(_uowMock.Object, _mapperMock.Object, _auditMock.Object);
+        var service = CreateService(database.Db);
 
-            var act = () => service.DeleteAsync(property.Id, Actor);
+        var act = () => service.DeleteAsync(property.Id, Actor);
 
-            await act.Should().ThrowAsync<InvalidOperationException>()
-                .WithMessage("Cannot delete a property with maintenance requests.");
-            _propRepoMock.Verify(r => r.Remove(It.IsAny<Property>()), Times.Never);
-            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
-        }
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Cannot delete a property with maintenance requests.");
+        (await database.Db.Properties
+            .AsNoTracking()
+            .CountAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
 
-        private static RentalManagement.Infrastructure.Persistence.AppDbContext CreateSqliteContext(SqliteConnection connection)
-            => new(new DbContextOptionsBuilder<RentalManagement.Infrastructure.Persistence.AppDbContext>().UseSqlite(connection).Options);
-
-        [Fact]
-        public async Task CreateAsync_RollsBackProperty_WhenAuditWriteFails()
+    [Fact]
+    public async Task CreateAsync_RollsBackProperty_WhenAuditWriteFails()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var database = await SqliteTestDatabase.CreateAsync(cancellationToken);
+        var service = CreateService(database.Db, FailingAuditWriter());
+        var dto = new PropertyCreateDto
         {
-            var cancellationToken = TestContext.Current.CancellationToken;
-            await using var connection = new SqliteConnection("Data Source=:memory:");
-            await connection.OpenAsync(cancellationToken);
-            await using var db = CreateSqliteContext(connection);
-            await db.Database.EnsureCreatedAsync(cancellationToken);
+            Name = "Rollback Towers",
+            AddressLine1 = "1 Main St",
+            City = "Springfield",
+            State = "IL",
+            Zip = "62701",
+            Country = "USA"
+        };
 
-            var dto = new PropertyCreateDto
-            {
-                Name = "Rollback Towers",
-                AddressLine1 = "1 Main St",
-                City = "Springfield",
-                State = "IL",
-                Zip = "62701",
-                Country = "USA"
-            };
-            _mapperMock.Setup(m => m.Map<Property>(dto)).Returns(new Property
-            {
-                Name = dto.Name,
-                AddressLine1 = dto.AddressLine1,
-                City = dto.City,
-                State = dto.State,
-                Zip = dto.Zip,
-                Country = dto.Country
-            });
-            var failingAudit = new Mock<RentalManagement.Application.Contracts.IAuditLogService>();
-            failingAudit.Setup(a => a.WriteAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new InvalidOperationException("audit unavailable"));
+        var act = () => service.CreateAsync(dto, Actor);
 
-            var service = new PropertyService(new UnitOfWork(db), _mapperMock.Object, failingAudit.Object);
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("audit unavailable");
+        (await database.Db.Properties
+            .AsNoTracking()
+            .CountAsync(cancellationToken)).Should().Be(0);
+    }
 
-            var act = () => service.CreateAsync(dto, Actor);
-
-            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("audit unavailable");
-            (await db.Properties.AsNoTracking().CountAsync(cancellationToken)).Should().Be(0);
-        }
-
-        [Fact]
-        public async Task CreateAsync_WritesAuditEntry_OnSuccess()
+    [Fact]
+    public async Task CreateAsync_WritesAuditEntry_OnSuccess()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var database = await SqliteTestDatabase.CreateAsync(cancellationToken);
+        var service = CreateService(database.Db);
+        var dto = new PropertyCreateDto
         {
-            var cancellationToken = TestContext.Current.CancellationToken;
-            await using var connection = new SqliteConnection("Data Source=:memory:");
-            await connection.OpenAsync(cancellationToken);
-            await using var db = CreateSqliteContext(connection);
-            await db.Database.EnsureCreatedAsync(cancellationToken);
+            Name = "Audited Heights",
+            AddressLine1 = "2 Main St",
+            City = "Springfield",
+            State = "IL",
+            Zip = "62701",
+            Country = "USA"
+        };
 
-            var dto = new PropertyCreateDto
-            {
-                Name = "Audited Heights",
-                AddressLine1 = "2 Main St",
-                City = "Springfield",
-                State = "IL",
-                Zip = "62701",
-                Country = "USA"
-            };
-            _mapperMock.Setup(m => m.Map<Property>(dto)).Returns(new Property
-            {
-                Name = dto.Name,
-                AddressLine1 = dto.AddressLine1,
-                City = dto.City,
-                State = dto.State,
-                Zip = dto.Zip,
-                Country = dto.Country
-            });
-            _mapperMock.Setup(m => m.Map<PropertyReadDto>(It.IsAny<Property>()))
-                .Returns((Property p) => new PropertyReadDto { Id = p.Id, Name = p.Name, AddressLine1 = p.AddressLine1, City = p.City, State = p.State, Zip = p.Zip, Country = p.Country });
+        var created = await service.CreateAsync(dto, Actor, cancellationToken);
 
-            var uow = new UnitOfWork(db);
-            var service = new PropertyService(uow, _mapperMock.Object, new AuditLogService(uow, _mapperMock.Object));
+        var audit = await database.Db.AuditLogs
+            .AsNoTracking()
+            .SingleAsync(cancellationToken);
+        audit.Actor.Should().Be(Actor);
+        audit.Action.Should().Be("Created");
+        audit.EntityName.Should().Be(nameof(Property));
+        audit.EntityId.Should().Be(created.Id);
+        audit.Details.Should().Contain(dto.Name);
+    }
 
-            var created = await service.CreateAsync(dto, Actor, cancellationToken);
-
-            var audit = await db.AuditLogs.AsNoTracking().SingleAsync(cancellationToken);
-            audit.Actor.Should().Be(Actor);
-            audit.Action.Should().Be("Created");
-            audit.EntityName.Should().Be(nameof(Property));
-            audit.EntityId.Should().Be(created.Id);
-            audit.Details.Should().Contain(dto.Name);
-        }
-
-        [Fact]
-        public async Task UpdateAsync_RollsBack_WhenAuditFails()
+    [Fact]
+    public async Task UpdateAsync_RollsBack_WhenAuditFails()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var database = await SqliteTestDatabase.CreateAsync(cancellationToken);
+        database.Db.Properties.Add(new Property
         {
-            var cancellationToken = TestContext.Current.CancellationToken;
-            await using var connection = new SqliteConnection("Data Source=:memory:");
-            await connection.OpenAsync(cancellationToken);
-            await using var db = CreateSqliteContext(connection);
-            await db.Database.EnsureCreatedAsync(cancellationToken);
-            db.Properties.Add(new Property
-            {
-                Id = 5,
-                Name = "Original Name",
-                AddressLine1 = "1 Main St",
-                City = "Springfield",
-                State = "IL",
-                Zip = "62701",
-                Country = "USA"
-            });
-            await db.SaveChangesAsync(cancellationToken);
-            db.ChangeTracker.Clear();
+            Id = 5,
+            Name = "Original Name",
+            AddressLine1 = "1 Main St",
+            City = "Springfield",
+            State = "IL",
+            Zip = "62701",
+            Country = "USA"
+        });
+        await database.Db.SaveChangesAsync(cancellationToken);
+        database.Db.ChangeTracker.Clear();
 
-            var dto = new PropertyUpdateDto
-            {
-                Name = "Changed Name",
-                AddressLine1 = "1 Main St",
-                City = "Springfield",
-                State = "IL",
-                Zip = "62701",
-                Country = "USA"
-            };
-            _mapperMock.Setup(m => m.Map(It.IsAny<PropertyUpdateDto>(), It.IsAny<Property>()))
-                .Callback((PropertyUpdateDto src, Property dest) => dest.Name = src.Name);
-            var failingAudit = new Mock<RentalManagement.Application.Contracts.IAuditLogService>();
-            failingAudit.Setup(a => a.AddAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new InvalidOperationException("audit unavailable"));
-
-            var service = new PropertyService(new UnitOfWork(db), _mapperMock.Object, failingAudit.Object);
-
-            var act = () => service.UpdateAsync(5, dto, Actor);
-
-            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("audit unavailable");
-            var persisted = await db.Properties.AsNoTracking().SingleAsync(cancellationToken);
-            persisted.Name.Should().Be("Original Name");
-        }
-
-        [Fact]
-        public async Task DeleteAsync_RollsBack_WhenAuditFails()
+        var service = CreateService(database.Db, FailingAuditWriter());
+        var dto = new PropertyUpdateDto
         {
-            var cancellationToken = TestContext.Current.CancellationToken;
-            await using var connection = new SqliteConnection("Data Source=:memory:");
-            await connection.OpenAsync(cancellationToken);
-            await using var db = CreateSqliteContext(connection);
-            await db.Database.EnsureCreatedAsync(cancellationToken);
-            db.Properties.Add(new Property
-            {
-                Id = 6,
-                Name = "Keep Me",
-                AddressLine1 = "1 Main St",
-                City = "Springfield",
-                State = "IL",
-                Zip = "62701",
-                Country = "USA"
-            });
-            await db.SaveChangesAsync(cancellationToken);
-            db.ChangeTracker.Clear();
+            Name = "Changed Name",
+            AddressLine1 = "1 Main St",
+            City = "Springfield",
+            State = "IL",
+            Zip = "62701",
+            Country = "USA"
+        };
 
-            var failingAudit = new Mock<RentalManagement.Application.Contracts.IAuditLogService>();
-            failingAudit.Setup(a => a.AddAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new InvalidOperationException("audit unavailable"));
+        var act = () => service.UpdateAsync(5, dto, Actor);
 
-            var service = new PropertyService(new UnitOfWork(db), _mapperMock.Object, failingAudit.Object);
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("audit unavailable");
+        var persisted = await database.Db.Properties
+            .AsNoTracking()
+            .SingleAsync(cancellationToken);
+        persisted.Name.Should().Be("Original Name");
+    }
 
-            var act = () => service.DeleteAsync(6, Actor);
+    [Fact]
+    public async Task DeleteAsync_RollsBack_WhenAuditFails()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var database = await SqliteTestDatabase.CreateAsync(cancellationToken);
+        database.Db.Properties.Add(new Property
+        {
+            Id = 6,
+            Name = "Keep Me",
+            AddressLine1 = "1 Main St",
+            City = "Springfield",
+            State = "IL",
+            Zip = "62701",
+            Country = "USA"
+        });
+        await database.Db.SaveChangesAsync(cancellationToken);
+        database.Db.ChangeTracker.Clear();
 
-            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("audit unavailable");
-            (await db.Properties.AsNoTracking().CountAsync(cancellationToken)).Should().Be(1);
-        }
+        var service = CreateService(database.Db, FailingAuditWriter());
+
+        var act = () => service.DeleteAsync(6, Actor);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("audit unavailable");
+        (await database.Db.Properties
+            .AsNoTracking()
+            .CountAsync(cancellationToken)).Should().Be(1);
+    }
+
+    private static PropertyService CreateService(
+        AppDbContext db,
+        IAuditLogWriter? audit = null) =>
+        new(
+            new PropertyStore(db),
+            new RentalManagement.Infrastructure.Persistence.Queries.PropertyQueries(db),
+            new UnitOfWork(db),
+            audit ?? new AuditLogWriter(db),
+            TestMapper.Create(),
+            new FixedTimeProvider(Now));
+
+    private static IAuditLogWriter FailingAuditWriter()
+    {
+        var audit = new Mock<IAuditLogWriter>();
+        audit.Setup(a => a.AddAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("audit unavailable"));
+        return audit.Object;
     }
 }

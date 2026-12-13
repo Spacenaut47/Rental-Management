@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using RentalManagement.Application.Abstractions;
+using RentalManagement.Infrastructure.Security;
 using Xunit;
 
 namespace RentalManagement.Tests.Security;

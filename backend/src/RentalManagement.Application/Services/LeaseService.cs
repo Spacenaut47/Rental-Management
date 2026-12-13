@@ -82,7 +82,7 @@ public sealed class LeaseService : ILeaseService
                 ct);
             await _uow.SaveChangesAsync(ct);
 
-            return _mapper.Map<LeaseReadDto>(entity);
+            return ToReadDto(entity);
         }, cancellationToken);
     }
 
@@ -143,7 +143,7 @@ public sealed class LeaseService : ILeaseService
                 ct);
             await _uow.SaveChangesAsync(ct);
 
-            return _mapper.Map<LeaseReadDto>(existing);
+            return ToReadDto(existing);
         }, cancellationToken);
 
     public Task<LeaseReadDto?> ToggleActiveAsync(
@@ -190,7 +190,7 @@ public sealed class LeaseService : ILeaseService
                 ct);
             await _uow.SaveChangesAsync(ct);
 
-            return _mapper.Map<LeaseReadDto>(existing);
+            return ToReadDto(existing);
         }, cancellationToken);
 
     public Task<bool> DeleteAsync(
@@ -217,4 +217,13 @@ public sealed class LeaseService : ILeaseService
 
             return true;
         }, cancellationToken);
+
+    private LeaseReadDto ToReadDto(Lease lease)
+    {
+        var dto = _mapper.Map<LeaseReadDto>(lease);
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        dto.IsActive = lease.IsActive && lease.StartDateUtc <= now && now < lease.EndDateUtc;
+        dto.StoredIsActive = lease.IsActive;
+        return dto;
+    }
 }

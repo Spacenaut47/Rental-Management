@@ -1,203 +1,259 @@
-using AutoMapper;
 using FluentAssertions;
-using Moq;
-using RentalManagement.Infrastructure.Persistence;
-using RentalManagement.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
 using RentalManagement.Application.Dtos.Common;
 using RentalManagement.Application.Dtos.Maintenance;
-using RentalManagement.Infrastructure.Persistence;
 using RentalManagement.Application.Persistence;
 using RentalManagement.Application.Services;
-using RentalManagement.Application.Contracts;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
+using RentalManagement.Domain.Entities;
+using RentalManagement.Domain.Enums;
+using RentalManagement.Infrastructure.Persistence;
+using RentalManagement.Infrastructure.Persistence.Queries;
+using RentalManagement.Infrastructure.Persistence.Stores;
 using Xunit;
 
-namespace RentalManagement.Tests.Services
+namespace RentalManagement.Tests.Services;
+
+public class MaintenanceServiceUnitTests
 {
-    public class MaintenanceServiceUnitTests
+    private static readonly DateTimeOffset Now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+
+    private const string Actor = "unittest";
+
+    [Fact]
+    public async Task CreateAsync_AddsRequest_SavesAndLogs()
     {
-        private readonly Mock<IUnitOfWork> _uowMock = new();
-        private readonly Mock<IAuditLogService> _auditMock = new();
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        SeedProperty(database.Db);
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
 
-        private const string Actor = "unittest";
-
-        private static AppDbContext CreateInMemoryContext(string dbName)
-        {
-            var options = new DbContextOptionsBuilder<AppDbContext>()
-                .UseInMemoryDatabase(databaseName: dbName)
-                .Options;
-            return new AppDbContext(options);
-        }
-
-        /// <summary>
-        /// Provides a real AutoMapper configuration so ProjectTo<> works
-        /// </summary>
-        private static IMapper CreateRealMapper()
-        {
-            var config = new MapperConfiguration(cfg =>
+        var created = await service.CreateAsync(
+            new MaintenanceCreateDto
             {
-                cfg.CreateMap<MaintenanceRequest, MaintenanceReadDto>();
-                cfg.CreateMap<MaintenanceCreateDto, MaintenanceRequest>();
-                cfg.CreateMap<MaintenanceUpdateDto, MaintenanceRequest>();
-            }, NullLoggerFactory.Instance);
-            return config.CreateMapper();
-        }
+                PropertyId = 1,
+                Title = "Broken AC",
+                Description = "AC not cooling"
+            },
+            Actor,
+            TestContext.Current.CancellationToken);
 
-        [Fact]
-        public async Task CreateAsync_AddsRequest_SavesAndLogs()
-        {
-            var db = CreateInMemoryContext(nameof(CreateAsync_AddsRequest_SavesAndLogs));
-            _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(new GenericRepository<MaintenanceRequest>(db));
-            db.Properties.Add(new RentalManagement.Domain.Entities.Property
+        created.Should().NotBeNull();
+        created.Id.Should().BePositive();
+        created.Title.Should().Be("Broken AC");
+        created.Status.Should().Be(MaintenanceStatus.Open);
+
+        var persisted = await database.Db.MaintenanceRequests
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        persisted.Title.Should().Be("Broken AC");
+
+        var audit = await database.Db.AuditLogs
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        audit.Actor.Should().Be(Actor);
+        audit.Action.Should().Be("Created");
+        audit.EntityName.Should().Be(nameof(MaintenanceRequest));
+        audit.EntityId.Should().Be(created.Id);
+        audit.Details.Should().Be("Broken AC");
+    }
+
+    [Fact]
+    public async Task CreateAsync_Throws_WhenPropertyMissing()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+
+        var act = () => CreateService(database.Db).CreateAsync(
+            new MaintenanceCreateDto { PropertyId = 404, Title = "Leak" }, Actor);
+
+        await act.Should().ThrowAsync<ArgumentException>()
+            .WithMessage("Property does not exist.");
+    }
+
+    [Fact]
+    public async Task GetAsync_ReturnsFilteredResults()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        database.Db.MaintenanceRequests.AddRange(
+            new MaintenanceRequest { Id = 1, PropertyId = 1, Title = "Leak" },
+            new MaintenanceRequest { Id = 2, PropertyId = 2, Title = "AC Issue" });
+        // No Property rows: queries filter on MaintenanceRequests.PropertyId
+        // only, which does not require the FK targets to exist in the
+        // in-memory-style seed below — but SQLite enforces FKs, so add them.
+        database.Db.Properties.AddRange(
+            new Property
             {
                 Id = 1,
-                Name = "Test Property",
-                AddressLine1 = "123",
+                Name = "P1",
+                AddressLine1 = "1",
+                City = "C",
+                State = "S",
+                Zip = "Z",
+                Country = "X"
+            },
+            new Property
+            {
+                Id = 2,
+                Name = "P2",
+                AddressLine1 = "2",
                 City = "C",
                 State = "S",
                 Zip = "Z",
                 Country = "X"
             });
-            db.SaveChanges();
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
 
-            _uowMock.Setup(u => u.GetRepository<Property>()).Returns(new GenericRepository<Property>(db));
+        var results = await service.GetAsync(
+            new PagedQuery(),
+            propertyId: 1,
+            cancellationToken: TestContext.Current.CancellationToken);
 
-            _auditMock.Setup(a => a.WriteAsync(It.IsAny<string>(), It.IsAny<string>(),
-                                               It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string?>(),
-                                               It.IsAny<CancellationToken>()))
-                      .Returns(Task.CompletedTask);
-            _auditMock.Setup(a => a.AddAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<string>(),
-                    It.IsAny<string>(),
-                    It.IsAny<int?>(),
-                    It.IsAny<string?>(),
-                    It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask);
-
-            var mapper = CreateRealMapper();
-            var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);
-
-            var dto = new MaintenanceCreateDto
-            {
-                PropertyId = 1,
-                Title = "Broken AC",
-                Description = "AC not cooling"
-            };
-
-            var created = await service.CreateAsync(dto, Actor, TestContext.Current.CancellationToken);
-
-            created.Should().NotBeNull();
-            created.Title.Should().Be("Broken AC");
-
-            db.MaintenanceRequests.Should().NotBeNull();
-            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-            _uowMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-            _auditMock.Verify(a => a.WriteAsync(Actor, "Created", nameof(MaintenanceRequest),
-                                                It.IsAny<int>(), "Broken AC", It.IsAny<CancellationToken>()), Times.Once);
-        }
-
-        [Fact]
-        public async Task GetAsync_ReturnsFilteredResults()
-        {
-            var db = CreateInMemoryContext(nameof(GetAsync_ReturnsFilteredResults));
-            _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(new GenericRepository<MaintenanceRequest>(db));
-            db.MaintenanceRequests.Add(new MaintenanceRequest { Id = 1, PropertyId = 1, Title = "Leak" });
-            db.MaintenanceRequests.Add(new MaintenanceRequest { Id = 2, PropertyId = 2, Title = "AC Issue" });
-            db.SaveChanges();
-
-            var mapper = CreateRealMapper();
-            var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);
-
-            var results = await service.GetAsync(new PagedQuery(), propertyId: 1, cancellationToken: TestContext.Current.CancellationToken);
-
-            results.Items.Should().ContainSingle(r => r.Title == "Leak");
-        }
-
-        [Fact]
-        public async Task GetById_ReturnsNull_WhenMissing()
-        {
-            var db = CreateInMemoryContext(nameof(GetById_ReturnsNull_WhenMissing));
-            _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(new GenericRepository<MaintenanceRequest>(db));
-
-            var mapper = CreateRealMapper();
-            var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);
-
-            var result = await service.GetByIdAsync(999, TestContext.Current.CancellationToken);
-
-            result.Should().BeNull();
-        }
-
-        [Fact]
-        public async Task UpdateAsync_Updates_WhenExists()
-        {
-            var db = CreateInMemoryContext(nameof(UpdateAsync_Updates_WhenExists));
-
-            var existing = new MaintenanceRequest { Id = 10, PropertyId = 1, Title = "Old" };
-            db.MaintenanceRequests.Add(existing);
-            db.SaveChanges();
-
-            var repoMock = new Mock<IGenericRepository<MaintenanceRequest>>();
-            repoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
-            _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(repoMock.Object);
-            repoMock.Setup(r => r.Query()).Returns(db.MaintenanceRequests);
-            repoMock.Setup(r => r.AddAsync(It.IsAny<MaintenanceRequest>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
-
-            var mapper = CreateRealMapper();
-            var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);
-
-            var dto = new MaintenanceUpdateDto { Title = "Updated", Description = "Fixed", Priority = Domain.Enums.MaintenancePriority.Low, Status = Domain.Enums.MaintenanceStatus.InProgress };
-
-            var updated = await service.UpdateAsync(existing.Id, dto, Actor, TestContext.Current.CancellationToken);
-
-            updated.Should().NotBeNull();
-            updated!.Title.Should().Be("Updated");
-        }
-
-        [Fact]
-        public async Task DeleteAsync_Removes_WhenExists()
-        {
-            var db = CreateInMemoryContext(nameof(DeleteAsync_Removes_WhenExists));
-
-            var existing = new MaintenanceRequest { Id = 20, PropertyId = 1, Title = "DeleteMe" };
-            db.MaintenanceRequests.Add(existing);
-            db.SaveChanges();
-
-            var repoMock = new Mock<IGenericRepository<MaintenanceRequest>>();
-            repoMock.Setup(r => r.GetByIdAsync(existing.Id, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
-            _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(repoMock.Object);
-            repoMock.Setup(r => r.Query()).Returns(db.MaintenanceRequests);
-            repoMock.Setup(r => r.AddAsync(It.IsAny<MaintenanceRequest>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-            _uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
-
-            var mapper = CreateRealMapper();
-            var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);
-
-            var ok = await service.DeleteAsync(existing.Id, Actor, TestContext.Current.CancellationToken);
-
-            ok.Should().BeTrue();
-            repoMock.Verify(r => r.Remove(It.IsAny<MaintenanceRequest>()), Times.Once);
-        }
-
-        [Fact]
-        public async Task DeleteAsync_ReturnsFalse_WhenNotFound()
-        {
-            var db = CreateInMemoryContext(nameof(DeleteAsync_ReturnsFalse_WhenNotFound));
-
-            var repoMock = new Mock<IGenericRepository<MaintenanceRequest>>();
-            repoMock.Setup(r => r.GetByIdAsync(999, It.IsAny<CancellationToken>())).ReturnsAsync((MaintenanceRequest?)null);
-            _uowMock.Setup(u => u.GetRepository<MaintenanceRequest>()).Returns(repoMock.Object);
-            repoMock.Setup(r => r.Query()).Returns(db.MaintenanceRequests);
-            repoMock.Setup(r => r.AddAsync(It.IsAny<MaintenanceRequest>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-
-            var mapper = CreateRealMapper();
-            var service = new MaintenanceService(_uowMock.Object, mapper, _auditMock.Object);
-
-            var ok = await service.DeleteAsync(999, Actor, TestContext.Current.CancellationToken);
-
-            ok.Should().BeFalse();
-        }
+        results.Items.Should().ContainSingle(r => r.Title == "Leak");
     }
+
+    [Fact]
+    public async Task GetById_ReturnsNull_WhenMissing()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+
+        var result = await CreateService(database.Db).GetByIdAsync(
+            999, TestContext.Current.CancellationToken);
+
+        result.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_Updates_WhenExists()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        SeedProperty(database.Db);
+        database.Db.MaintenanceRequests.Add(
+            new MaintenanceRequest { Id = 10, PropertyId = 1, Title = "Old" });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+
+        var updated = await service.UpdateAsync(
+            10,
+            new MaintenanceUpdateDto
+            {
+                Title = "Updated",
+                Description = "Fixed",
+                Priority = MaintenancePriority.Low,
+                Status = MaintenanceStatus.InProgress
+            },
+            Actor,
+            TestContext.Current.CancellationToken);
+
+        updated.Should().NotBeNull();
+        updated!.Title.Should().Be("Updated");
+        updated.UpdatedAtUtc.Should().Be(Now.UtcDateTime);
+
+        var persisted = await database.Db.MaintenanceRequests
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        persisted.Title.Should().Be("Updated");
+        persisted.Status.Should().Be(MaintenanceStatus.InProgress);
+
+        var audit = await database.Db.AuditLogs
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        audit.Action.Should().Be("Updated");
+        audit.EntityId.Should().Be(10);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_Throws_WhenReopeningClosedRequest()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        SeedProperty(database.Db);
+        database.Db.MaintenanceRequests.Add(new MaintenanceRequest
+        {
+            Id = 11,
+            PropertyId = 1,
+            Title = "Closed one",
+            Status = MaintenanceStatus.Closed
+        });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+
+        var act = () => service.UpdateAsync(
+            11,
+            new MaintenanceUpdateDto
+            {
+                Title = "Closed one",
+                Status = MaintenanceStatus.Open
+            },
+            Actor);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Closed maintenance requests cannot be reopened.");
+    }
+
+    [Fact]
+    public async Task DeleteAsync_Removes_WhenExists()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        SeedProperty(database.Db);
+        database.Db.MaintenanceRequests.Add(
+            new MaintenanceRequest { Id = 20, PropertyId = 1, Title = "DeleteMe" });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+
+        var deleted = await service.DeleteAsync(
+            20, Actor, TestContext.Current.CancellationToken);
+
+        deleted.Should().BeTrue();
+        (await database.Db.MaintenanceRequests
+            .AsNoTracking()
+            .CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+
+        var audit = await database.Db.AuditLogs
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        audit.Action.Should().Be("Deleted");
+        audit.EntityId.Should().Be(20);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ReturnsFalse_WhenNotFound()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+
+        var deleted = await CreateService(database.Db).DeleteAsync(
+            999, Actor, TestContext.Current.CancellationToken);
+
+        deleted.Should().BeFalse();
+    }
+
+    private static MaintenanceService CreateService(
+        AppDbContext db,
+        IAuditLogWriter? audit = null) =>
+        new(
+            new MaintenanceStore(db),
+            new MaintenanceQueries(db),
+            new PropertyStore(db),
+            new UnitStore(db),
+            new TenantStore(db),
+            new LeaseStore(db),
+            new UnitOfWork(db),
+            audit ?? new AuditLogWriter(db),
+            TestMapper.Create(),
+            new FixedTimeProvider(Now));
+
+    private static void SeedProperty(AppDbContext db) =>
+        db.Properties.Add(new Property
+        {
+            Id = 1,
+            Name = "Test Property",
+            AddressLine1 = "123",
+            City = "C",
+            State = "S",
+            Zip = "Z",
+            Country = "X"
+        });
 }

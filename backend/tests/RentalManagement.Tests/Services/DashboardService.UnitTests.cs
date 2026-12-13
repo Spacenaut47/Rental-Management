@@ -1,27 +1,23 @@
 using System.Globalization;
-using RentalManagement.Infrastructure.Persistence;
+using FluentAssertions;
+using RentalManagement.Application.Dtos.Dashboard;
 using RentalManagement.Domain.Entities;
 using RentalManagement.Domain.Enums;
-using RentalManagement.Application.Dtos.Dashboard;
-using RentalManagement.Infrastructure.Persistence;
-using RentalManagement.Application.Persistence;
-using RentalManagement.Application.Services;
-using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
-using Moq;
+using RentalManagement.Infrastructure.Services;
 using Xunit;
 
 namespace RentalManagement.Tests.Services;
 
 public class DashboardServiceUnitTests
 {
-    private readonly Mock<IUnitOfWork> _uow = new();
+    private static readonly DateTimeOffset Now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
     public async Task GetSummaryAsync_AggregatesCurrentWorkspace()
     {
-        var db = CreateContext(nameof(GetSummaryAsync_AggregatesCurrentWorkspace));
-        var now = DateTime.UtcNow;
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var db = database.Db;
+        var now = Now.UtcDateTime;
 
         db.Properties.Add(new Property
         {
@@ -38,8 +34,8 @@ public class DashboardServiceUnitTests
             new Unit { Id = 2, PropertyId = 1, UnitNumber = "102", Rent = 1200m },
             new Unit { Id = 3, PropertyId = 1, UnitNumber = "103", Rent = 1400m });
         db.Tenants.AddRange(
-            new Tenant { Id = 1, FirstName = "A", LastName = "One", Email = "a@test.com" },
-            new Tenant { Id = 2, FirstName = "B", LastName = "Two", Email = "b@test.com" });
+            new Tenant { Id = 1, FirstName = "A", LastName = "One", Email = "a@test.com", NormalizedEmail = "A@TEST.COM" },
+            new Tenant { Id = 2, FirstName = "B", LastName = "Two", Email = "b@test.com", NormalizedEmail = "B@TEST.COM" });
         db.Leases.AddRange(
             new Lease
             {
@@ -77,17 +73,8 @@ public class DashboardServiceUnitTests
             new MaintenanceRequest { Id = 2, PropertyId = 1, Title = "Done", Status = MaintenanceStatus.Closed });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        _uow.Setup(u => u.Properties).Returns(new GenericRepository<Property>(db));
-        _uow.Setup(u => u.Units).Returns(new GenericRepository<Unit>(db));
-        _uow.Setup(u => u.GetRepository<Tenant>()).Returns(new GenericRepository<Tenant>(db));
-        _uow.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(db));
-        _uow.Setup(u => u.GetRepository<Payment>()).Returns(new GenericRepository<Payment>(db));
-        _uow.Setup(u => u.GetRepository<MaintenanceRequest>())
-            .Returns(new GenericRepository<MaintenanceRequest>(db));
-
-        var service = new DashboardService(_uow.Object);
-
-        var result = await service.GetSummaryAsync(TestContext.Current.CancellationToken);
+        var result = await new DashboardService(db, new FixedTimeProvider(Now))
+            .GetSummaryAsync(TestContext.Current.CancellationToken);
 
         result.Properties.Should().Be(1);
         result.Tenants.Should().Be(2);
@@ -102,16 +89,9 @@ public class DashboardServiceUnitTests
     [Fact]
     public async Task GetSummaryAsync_ReturnsZeroTotals_ForEmptyDatabase()
     {
-        var db = CreateContext(nameof(GetSummaryAsync_ReturnsZeroTotals_ForEmptyDatabase));
-        _uow.Setup(u => u.Properties).Returns(new GenericRepository<Property>(db));
-        _uow.Setup(u => u.Units).Returns(new GenericRepository<Unit>(db));
-        _uow.Setup(u => u.GetRepository<Tenant>()).Returns(new GenericRepository<Tenant>(db));
-        _uow.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(db));
-        _uow.Setup(u => u.GetRepository<Payment>()).Returns(new GenericRepository<Payment>(db));
-        _uow.Setup(u => u.GetRepository<MaintenanceRequest>())
-            .Returns(new GenericRepository<MaintenanceRequest>(db));
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
 
-        var result = await new DashboardService(_uow.Object)
+        var result = await new DashboardService(database.Db, new FixedTimeProvider(Now))
             .GetSummaryAsync(TestContext.Current.CancellationToken);
 
         result.Properties.Should().Be(0);
@@ -122,8 +102,9 @@ public class DashboardServiceUnitTests
     [Fact]
     public async Task GetAnalyticsAsync_ComputesTrendOccupancyExpiryAndMaintenance()
     {
-        var db = CreateContext(nameof(GetAnalyticsAsync_ComputesTrendOccupancyExpiryAndMaintenance));
-        var now = DateTime.UtcNow;
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var db = database.Db;
+        var now = Now.UtcDateTime;
         var today = now.Date;
 
         db.Properties.Add(new Property
@@ -141,8 +122,8 @@ public class DashboardServiceUnitTests
             new Unit { Id = 2, PropertyId = 1, UnitNumber = "102", Rent = 1200m },
             new Unit { Id = 3, PropertyId = 1, UnitNumber = "103", Rent = 1400m });
         db.Tenants.AddRange(
-            new Tenant { Id = 1, FirstName = "A", LastName = "One", Email = "a@test.com" },
-            new Tenant { Id = 2, FirstName = "B", LastName = "Two", Email = "b@test.com" });
+            new Tenant { Id = 1, FirstName = "A", LastName = "One", Email = "a@test.com", NormalizedEmail = "A@TEST.COM" },
+            new Tenant { Id = 2, FirstName = "B", LastName = "Two", Email = "b@test.com", NormalizedEmail = "B@TEST.COM" });
         db.Leases.AddRange(
             new Lease
             {
@@ -184,13 +165,7 @@ public class DashboardServiceUnitTests
             new MaintenanceRequest { Id = 4, PropertyId = 1, Title = "D", Status = MaintenanceStatus.Closed });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        _uow.Setup(u => u.Units).Returns(new GenericRepository<Unit>(db));
-        _uow.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(db));
-        _uow.Setup(u => u.GetRepository<Payment>()).Returns(new GenericRepository<Payment>(db));
-        _uow.Setup(u => u.GetRepository<MaintenanceRequest>())
-            .Returns(new GenericRepository<MaintenanceRequest>(db));
-
-        var result = await new DashboardService(_uow.Object)
+        var result = await new DashboardService(db, new FixedTimeProvider(Now))
             .GetAnalyticsAsync(7, TestContext.Current.CancellationToken);
 
         result.Days.Should().Be(7);
@@ -216,14 +191,9 @@ public class DashboardServiceUnitTests
     [Fact]
     public async Task GetAnalyticsAsync_ReturnsZeroedTrend_ForEmptyDatabase()
     {
-        var db = CreateContext(nameof(GetAnalyticsAsync_ReturnsZeroedTrend_ForEmptyDatabase));
-        _uow.Setup(u => u.Units).Returns(new GenericRepository<Unit>(db));
-        _uow.Setup(u => u.GetRepository<Lease>()).Returns(new GenericRepository<Lease>(db));
-        _uow.Setup(u => u.GetRepository<Payment>()).Returns(new GenericRepository<Payment>(db));
-        _uow.Setup(u => u.GetRepository<MaintenanceRequest>())
-            .Returns(new GenericRepository<MaintenanceRequest>(db));
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
 
-        var result = await new DashboardService(_uow.Object)
+        var result = await new DashboardService(database.Db, new FixedTimeProvider(Now))
             .GetAnalyticsAsync(30, TestContext.Current.CancellationToken);
 
         result.Days.Should().Be(30);
@@ -240,11 +210,11 @@ public class DashboardServiceUnitTests
     [Fact]
     public async Task GetAnalyticsAsync_RejectsUnsupportedDayRanges()
     {
-        Func<Task> act = () => new DashboardService(_uow.Object).GetAnalyticsAsync(14);
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var service = new DashboardService(database.Db, new FixedTimeProvider(Now));
+
+        Func<Task> act = () => service.GetAnalyticsAsync(14);
 
         await act.Should().ThrowAsync<ArgumentException>();
     }
-
-    private static AppDbContext CreateContext(string name)
-        => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(name).Options);
 }
