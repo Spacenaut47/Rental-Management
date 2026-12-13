@@ -276,7 +276,11 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHealthChecks("/health/logging", new HealthCheckOptions
+
+// The logging database check is the only registered health check; /health is
+// an alias of /health/logging so generic probes (which expect a bare /health
+// route) report the same status instead of 404.
+var healthCheckOptions = new HealthCheckOptions
 {
     Predicate = check => check.Name == "logging",
     ResultStatusCodes =
@@ -303,7 +307,9 @@ app.MapHealthChecks("/health/logging", new HealthCheckOptions
             },
             cancellationToken: context.RequestAborted);
     }
-});
+};
+app.MapHealthChecks("/health/logging", healthCheckOptions);
+app.MapHealthChecks("/health", healthCheckOptions);
 
 // DB migrate + seed (safer)
 using (var scope = app.Services.CreateScope())

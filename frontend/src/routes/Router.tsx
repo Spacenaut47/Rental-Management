@@ -1,26 +1,32 @@
+import { lazy, Suspense } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import Navbar from "../components/layout/Navbar";
 import Sidebar from "../components/layout/Sidebar";
-import Dashboard from "../pages/Dashboard";
-import PropertiesPage from "../pages/PropertiesPage";
-import LoginPage from "../features/auth/LoginPage";
-import RegisterPage from "../features/auth/RegisterPage";
-import AcceptInvitationPage from "../features/auth/AcceptInvitationPage";
-import ForgotPasswordPage from "../features/auth/ForgotPasswordPage";
-import ResetPasswordPage from "../features/auth/ResetPasswordPage";
 import ProtectedRoute from "../features/auth/ProtectedRoute";
-
-import TenantsPage from "../pages/TenantsPage";
-import UnitsPage from "../pages/UnitsPage";
-import LeasesPage from "../pages/LeasesPage";
-import PaymentsPage from "../pages/PaymentsPage";
-import MaintenancePage from "../pages/MaintenancePage";
-import AdminAuditPage from "../pages/AdminAuditPage";
-import TenantPortalPage from "../pages/TenantPortalPage";
-import InvitationsPage from "../pages/InvitationsPage";
-import DocumentsPage from "../pages/DocumentsPage";
 import { useAppSelector } from "../app/hooks";
 import type { Role } from "../types/auth";
+
+// Page components are lazy-loaded so the initial bundle only carries the
+// shell (router, store, layout); each route downloads its page chunk on
+// first navigation. Auth pages stay lazy too — most visits land on "/" or
+// "/login" and never need the rest.
+const Dashboard = lazy(() => import("../pages/Dashboard"));
+const PropertiesPage = lazy(() => import("../pages/PropertiesPage"));
+const LoginPage = lazy(() => import("../features/auth/LoginPage"));
+const RegisterPage = lazy(() => import("../features/auth/RegisterPage"));
+const AcceptInvitationPage = lazy(() => import("../features/auth/AcceptInvitationPage"));
+const ForgotPasswordPage = lazy(() => import("../features/auth/ForgotPasswordPage"));
+const ResetPasswordPage = lazy(() => import("../features/auth/ResetPasswordPage"));
+
+const TenantsPage = lazy(() => import("../pages/TenantsPage"));
+const UnitsPage = lazy(() => import("../pages/UnitsPage"));
+const LeasesPage = lazy(() => import("../pages/LeasesPage"));
+const PaymentsPage = lazy(() => import("../pages/PaymentsPage"));
+const MaintenancePage = lazy(() => import("../pages/MaintenancePage"));
+const AdminAuditPage = lazy(() => import("../pages/AdminAuditPage"));
+const TenantPortalPage = lazy(() => import("../pages/TenantPortalPage"));
+const InvitationsPage = lazy(() => import("../pages/InvitationsPage"));
+const DocumentsPage = lazy(() => import("../pages/DocumentsPage"));
 
 const staffRoles: Role[] = ["Admin", "Manager", "Staff"];
 
@@ -42,102 +48,104 @@ export default function Router() {
         {authenticated ? <Sidebar /> : null}
         <main>
           <div key={location.pathname} className="animate-fade-in">
-            <Routes>
-              <Route
-                path="/"
-                element={
-                  <ProtectedRoute>
-                    <HomePage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/tenant"
-                element={
-                  <ProtectedRoute roles={["Tenant"]}>
-                    <TenantPortalPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/properties"
-                element={
-                  <ProtectedRoute roles={staffRoles}>
-                    <PropertiesPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/tenants"
-                element={
-                  <ProtectedRoute roles={staffRoles}>
-                    <TenantsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/units"
-                element={
-                  <ProtectedRoute roles={staffRoles}>
-                    <UnitsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/leases"
-                element={
-                  <ProtectedRoute roles={staffRoles}>
-                    <LeasesPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/payments"
-                element={
-                  <ProtectedRoute roles={staffRoles}>
-                    <PaymentsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/maintenance"
-                element={
-                  <ProtectedRoute roles={staffRoles}>
-                    <MaintenancePage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/invitations"
-                element={
-                  <ProtectedRoute roles={["Admin", "Manager"]}>
-                    <InvitationsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/documents"
-                element={
-                  <ProtectedRoute roles={staffRoles}>
-                    <DocumentsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/admin/audit"
-                element={
-                  <ProtectedRoute roles={["Admin"]}>
-                    <AdminAuditPage />
-                  </ProtectedRoute>
-                }
-              />
+            <Suspense fallback={<p className="state-loading">Loading.</p>}>
+              <Routes>
+                <Route
+                  path="/"
+                  element={
+                    <ProtectedRoute>
+                      <HomePage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/tenant"
+                  element={
+                    <ProtectedRoute roles={["Tenant"]}>
+                      <TenantPortalPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/properties"
+                  element={
+                    <ProtectedRoute roles={staffRoles}>
+                      <PropertiesPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/tenants"
+                  element={
+                    <ProtectedRoute roles={staffRoles}>
+                      <TenantsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/units"
+                  element={
+                    <ProtectedRoute roles={staffRoles}>
+                      <UnitsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/leases"
+                  element={
+                    <ProtectedRoute roles={staffRoles}>
+                      <LeasesPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/payments"
+                  element={
+                    <ProtectedRoute roles={staffRoles}>
+                      <PaymentsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/maintenance"
+                  element={
+                    <ProtectedRoute roles={staffRoles}>
+                      <MaintenancePage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/invitations"
+                  element={
+                    <ProtectedRoute roles={["Admin", "Manager"]}>
+                      <InvitationsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/documents"
+                  element={
+                    <ProtectedRoute roles={staffRoles}>
+                      <DocumentsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/audit"
+                  element={
+                    <ProtectedRoute roles={["Admin"]}>
+                      <AdminAuditPage />
+                    </ProtectedRoute>
+                  }
+                />
 
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
-              <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route path="/reset-password" element={<ResetPasswordPage />} />
-            </Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/register" element={<RegisterPage />} />
+                <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
+              </Routes>
+            </Suspense>
           </div>
         </main>
       </div>
