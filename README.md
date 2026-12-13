@@ -326,7 +326,7 @@ See `.github/CONTRIBUTING.md`, `.github/ACCESSIBILITY.md`, `.github/SECURITY.md`
 
 ```bash
 # Backend unit and integration tests
-dotnet test backend/rental-management.sln
+dotnet test backend/rental-management.slnx
 
 # Frontend unit tests (Vitest + Testing Library)
 cd frontend

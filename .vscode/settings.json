@@ -1,5 +1,5 @@
 {
-  "dotnet.defaultSolution": "backend/rental-management.sln",
+  "dotnet.defaultSolution": "backend/rental-management.slnx",
   "editor.formatOnSave": true,
   "editor.codeActionsOnSave": {
     "source.fixAll.eslint": "explicit"

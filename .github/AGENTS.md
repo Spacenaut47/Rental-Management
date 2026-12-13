@@ -8,7 +8,7 @@ user's request first, preserve unrelated work, and keep each change focused.
 - `backend/api` — ASP.NET Core 10 API, controllers, DTOs, validation, services,
   repositories, EF Core data access, SQLite configuration, and OpenAPI.
 - `backend/tests` — .NET unit and integration tests.
-- `backend/rental-management.sln` — API and test projects.
+- `backend/rental-management.slnx` — API and test projects.
 - `backend/Directory.Packages.props` — centrally managed NuGet package versions.
 - `frontend/src` — React + TypeScript application, Redux Toolkit store, RTK
   Query services, pages (including the tenant portal and documents), shared
@@ -115,9 +115,9 @@ user's request first, preserve unrelated work, and keep each change focused.
 Run relevant local checks from the repository root:
 
 ```bash
-dotnet restore backend/rental-management.sln
-dotnet build backend/rental-management.sln --configuration Release
-dotnet test backend/rental-management.sln
+dotnet restore backend/rental-management.slnx
+dotnet build backend/rental-management.slnx --configuration Release
+dotnet test backend/rental-management.slnx
 ```
 
 For frontend work, run from `frontend`:

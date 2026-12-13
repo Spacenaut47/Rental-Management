@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RentalManagement.Api/RentalManagement.Api.csproj" />
+    <Project Path="src/RentalManagement.Application/RentalManagement.Application.csproj" />
+    <Project Path="src/RentalManagement.Domain/RentalManagement.Domain.csproj" />
+    <Project Path="src/RentalManagement.Infrastructure/RentalManagement.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RentalManagement.Tests/RentalManagement.Tests.csproj" />
+  </Folder>
+</Solution>

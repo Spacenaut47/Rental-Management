@@ -253,7 +253,7 @@ dropping only the new tables would leave the nullable tenant link behind.
 Useful checks:
 
 ```bash
-dotnet build backend/rental-management.sln --configuration Release
+dotnet build backend/rental-management.slnx --configuration Release
 cd frontend && npm run build
 ```
 

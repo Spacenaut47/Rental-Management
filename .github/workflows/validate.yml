@@ -37,13 +37,13 @@ jobs:
           restore-keys: ${{ runner.os }}-nuget-
 
       - name: Restore
-        run: dotnet restore backend/rental-management.sln
+        run: dotnet restore backend/rental-management.slnx
 
       - name: Format check
-        run: dotnet format backend/rental-management.sln --verify-no-changes --no-restore
+        run: dotnet format backend/rental-management.slnx --verify-no-changes --no-restore
 
       - name: Build
-        run: dotnet build backend/rental-management.sln --configuration Release --no-restore
+        run: dotnet build backend/rental-management.slnx --configuration Release --no-restore
 
       - name: Test
         run: dotnet test backend/tests/backend.Tests.csproj --configuration Release --no-build --verbosity normal
@@ -116,7 +116,7 @@ jobs:
         run: npm ci
 
       - name: Restore .NET dependencies
-        run: dotnet restore backend/rental-management.sln
+        run: dotnet restore backend/rental-management.slnx
 
       - name: Format check
         working-directory: frontend

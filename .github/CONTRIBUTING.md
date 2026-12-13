@@ -11,7 +11,7 @@
 ```bash
 git clone https://github.com/Spacenaut47/Rental-Management.git
 cd Rental-Management
-dotnet restore backend/rental-management.sln
+dotnet restore backend/rental-management.slnx
 cd frontend
 npm ci
 ```

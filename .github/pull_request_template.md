@@ -8,7 +8,7 @@
 
 ## Validation
 
-- [ ] `dotnet test backend/rental-management.sln`
+- [ ] `dotnet test backend/rental-management.slnx`
 - [ ] `cd frontend && npm run check`
 - [ ] `cd frontend && npm run test:coverage`
 - [ ] API changes regenerate `frontend/src/types/api.generated.ts`

@@ -5,7 +5,7 @@
       "label": "build backend",
       "type": "process",
       "command": "dotnet",
-      "args": ["build", "backend/rental-management.sln"],
+      "args": ["build", "backend/rental-management.slnx"],
       "group": {
         "kind": "build",
         "isDefault": true
@@ -16,7 +16,7 @@
       "label": "test backend",
       "type": "process",
       "command": "dotnet",
-      "args": ["test", "backend/rental-management.sln"],
+      "args": ["test", "backend/rental-management.slnx"],
       "group": "test",
       "problemMatcher": "$msCompile"
     },
