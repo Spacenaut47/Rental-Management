@@ -17,7 +17,7 @@ not used for pull-request previews.
 - [Deploy API](workflows/deploy-api.yml) is called by the Release workflow for
   stable tags and can also be run manually. It runs
   `railway redeploy --from-source`, which pulls the service's configured public
-  GHCR `latest` image, then smoke-tests `/health/logging`. Railway does not
+  GHCR `latest` image, then smoke-tests `/health`. Railway does not
   rebuild the repository.
 - The Release workflow deploys the CI-built frontend and Storybook artifacts to
   Netlify. The production frontend was built with `VITE_API_BASE` derived from
@@ -155,8 +155,7 @@ production API base into the frontend artifact.
   redeploys the service. Release does not publish the GitHub Release unless the
   API deploy succeeds.
 - Pre-releases promote only the versioned image tag; they do not move `latest`
-  or redeploy the Railway API. The Netlify frontend and Storybook deployment is
-  still part of the release workflow.
+  or redeploy Railway or production Netlify sites.
 - To redeploy the currently configured `latest` image without releasing, run
   **Actions → Deploy API → Run workflow**.
 - CI artifacts, including `release-metadata`, are retained for 30 days. Create
@@ -166,8 +165,8 @@ production API base into the frontend artifact.
   with a new version; do not move or reuse a published tag.
 - The workflow exits non-zero if image promotion, deployment, or smoke testing
   fails.
-- The smoke test calls `/health/logging` with retries so a cold start can wake
-  the service. A `200` means the application and log database are healthy.
+- The smoke test calls `/health` with retries so a cold start can wake
+  the service. A `200` means the application database and log database are healthy.
 
 If `RAILWAY_API_URL` is set, the production frontend is built with
 `VITE_API_BASE=https://<service>.up.railway.app/api`. If it is not set, main CI

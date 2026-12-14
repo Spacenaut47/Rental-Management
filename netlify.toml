@@ -1,7 +1,7 @@
 # Shared by the frontend and Storybook deploys. A full resource-loading CSP is
-# intentionally omitted because Storybook uses inline bootstrap markup and
-# same-origin iframes. The Docker frontend gets stricter headers from
-# frontend/nginx.conf.
+# intentionally omitted here because Storybook uses inline bootstrap markup and
+# same-origin iframes. CI emits a strict `dist/_headers` file for the frontend
+# artifact, and the Docker frontend gets strict headers from frontend/nginx.conf.
 [build]
   base = "frontend"
   command = "npm run build"
@@ -9,6 +9,11 @@
 
 [build.environment]
   NODE_VERSION = "26"
+
+[[redirects]]
+  from = "/assets/*"
+  to = "/assets/:splat"
+  status = 404
 
 [[redirects]]
   from = "/*"

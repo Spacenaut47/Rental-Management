@@ -11,11 +11,17 @@
 "area: ci":
   - changed-files:
       - any-glob-to-any-file:
+          - ".github/actions/**"
+          - ".github/codeql/**"
           - ".github/workflows/**"
           - ".github/dependabot.yml"
           - ".github/labeler.yml"
+          - ".yamllint.yml"
           - "compose.yaml"
+          - "netlify.toml"
           - ".dockerignore"
+          - "frontend/.dockerignore"
+          - "frontend/nginx.conf"
           - "**/Dockerfile"
 
 documentation:

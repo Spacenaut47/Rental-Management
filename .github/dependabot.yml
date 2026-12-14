@@ -4,8 +4,27 @@ updates:
     directory: /frontend
     target-branch: main
     schedule:
-      interval: daily
-    open-pull-requests-limit: 50
+      interval: weekly
+    open-pull-requests-limit: 15
+    groups:
+      eslint:
+        patterns:
+          - "eslint*"
+          - "@eslint/*"
+          - "typescript-eslint"
+      storybook:
+        patterns:
+          - "storybook"
+          - "@storybook/*"
+      playwright:
+        patterns:
+          - "@playwright/*"
+          - "@axe-core/*"
+      testing:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
+          - "@testing-library/*"
     labels:
       - dependencies
       - npm
@@ -17,8 +36,21 @@ updates:
     directory: /backend
     target-branch: main
     schedule:
-      interval: daily
-    open-pull-requests-limit: 50
+      interval: weekly
+    open-pull-requests-limit: 15
+    groups:
+      microsoft:
+        patterns:
+          - "Microsoft.*"
+          - "System.*"
+      serilog:
+        patterns:
+          - "Serilog*"
+      testing:
+        patterns:
+          - "xunit*"
+          - "Moq"
+          - "FluentAssertions"
     labels:
       - dependencies
       - nuget
@@ -29,8 +61,12 @@ updates:
     directory: /
     target-branch: main
     schedule:
-      interval: daily
-    open-pull-requests-limit: 50
+      interval: weekly
+    open-pull-requests-limit: 15
+    groups:
+      actions:
+        patterns:
+          - "*"
     labels:
       - dependencies
       - ci
@@ -41,8 +77,8 @@ updates:
     directory: /backend/src/RentalManagement.Api
     target-branch: main
     schedule:
-      interval: daily
-    open-pull-requests-limit: 50
+      interval: weekly
+    open-pull-requests-limit: 15
     labels:
       - dependencies
       - docker
@@ -53,8 +89,8 @@ updates:
     directory: /frontend
     target-branch: main
     schedule:
-      interval: daily
-    open-pull-requests-limit: 50
+      interval: weekly
+    open-pull-requests-limit: 15
     labels:
       - dependencies
       - docker

@@ -60,16 +60,17 @@ Do not edit the generated file by hand.
 
 ## Continuous integration
 
-GitHub Actions validates pushes to `main`, pull requests against
-`main`, nightly scheduled runs, and manual dispatches. The CI and PR workflows
-call the shared validation workflow. It runs backend tests, frontend format,
-lint, build, unit/coverage, Storybook and API drift checks, Playwright checks
-(sharded across three runners), YAML linting, and Docker Compose smoke tests
-and image scans. Playwright runs only in Actions, not on local machines. On `main` pushes, CI also publishes
-`sha-<commit>` API/frontend images and release metadata so tag releases can
-promote the tested digests instead of rebuilding. Dependency review checks pull
-requests for high-severity dependency changes, and the labeler applies labels
-from changed-file patterns in `.github/labeler.yml`.
+GitHub Actions validates pull requests, pushes to `main`, weekly scheduled
+runs, and manual dispatches through [ci.yml](workflows/ci.yml). It runs
+path-filtered backend tests, frontend format, lint, build, unit/coverage,
+Storybook, OpenAPI drift checks, Playwright checks (sharded across three
+runners), YAML/Actionlint/ShellCheck linting, and Docker Compose smoke tests and
+image scans. Playwright runs only in Actions, not on local machines. On `main`
+pushes, CI scans and publishes `sha-<commit>` API/frontend images and release
+metadata so tag releases can promote the tested digests instead of rebuilding.
+Dependency review checks pull requests for high-severity dependency changes,
+and the labeler applies labels from changed-file patterns in
+`.github/labeler.yml`.
 
 Same-repository pull requests that change frontend files also run the Preview
 workflow. It deploys the frontend and Storybook to dedicated Netlify preview
@@ -91,11 +92,10 @@ available. See [PREVIEWS.md](PREVIEWS.md) for configuration and cleanup.
 Releases are made from `main` and follow [VERSIONING.md](VERSIONING.md). An
 annotated `vMAJOR.MINOR.PATCH` tag triggers the Release workflow, which reuses
 the successful CI run for that commit (no revalidation or rebuild) to promote
-the CI image digests, deploy the frontend and Storybook to separate Netlify
-sites, redeploy the API to Railway, and create the GitHub Release with
-categorized notes.
-The API image is published, not deployed as a running backend service. Netlify
-requires the `NETLIFY_AUTH_TOKEN` secret and both `NETLIFY_SITE_ID` and
+the CI image digests, deploys the frontend and Storybook to separate Netlify
+sites and redeploys the API to Railway (for stable tags), and creates the GitHub
+Release with categorized notes. Netlify requires the `NETLIFY_AUTH_TOKEN` secret
+and both `NETLIFY_SITE_ID` and
 `NETLIFY_STORYBOOK_SITE_ID` repository variables. Pull-request previews use
 separate `NETLIFY_PREVIEW_SITE_ID` and `NETLIFY_STORYBOOK_PREVIEW_SITE_ID`
 variables and never deploy to the production sites; see [PREVIEWS.md](PREVIEWS.md).
