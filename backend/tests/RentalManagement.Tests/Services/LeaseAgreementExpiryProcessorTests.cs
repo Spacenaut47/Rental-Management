@@ -123,6 +123,51 @@ public class LeaseAgreementExpiryProcessorTests
             "the bulk status update and audit writes share one transaction");
     }
 
+    [Fact]
+    public async Task ProcessAsync_AuditsOnlyAgreementsActuallyTransitioned()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var store = new Mock<ILeaseAgreementStore>();
+        store.Setup(s => s.GetExpiredPendingIdsAsync(NowUtc, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([10, 11]);
+        // Simulate agreement 10 being signed concurrently so only 11 expires.
+        store.Setup(s => s.MarkExpiredAsync(
+                It.IsAny<IReadOnlyCollection<int>>(),
+                NowUtc,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([11]);
+
+        var auditedIds = new List<int?>();
+        var audit = new Mock<IAuditLogWriter>();
+        audit.Setup(a => a.AddAsync(
+                "system",
+                "Expired",
+                nameof(LeaseAgreement),
+                It.IsAny<int?>(),
+                "Signing window expired",
+                It.IsAny<CancellationToken>()))
+            .Callback<string, string, string, int?, string?, CancellationToken>((_, _, _, id, _, _) => auditedIds.Add(id))
+            .Returns(Task.CompletedTask);
+
+        var uow = new Mock<IUnitOfWork>();
+        uow.Setup(u => u.ExecuteInTransactionAsync(
+                It.IsAny<Func<CancellationToken, Task<int>>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<int>>, CancellationToken>((op, ct) => op(ct));
+        uow.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var processor = new LeaseAgreementExpiryProcessor(
+            store.Object,
+            audit.Object,
+            uow.Object,
+            new FixedTimeProvider(Now));
+
+        var expired = await processor.ProcessAsync(cancellationToken);
+
+        expired.Should().Be(1);
+        auditedIds.Should().Equal(11);
+    }
+
     private static LeaseAgreementExpiryProcessor CreateProcessor(
         AppDbContext db,
         DateTimeOffset? now = null,
@@ -201,6 +246,7 @@ public class LeaseAgreementExpiryProcessorTests
             TenantId = 1,
             PropertyId = 1,
             UnitId = 1,
+            Version = id,
             Status = status,
             ExpiresAtUtc = expiresAtUtc,
             PropertyName = "Property",

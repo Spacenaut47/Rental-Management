@@ -15,7 +15,12 @@ public interface ILeaseAgreementStore
     Task<IReadOnlyList<int>> GetExpiredPendingIdsAsync(
         DateTime asOfUtc,
         CancellationToken cancellationToken = default);
-    Task<int> MarkExpiredAsync(
+    /// <summary>
+    /// Transitions still-pending agreements to Expired and returns the IDs
+    /// that actually changed (agreements signed or voided concurrently are
+    /// excluded).
+    /// </summary>
+    Task<IReadOnlyList<int>> MarkExpiredAsync(
         IReadOnlyCollection<int> ids,
         DateTime expiredAtUtc,
         CancellationToken cancellationToken = default);
