@@ -137,13 +137,13 @@ jobs:
           ASPNETCORE_ENVIRONMENT=Development \
           ConnectionStrings__DefaultConnection="Data Source=/tmp/backend-smoke.db;" \
           Serilog__WriteTo__1__Args__sqliteDbPath="/tmp/backend-smoke-logs.db" \
-            dotnet RentalManagement.Api.dll --urls http://127.0.0.1:5181 > /tmp/backend-smoke.log 2>&1 &
+            dotnet RentalManagement.Api.dll --urls http://127.0.0.1:5180 > /tmp/backend-smoke.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           attempt=1
           while [ "$attempt" -le 60 ]; do
-            if curl --fail --silent http://127.0.0.1:5181/openapi/v1.json -o "$RUNNER_TEMP/openapi-v1.json" \
-              && curl --fail --silent http://127.0.0.1:5181/health > /dev/null; then
+            if curl --fail --silent http://127.0.0.1:5180/openapi/v1.json -o "$RUNNER_TEMP/openapi-v1.json" \
+              && curl --fail --silent http://127.0.0.1:5180/health > /dev/null; then
               exit 0
             fi
             if ! kill -0 "$pid" 2>/dev/null; then
