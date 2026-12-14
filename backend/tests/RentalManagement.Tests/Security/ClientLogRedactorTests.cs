@@ -21,4 +21,21 @@ public sealed class ClientLogRedactorTests
         Assert.Equal("Bearer [REDACTED]", ClientLogRedactor.Redact("Bearer abc.def"));
         Assert.DoesNotContain("json-secret", ClientLogRedactor.Redact("{\"password\":\"json-secret\"}"));
     }
+
+    [Fact]
+    public void RedactsJwtSecurityStampApiKeyAndEscapedQuotes()
+    {
+        const string message =
+            "jwt=token123 security_stamp=stamp456 https://example.test/?x-api-key=key789 {\"password\":\"a\\\"b\"}";
+
+        var result = ClientLogRedactor.Redact(message);
+
+        Assert.DoesNotContain("token123", result);
+        Assert.DoesNotContain("stamp456", result);
+        Assert.DoesNotContain("key789", result);
+        Assert.DoesNotContain("a\\\"b", result);
+        Assert.Contains("jwt=[REDACTED]", result);
+        Assert.Contains("security_stamp=[REDACTED]", result);
+        Assert.Contains("x-api-key=[REDACTED]", result);
+    }
 }

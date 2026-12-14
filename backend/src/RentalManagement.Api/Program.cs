@@ -149,6 +149,9 @@ builder.Services.AddRateLimiter(options =>
 var knownForwardingProxies = builder.Configuration
     .GetSection("ForwardedHeaders:KnownProxies")
     .Get<string[]>() ?? [];
+var knownForwardingNetworks = builder.Configuration
+    .GetSection("ForwardedHeaders:KnownNetworks")
+    .Get<string[]>() ?? [];
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -157,6 +160,13 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
         if (!IPAddress.TryParse(proxy, out var address))
             throw new InvalidOperationException($"Invalid forwarded proxy IP address '{proxy}'.");
         options.KnownProxies.Add(address);
+    }
+
+    foreach (var cidr in knownForwardingNetworks)
+    {
+        if (!System.Net.IPNetwork.TryParse(cidr, out var network))
+            throw new InvalidOperationException($"Invalid forwarded network CIDR '{cidr}'.");
+        options.KnownIPNetworks.Add(network);
     }
 });
 
@@ -203,7 +213,8 @@ builder.Services.AddResponseCompression(options =>
 builder.Services.AddControllers();
 builder.Services
     .AddHealthChecks()
-    .AddCheck<LogDatabaseHealthCheck>("logging");
+    .AddCheck<LogDatabaseHealthCheck>("logging")
+    .AddCheck<AppDatabaseHealthCheck>("database");
 
 // 9) Persistence ports, security, and application services
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -270,6 +281,18 @@ var app = builder.Build();
 
 // Middleware
 app.UseForwardedHeaders();
+app.Use(async (context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        var headers = context.Response.Headers;
+        headers.TryAdd("X-Content-Type-Options", "nosniff");
+        headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
+        headers.TryAdd("X-Frame-Options", "DENY");
+        return Task.CompletedTask;
+    });
+    await next();
+});
 app.UseResponseCompression();
 app.UseRouting();
 app.UseMiddleware<RequestLoggingMiddleware>();
@@ -283,6 +306,11 @@ if (app.Environment.IsDevelopment())
 
 if (builder.Configuration.GetValue("HttpsRedirection:Enabled", true))
 {
+    if (!app.Environment.IsDevelopment())
+    {
+        app.UseHsts();
+    }
+
     app.UseHttpsRedirection();
 }
 
@@ -326,7 +354,12 @@ var healthCheckOptions = new HealthCheckOptions
     }
 };
 app.MapHealthChecks("/health/logging", healthCheckOptions);
-app.MapHealthChecks("/health", healthCheckOptions);
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    Predicate = _ => true,
+    ResultStatusCodes = healthCheckOptions.ResultStatusCodes,
+    ResponseWriter = healthCheckOptions.ResponseWriter
+});
 
 // DB migrate + seed (safer)
 using (var scope = app.Services.CreateScope())
@@ -346,7 +379,8 @@ using (var scope = app.Services.CreateScope())
         var adminPassword = builder.Environment.IsDevelopment()
             ? "Admin@12345"
             : builder.Configuration["Seed:AdminPassword"];
-        await SeedData.InitializeAsync(db, hasher, adminPassword);
+        var seedSampleData = builder.Configuration.GetValue("Seed:SampleData", builder.Environment.IsDevelopment());
+        await SeedData.InitializeAsync(db, hasher, adminPassword, seedSampleData);
 
         logger.LogInformation("Database setup completed successfully.");
     }
