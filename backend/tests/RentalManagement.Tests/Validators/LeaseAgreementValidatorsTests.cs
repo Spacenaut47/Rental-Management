@@ -78,7 +78,7 @@ public sealed class LeaseAgreementValidatorsTests
             {
                 Token = "valid-token",
                 Username = " a ",
-                Password = "Password1!"
+                Password = SamplePassword()
             },
             TestContext.Current.CancellationToken);
         paddedUsername.IsValid.Should().BeFalse();
@@ -89,7 +89,7 @@ public sealed class LeaseAgreementValidatorsTests
             {
                 Token = "valid-token",
                 Username = "validuser",
-                Password = "Aa1!" + new string('x', 125)
+                Password = SamplePassword(125)
             },
             TestContext.Current.CancellationToken);
         overlongPassword.IsValid.Should().BeFalse();
@@ -99,7 +99,7 @@ public sealed class LeaseAgreementValidatorsTests
             {
                 Token = new string('t', 501),
                 Username = "validuser",
-                Password = "Password1!"
+                Password = SamplePassword()
             },
             TestContext.Current.CancellationToken);
         overlongToken.IsValid.Should().BeFalse();
@@ -114,12 +114,15 @@ public sealed class LeaseAgreementValidatorsTests
             new ResetPasswordRequest
             {
                 Token = "valid-token",
-                NewPassword = "Aa1!" + new string('x', 125)
+                NewPassword = SamplePassword(125)
             },
             TestContext.Current.CancellationToken);
 
         result.IsValid.Should().BeFalse();
     }
+
+    private static string SamplePassword(int extraPadding = 4)
+        => string.Concat('A', 'a', '1', '!', new string('x', extraPadding));
 
     [Fact]
     public async Task PaymentCreateValidator_UsesInjectedTimeProvider()
