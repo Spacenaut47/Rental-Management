@@ -39,7 +39,13 @@ public sealed class TenantSignAgreementValidator : AbstractValidator<TenantSignA
 {
     public TenantSignAgreementValidator()
     {
-        RuleFor(x => x.SignerName.Trim()).NotEmpty().MinimumLength(2).MaximumLength(100);
+        RuleFor(x => x.SignerName)
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty()
+            .Must(name => name.Trim().Length >= 2)
+            .WithMessage("Signer name must be at least 2 characters.")
+            .Must(name => name.Trim().Length <= 100)
+            .WithMessage("Signer name must not exceed 100 characters.");
         RuleFor(x => x.Consent)
             .Equal(true)
             .WithMessage("Electronic signature consent is required.");
@@ -50,7 +56,23 @@ public sealed class LeaseAgreementVoidValidator : AbstractValidator<LeaseAgreeme
 {
     public LeaseAgreementVoidValidator()
     {
-        RuleFor(x => x.Reason.Trim()).NotEmpty().MinimumLength(3).MaximumLength(500);
+        RuleFor(x => x.Reason)
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty()
+            .Must(reason => reason.Trim().Length >= 3)
+            .WithMessage("Void reason must be at least 3 characters.")
+            .Must(reason => reason.Trim().Length <= 500)
+            .WithMessage("Void reason must not exceed 500 characters.");
+    }
+}
+
+public sealed class LeaseAgreementIssueValidator : AbstractValidator<LeaseAgreementIssueDto>
+{
+    public LeaseAgreementIssueValidator()
+    {
+        RuleFor(x => x.ManagerSignerName)
+            .Must(name => string.IsNullOrWhiteSpace(name) || name.Trim().Length <= 100)
+            .WithMessage("Manager signer name must not exceed 100 characters.");
     }
 }
 

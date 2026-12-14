@@ -460,6 +460,23 @@ public sealed class LeaseAgreementIntegrationTests(ApiIntegrationFactory factory
         return new LeaseFixture(propertyId, propertyName, unitNumber, leaseId, email, tenantToken);
     }
 
+    [Fact]
+    public async Task IssueAgreement_RejectsOverlongManagerSignerName()
+    {
+        var admin = await LoginAsAdminAsync();
+        var ctx = await CreateLeaseFixtureAsync(admin);
+        var agreement = await CreateAgreementAsync(admin, ctx.LeaseId);
+        var id = agreement.GetProperty("id").GetInt32();
+
+        using var response = await SendAsync(
+            HttpMethod.Post,
+            $"/api/documents/{id}/issue",
+            admin,
+            new { managerSignerName = new string('M', 101) });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     private async Task<(int TenantId, string Token, string Email)> CreateTenantAccountAsync(string admin)
     {
         var email = $"tenant-{Guid.NewGuid():N}@test.local";
