@@ -130,6 +130,7 @@ jobs:
           --configuration Release --no-restore --output backend-publish
 
       - name: Smoke test published API and capture OpenAPI
+        shell: bash
         run: |
           set -euo pipefail
           ASPNETCORE_ENVIRONMENT=Development \
@@ -140,7 +141,7 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           attempt=1
           while [ "$attempt" -le 60 ]; do
-            if curl --fail --silent --show-error http://127.0.0.1:5181/openapi/v1.json -o /tmp/openapi-v1.json \
+            if curl --fail --silent --show-error http://127.0.0.1:5181/openapi/v1.json -o "$RUNNER_TEMP/openapi-v1.json" \
               && curl --fail --silent --show-error http://127.0.0.1:5181/health > /dev/null; then
               exit 0
             fi
@@ -158,7 +159,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: openapi-v1
-          path: /tmp/openapi-v1.json
+          path: ${{ runner.temp }}/openapi-v1.json
           retention-days: 1
           if-no-files-found: error
 
@@ -281,12 +282,12 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: openapi-v1
-          path: /tmp
+          path: ${{ runner.temp }}
 
       - name: Check API type parity
         working-directory: frontend
         env:
-          OPENAPI_INPUT: /tmp/openapi-v1.json
+          OPENAPI_INPUT: ${{ runner.temp }}/openapi-v1.json
         run: npm run check:api
 
   e2e:
@@ -388,6 +389,7 @@ jobs:
           persist-credentials: false
 
       - name: Install linters
+        shell: bash
         env:
           ACTIONLINT_VERSION: 1.7.12
         run: |
@@ -405,6 +407,7 @@ jobs:
           python -m pip install --quiet yamllint==1.37.1
 
       - name: Lint workflows, actions, and YAML
+        shell: bash
         run: |
           set -euo pipefail
           actionlint -color .github/workflows/*.yml
@@ -559,10 +562,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -570,14 +573,14 @@ jobs:
 
       - name: Generate image metadata
         id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6
         with:
           images: ${{ matrix.image }}
           tags: |
             type=raw,value=sha-${{ github.sha }}
 
       - name: Build local image for scanning
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
@@ -599,7 +602,7 @@ jobs:
 
       - name: Push scanned image
         id: push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
