@@ -87,14 +87,21 @@ async function ensureOpenApiReachable() {
 }
 
 async function main() {
-  await ensureOpenApiReachable();
+  const openApiInput = process.env.OPENAPI_INPUT?.trim();
+  const inputSource = openApiInput ? resolve(openApiInput) : openApiUrl;
+  if (!openApiInput) {
+    await ensureOpenApiReachable();
+  }
 
   const tempDir = mkdtempSync(join(tmpdir(), "hey-api-check-"));
   try {
-    execSync(`npx openapi-ts --input ${openApiUrl} --output ${JSON.stringify(tempDir)} --silent`, {
-      cwd: process.cwd(),
-      stdio: "inherit",
-    });
+    execSync(
+      `npx openapi-ts --input ${JSON.stringify(inputSource)} --output ${JSON.stringify(tempDir)} --silent`,
+      {
+        cwd: process.cwd(),
+        stdio: "inherit",
+      },
+    );
 
     const generatedPath = join(tempDir, "types.gen.ts");
     const checkedInPath = resolve("src/types/api.generated.ts");
