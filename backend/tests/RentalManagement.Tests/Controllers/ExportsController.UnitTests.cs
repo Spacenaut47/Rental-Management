@@ -70,6 +70,24 @@ public class ExportsControllerUnitTests
             It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData("audit")]
+    [InlineData(" audit")]
+    [InlineData("audit ")]
+    [InlineData(" AUDIT ")]
+    public async Task Export_AuditViaStaffRoute_IsForbidden_WithoutInvokingService(string entity)
+    {
+        var result = await CreateController()
+            .Export(entity, new ExportQuery(), CancellationToken.None);
+
+        result.Should().BeOfType<ForbidResult>();
+        _service.Verify(s => s.ExportAsync(
+            It.IsAny<string>(),
+            It.IsAny<ExportQuery>(),
+            It.IsAny<Stream>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task ExportAudit_UsesAuditEntityKey()
     {
