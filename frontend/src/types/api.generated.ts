@@ -954,6 +954,10 @@ export type GetApiExportsByEntityErrors = {
      */
     400: ProblemDetails;
     /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
      * Conflict
      */
     409: ProblemDetails;
