@@ -11,6 +11,9 @@ public sealed class LeaseConfiguration : IEntityTypeConfiguration<Lease>
         // Tenant lease history ordered by start date (portal leases).
         builder.HasIndex(l => new { l.TenantId, l.StartDateUtc });
 
+        // Overlap and occupancy checks by unit.
+        builder.HasIndex(l => new { l.UnitId, l.IsActive, l.StartDateUtc, l.EndDateUtc });
+
         builder.HasOne(l => l.Unit)
             .WithMany(u => u.Leases)
             .HasForeignKey(l => l.UnitId)

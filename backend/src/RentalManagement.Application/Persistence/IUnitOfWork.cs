@@ -16,4 +16,13 @@ public interface IUnitOfWork
     Task ExecuteInTransactionAsync(
         Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs read-only work against a single consistent snapshot without
+    /// reserving the write lock, so long reads (for example streaming
+    /// exports) never block concurrent writers.
+    /// </summary>
+    Task<T> ExecuteInReadTransactionAsync<T>(
+        Func<CancellationToken, Task<T>> operation,
+        CancellationToken cancellationToken = default);
 }
