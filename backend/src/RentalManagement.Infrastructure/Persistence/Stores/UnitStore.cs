@@ -22,6 +22,17 @@ public sealed class UnitStore : IUnitStore
     public Task<bool> ExistsAsync(int id, CancellationToken cancellationToken = default)
         => _db.Units.AnyAsync(u => u.Id == id, cancellationToken);
 
+    public Task<bool> ExistsUnitNumberAsync(
+        int propertyId,
+        string unitNumber,
+        int? excludeUnitId = null,
+        CancellationToken cancellationToken = default)
+        => _db.Units.AnyAsync(
+            u => u.PropertyId == propertyId &&
+                 u.UnitNumber == unitNumber &&
+                 (excludeUnitId == null || u.Id != excludeUnitId),
+            cancellationToken);
+
     public Task<bool> IsOccupiedAsync(
         int unitId,
         DateTime asOfUtc,

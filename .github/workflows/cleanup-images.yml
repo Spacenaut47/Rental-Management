@@ -1,0 +1,47 @@
+name: Cleanup GHCR images
+
+on:
+  schedule:
+    - cron: "17 4 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  cleanup:
+    name: Prune old sha container versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Delete old untagged or sha versions (keep latest, v*, and last 10)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          for pkg in rental-management-api rental-management-frontend; do
+            echo "Inspecting ${pkg}..."
+            versions="$(gh api --paginate "/users/${OWNER}/packages/container/${pkg}/versions?per_page=100" \
+              --jq '.[] | {id: .id, created_at: .created_at, tags: (.metadata.container.tags // [])}')"
+
+            # Keep versions tagged "latest" or "v*", plus the 10 newest remaining versions.
+            delete_ids="$(jq -s -r '
+              map(select((.tags | any(. == "latest" or startswith("v"))) | not))
+              | sort_by(.created_at) | reverse
+              | .[10:][]
+              | .id
+            ' <<< "$versions")"
+
+            if [[ -z "$delete_ids" ]]; then
+              echo "No old versions to prune for ${pkg}."
+              continue
+            fi
+
+            while IFS= read -r id; do
+              [[ -z "$id" ]] && continue
+              gh api -X DELETE "/users/${OWNER}/packages/container/${pkg}/versions/${id}"
+              echo "Deleted ${pkg} version ${id}."
+            done <<< "$delete_ids"
+          done

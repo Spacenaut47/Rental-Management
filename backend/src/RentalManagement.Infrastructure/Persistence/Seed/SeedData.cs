@@ -7,7 +7,11 @@ namespace RentalManagement.Infrastructure.Persistence;
 
 public static class SeedData
 {
-    public static async Task InitializeAsync(AppDbContext db, IPasswordHasher hasher, string? adminPassword)
+    public static async Task InitializeAsync(
+        AppDbContext db,
+        IPasswordHasher hasher,
+        string? adminPassword,
+        bool seedSampleData = true)
     {
         var admin = await db.Users.FirstOrDefaultAsync(u => u.NormalizedUsername == "ADMIN");
         if (admin is null)
@@ -32,7 +36,7 @@ public static class SeedData
             throw new InvalidOperationException("The reserved 'admin' username exists but is not an administrator.");
         }
 
-        if (!await db.Properties.AnyAsync())
+        if (seedSampleData && !await db.Properties.AnyAsync())
         {
             var prop = new Property
             {

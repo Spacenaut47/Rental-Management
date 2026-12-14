@@ -157,6 +157,10 @@ public sealed class ApiIntegrationTests(ApiIntegrationFactory factory)
         Assert.Equal(HttpStatusCode.OK, aliasResponse.StatusCode);
         using var aliasBody = JsonDocument.Parse(await aliasResponse.Content.ReadAsStringAsync(CancellationToken));
         Assert.Equal("Healthy", aliasBody.RootElement.GetProperty("status").GetString());
+        Assert.True(aliasBody.RootElement.GetProperty("checks").GetArrayLength() >= 2);
+        Assert.Equal("nosniff", aliasResponse.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("DENY", aliasResponse.Headers.GetValues("X-Frame-Options").Single());
+        Assert.Equal("strict-origin-when-cross-origin", aliasResponse.Headers.GetValues("Referrer-Policy").Single());
     }
 
     [Fact]
@@ -283,6 +287,50 @@ public sealed class ApiIntegrationTests(ApiIntegrationFactory factory)
             Assert.Empty(upgradedUser.LegacyPasswordSalt);
             Assert.True(new PasswordHasher().VerifyPassword(password, upgradedUser.PasswordHash));
         }
+    }
+
+    [Fact]
+    public async Task StaffCannotReachAuditExportThroughPaddedEntityRoute()
+    {
+        const string password = "StaffPassword9!";
+        var username = $"staff-{Guid.NewGuid():N}";
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Users.Add(new User
+            {
+                Username = username,
+                Email = $"{username}@test.local",
+                NormalizedUsername = username.ToUpperInvariant(),
+                NormalizedEmail = $"{username}@test.local".ToUpperInvariant(),
+                PasswordHash = new PasswordHasher().HashPassword(password),
+                LegacyPasswordHash = [],
+                LegacyPasswordSalt = [],
+                Role = RoleType.Staff
+            });
+            await db.SaveChangesAsync(CancellationToken);
+        }
+
+        using var login = await _client.PostAsJsonAsync("/api/auth/login", new
+        {
+            usernameOrEmail = username,
+            password
+        }, CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        using var loginBody = JsonDocument.Parse(await login.Content.ReadAsStringAsync(CancellationToken));
+        var staffToken = loginBody.RootElement.GetProperty("accessToken").GetString()!;
+
+        foreach (var path in new[] { "/api/exports/audit", "/api/exports/%20audit", "/api/exports/audit%20" })
+        {
+            using var request = AuthenticatedRequest(HttpMethod.Get, path, staffToken);
+            using var response = await _client.SendAsync(request, CancellationToken);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+
+        var adminToken = await LoginAsAdmin();
+        using var adminRequest = AuthenticatedRequest(HttpMethod.Get, "/api/exports/audit", adminToken);
+        using var adminResponse = await _client.SendAsync(adminRequest, CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, adminResponse.StatusCode);
     }
 
     [Fact]

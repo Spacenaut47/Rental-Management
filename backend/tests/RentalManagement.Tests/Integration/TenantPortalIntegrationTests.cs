@@ -628,6 +628,43 @@ public sealed class TenantPortalIntegrationTests(ApiIntegrationFactory factory)
         return body.GetProperty("accessToken").GetString()!;
     }
 
+    [Fact]
+    public async Task ResendInvitationAfterTenantEmailChange_RevokesOriginalToken()
+    {
+        var admin = await LoginAsAdminAsync();
+        var oldEmail = $"old-{Guid.NewGuid():N}@test.local";
+        var newEmail = $"new-{Guid.NewGuid():N}@test.local";
+        var tenantId = await CreateTenantAsync(admin, oldEmail);
+
+        var firstInvite = await CreateInvitationAsync(admin, tenantId);
+        var firstId = firstInvite.GetProperty("id").GetInt32();
+        var firstToken = firstInvite.GetProperty("token").GetString()!;
+
+        using var updateTenant = await SendAsync(
+            HttpMethod.Put,
+            $"/api/tenants/{tenantId}",
+            admin,
+            new { firstName = "Updated", lastName = "Tenant", email = newEmail });
+        Assert.Equal(HttpStatusCode.OK, updateTenant.StatusCode);
+
+        using var resend = await SendAsync(
+            HttpMethod.Post,
+            $"/api/tenant-invitations/{firstId}/resend",
+            admin);
+        Assert.Equal(HttpStatusCode.OK, resend.StatusCode);
+        var resentToken = (await ReadJsonAsync(resend)).GetProperty("token").GetString()!;
+
+        using var validateOld = await SendAsync(
+            HttpMethod.Get,
+            $"/api/tenant-invitations/validate?token={Uri.EscapeDataString(firstToken)}",
+            token: null);
+        Assert.Equal(HttpStatusCode.BadRequest, validateOld.StatusCode);
+
+        var tenantToken = await AcceptInvitationAsync(resentToken);
+        var profile = await GetJsonAsync("/api/tenant-portal/profile", tenantToken);
+        Assert.Equal(newEmail, profile.GetProperty("email").GetString());
+    }
+
     private async Task<int> CreatePropertyAsync(string admin)
     {
         using var response = await SendAsync(

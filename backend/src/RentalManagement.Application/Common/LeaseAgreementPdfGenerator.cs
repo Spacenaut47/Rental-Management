@@ -69,9 +69,11 @@ public static class LeaseAgreementPdfGenerator
     }
 
     private static bool IsSupported(char ch) =>
-        ch <= '\u00FF' ||
+        ch is '\r' or '\n' or '\t' ||
+        (ch >= '\u0020' && ch <= '\u007E') ||
+        (ch >= '\u00A0' && ch <= '\u00FF') ||
         ch is '\u2013' or '\u2014' or '\u2018' or '\u2019' or '\u201C' or '\u201D'
-            or '\u2022' or '\u2026' or '\u20B9' or '\u2192';
+            or '\u2022' or '\u2026' or '\u20AC' or '\u20B9' or '\u2192';
 
     private static void RenderTitle(PageBuilder builder, LeaseAgreement agreement)
     {
@@ -115,7 +117,7 @@ public static class LeaseAgreementPdfGenerator
         builder.Field("Lease end:", FormatDate(agreement.EndDateUtc));
         builder.Field("Monthly rent:", FormatMoney(agreement.MonthlyRent));
         builder.Field("Security deposit:", FormatMoney(agreement.SecurityDeposit));
-        builder.Field("Rent due day:", $"Day {Ordinal(agreement.PaymentDueDay)} of each month");
+        builder.Field("Rent due day:", $"{Ordinal(agreement.PaymentDueDay)} of each month");
         builder.Space(8);
 
         foreach (var paragraph in agreement.TermsText.Split(["\r\n\r\n", "\n\n"], StringSplitOptions.None))
@@ -135,7 +137,7 @@ public static class LeaseAgreementPdfGenerator
         builder.Space(6);
         if (agreement.ManagerSignerName is not null && agreement.ManagerSignedAtUtc is { } managerAt)
         {
-            builder.Text($"Signed by: {agreement.ManagerSignerName}", "F1", 10);
+            builder.Paragraph($"Signed by: {agreement.ManagerSignerName}", fontSize: 10);
             builder.Text($"Date: {FormatDateTime(managerAt)} UTC", "F1", 10, gray: 0.35);
         }
         else
@@ -150,7 +152,7 @@ public static class LeaseAgreementPdfGenerator
         builder.Space(6);
         if (agreement.TenantSignerName is not null && agreement.TenantSignedAtUtc is { } tenantAt)
         {
-            builder.Text($"Signed by: {agreement.TenantSignerName}", "F1", 10);
+            builder.Paragraph($"Signed by: {agreement.TenantSignerName}", fontSize: 10);
             builder.Text($"Date: {FormatDateTime(tenantAt)} UTC", "F1", 10, gray: 0.35);
             if (!string.IsNullOrWhiteSpace(agreement.TenantConsentText))
             {
@@ -218,11 +220,13 @@ public static class LeaseAgreementPdfGenerator
                 case '\\': result.Append("\\\\"); break;
                 case '(': result.Append("\\("); break;
                 case ')': result.Append("\\)"); break;
+                case '\t': result.Append(' '); break;
+                case '\r' or '\n': break;
                 case >= '\u0080' and <= '\u00FF':
                     result.Append('\\').Append(Convert.ToString(ch, 8).PadLeft(3, '0'));
                     break;
                 case '\u2013' or '\u2014' or '\u2018' or '\u2019' or '\u201C' or '\u201D'
-                    or '\u2022' or '\u2026':
+                    or '\u2022' or '\u2026' or '\u20AC':
                     // Mapped to WinAnsi bytes in ToWinAnsiBytes.
                     result.Append(ch);
                     break;
@@ -256,6 +260,7 @@ public static class LeaseAgreementPdfGenerator
                 '\u201D' => 0x94,
                 '\u2022' => 0x95, // bullet
                 '\u2026' => 0x85, // ellipsis
+                '\u20AC' => 0x80, // euro
                 _ => ch <= '\u00FF' ? (byte)ch : (byte)'?'
             };
         }
@@ -333,7 +338,9 @@ public static class LeaseAgreementPdfGenerator
         public void Text(string text, string font, double size, bool centered = false, double gray = 0)
         {
             EnsureSpace(size + 4);
-            var x = centered ? (PageWidth - EstimateWidth(text, size)) / 2 : Margin;
+            var x = centered
+                ? Math.Max(Margin, (PageWidth - EstimateWidth(text, size)) / 2)
+                : Margin;
             _current.Append(TextCommand(text, font, size, x, _y, gray));
             _y -= size + 5;
         }

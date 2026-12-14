@@ -15,6 +15,9 @@ public sealed class MaintenanceRequestConfiguration : IEntityTypeConfiguration<M
         builder.HasIndex(m => new { m.TenantId, m.CreatedAtUtc });
         builder.HasIndex(m => new { m.PropertyId, m.CreatedAtUtc });
 
+        // Dashboard status counts.
+        builder.HasIndex(m => m.Status);
+
         builder.HasOne(m => m.Property)
             .WithMany()
             .HasForeignKey(m => m.PropertyId)

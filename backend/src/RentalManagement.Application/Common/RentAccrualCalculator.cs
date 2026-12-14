@@ -22,7 +22,8 @@ public static class RentAccrualCalculator
         DateTime leaseEndUtc,
         decimal monthlyRent,
         IEnumerable<RentPaymentInput> payments,
-        DateTime asOfUtc)
+        DateTime asOfUtc,
+        DateTime? terminatedAtUtc = null)
     {
         var asOf = ToDate(asOfUtc);
         var start = ToDate(leaseStartUtc);
@@ -35,7 +36,12 @@ public static class RentAccrualCalculator
 
         var charges = new List<RentChargeResult>();
         var cursor = new DateTime(start.Year, start.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var leaseEndExclusive = end;
+
+        // Early termination stops accrual at the termination date. A lease
+        // terminated before (or on) its start date simply accrues nothing.
+        var leaseEndExclusive = terminatedAtUtc is { } terminated && ToDate(terminated) < end
+            ? ToDate(terminated)
+            : end;
         var leaseStart = start;
 
         while (cursor < leaseEndExclusive)
@@ -78,7 +84,6 @@ public static class RentAccrualCalculator
         foreach (var payment in applicablePayments)
         {
             var remainingPayment = payment.Amount;
-            if (remainingPayment <= 0) continue;
 
             foreach (var charge in charges)
             {

@@ -10,7 +10,7 @@
 > deployment and rollback automation, Docker/Compose hardening, and automatic
 > version selection. The planning sections below were captured before
 > implementation and are retained as historical context; use
-> [VERSIONING.md](VERSIONING.md) and [RAILWAY.md](RAILWAY.md) for the current
+> [VERSIONING.md](../.github/VERSIONING.md) and [RAILWAY.md](../.github/RAILWAY.md) for the current
 > behavior.
 
 ---

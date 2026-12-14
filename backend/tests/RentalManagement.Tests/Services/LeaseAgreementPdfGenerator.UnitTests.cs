@@ -106,4 +106,26 @@ public class LeaseAgreementPdfGeneratorUnitTests
         text.Should().Contain("Signed by: Tom Tester");
         text.Should().Contain("version 2");
     }
+
+    [Fact]
+    public void Generate_SupportsEuro_RejectsControlChars_AndWrapsLongSignerNames()
+    {
+        var rejectAsciiControl = () => LeaseAgreementPdfGenerator.EnsureSupportedText("Bad\u0007Name", "Tenant name");
+        rejectAsciiControl.Should().Throw<ArgumentException>().WithMessage("*Tenant name*");
+
+        var rejectC1Control = () => LeaseAgreementPdfGenerator.EnsureSupportedText("Bad\u0085Name", "Tenant name");
+        rejectC1Control.Should().Throw<ArgumentException>().WithMessage("*Tenant name*");
+
+        var agreement = Sample();
+        agreement.TermsText = "Deposit: \u20AC 500 per term.";
+        agreement.ManagerSignerName = "Pat " + new string('M', 90);
+        agreement.ManagerSignedAtUtc = new DateTime(2026, 1, 2, 10, 30, 0, DateTimeKind.Utc);
+
+        LeaseAgreementPdfGenerator.EnsureSupportedText(agreement.TermsText, "Terms");
+        var bytes = LeaseAgreementPdfGenerator.Generate(agreement);
+        bytes.Should().Contain((byte)0x80);
+        var text = Encoding.ASCII.GetString(bytes);
+        text.Should().Contain("5th of each month");
+        text.Should().NotContain("Day 5th of each month");
+    }
 }

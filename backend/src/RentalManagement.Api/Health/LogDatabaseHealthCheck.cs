@@ -11,19 +11,28 @@ public sealed class LogDatabaseHealthCheck : IHealthCheck
 
     public LogDatabaseHealthCheck(IConfiguration configuration)
     {
-        var configuredPath = configuration["Serilog:WriteTo:1:Args:sqliteDbPath"];
+        // Locate the SQLite sink by name rather than by position so adding or
+        // reordering sinks does not break the check. Fall back to the second
+        // sink for configurations that omit the sink name.
+        var sink = configuration.GetSection("Serilog:WriteTo").GetChildren()
+            .FirstOrDefault(s => string.Equals(s["Name"], "SQLite", StringComparison.OrdinalIgnoreCase))
+            ?? configuration.GetSection("Serilog:WriteTo:1");
+
+        var configuredPath = sink["Args:sqliteDbPath"];
         if (string.IsNullOrWhiteSpace(configuredPath))
         {
             throw new InvalidOperationException("The Serilog SQLite database path is not configured.");
         }
 
-        var maxDatabaseSizeMb = configuration.GetValue<int?>("Serilog:WriteTo:1:Args:maxDatabaseSize");
+        var maxDatabaseSizeMb = sink.GetValue<int?>("Args:maxDatabaseSize");
         if (maxDatabaseSizeMb is null or <= 0)
         {
             throw new InvalidOperationException("The Serilog SQLite maximum database size must be greater than zero.");
         }
 
-        _databasePath = Path.GetFullPath(configuredPath, AppContext.BaseDirectory);
+        // Serilog's SQLite sink resolves relative paths against the working
+        // directory, so the health check must do the same.
+        _databasePath = Path.GetFullPath(configuredPath);
         _maxSizeBytes = checked((long)maxDatabaseSizeMb.Value * 1024 * 1024);
     }
 

@@ -40,6 +40,9 @@ public sealed class LeaseStore : ILeaseStore
     public Task<bool> HasPaymentsAsync(int leaseId, CancellationToken cancellationToken = default)
         => _db.Payments.AnyAsync(p => p.LeaseId == leaseId, cancellationToken);
 
+    public Task<bool> HasAgreementsAsync(int leaseId, CancellationToken cancellationToken = default)
+        => _db.LeaseAgreements.AnyAsync(a => a.LeaseId == leaseId, cancellationToken);
+
     public Task<bool> HasActiveLeaseForTenantUnitAsync(
         int tenantId,
         int unitId,

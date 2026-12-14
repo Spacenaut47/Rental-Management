@@ -106,6 +106,13 @@ public sealed class LeaseService : ILeaseService
                     "Cannot change the unit or tenant on a lease with payment history.");
             }
 
+            if ((dto.UnitId != existing.UnitId || dto.TenantId != existing.TenantId) &&
+                await _store.HasAgreementsAsync(id, ct))
+            {
+                throw new InvalidOperationException(
+                    "Cannot change the unit or tenant on a lease with lease agreements.");
+            }
+
             if (!await _units.ExistsAsync(dto.UnitId, ct))
                 throw new ArgumentException("Unit does not exist.");
 
@@ -204,6 +211,9 @@ public sealed class LeaseService : ILeaseService
 
             if (await _store.HasPaymentsAsync(id, ct))
                 throw new InvalidOperationException("Cannot delete a lease with payment history.");
+
+            if (await _store.HasAgreementsAsync(id, ct))
+                throw new InvalidOperationException("Cannot delete a lease with lease agreements.");
 
             _store.Remove(existing);
             await _audit.AddAsync(

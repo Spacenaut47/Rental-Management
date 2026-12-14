@@ -74,6 +74,35 @@ public sealed class LogDatabaseHealthCheckTests
         }
     }
 
+    [Fact]
+    public async Task LocatesSqliteSinkByNameRegardlessOfOrder()
+    {
+        var path = GetTemporaryDatabasePath();
+        try
+        {
+            await CreateDatabase(path, "CREATE TABLE Logs (Data TEXT);", CancellationToken);
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Serilog:WriteTo:0:Name"] = "SQLite",
+                    ["Serilog:WriteTo:0:Args:sqliteDbPath"] = path,
+                    ["Serilog:WriteTo:0:Args:maxDatabaseSize"] = "2",
+                    ["Serilog:WriteTo:1:Name"] = "Console"
+                })
+                .Build();
+
+            var result = await new LogDatabaseHealthCheck(configuration).CheckHealthAsync(
+                new HealthCheckContext(),
+                CancellationToken);
+
+            Assert.Equal(HealthStatus.Healthy, result.Status);
+        }
+        finally
+        {
+            DeleteDatabase(path);
+        }
+    }
+
     private static LogDatabaseHealthCheck CreateHealthCheck(string path, int maxSizeMb)
     {
         var configuration = new ConfigurationBuilder()

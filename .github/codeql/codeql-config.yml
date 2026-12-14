@@ -6,6 +6,7 @@ queries:
 paths:
   - backend
   - frontend
+  - .github/actions
   - .github/workflows
 
 paths-ignore:
