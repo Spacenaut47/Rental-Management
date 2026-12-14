@@ -28,16 +28,12 @@ user's request first, preserve unrelated work, and keep each change focused.
 - `docs/tenant-portal.md` — tenant invitation operations, email and
   account-recovery configuration, lease agreements and digital signing, and
   accrued-rent rules.
-- `.github/workflows/ci.yml` and `pr.yml` — push/scheduled/manual and PR
-  entrypoints; both call the shared `validate.yml` workflow. CI on `main` also
-  publishes `sha-<commit>` images and release metadata.
-- `.github/workflows/validate.yml` — backend, frontend, three-shard Playwright
-  E2E, YAML/ShellCheck, and container validation; uploads frontend, Storybook,
-  and backend artifacts.
-- `.github/workflows/publish-images.yml` — reusable API/frontend image build,
-  push, digest scan, and digest output workflow.
-- `.github/workflows/verify-release-tag.yml` — reusable SemVer, annotated-tag,
-  and `main` ancestry verification.
+- `.github/workflows/ci.yml` — unified, path-filtered PR, `main` push, weekly,
+  and manual validation workflow (`backend`, `frontend`, `api-drift`, 3-shard
+  Playwright E2E, `yaml`, `containers`, and `CI gate`), plus scan-before-push
+  GHCR image publishing and `release-metadata` generation on `main`.
+- `.github/workflows/cleanup-images.yml` — weekly GHCR retention cleanup keeping
+  `latest`, `v*`, and the 10 newest remaining image versions.
 - `.github/actions/deploy-netlify/action.yml` — shared Netlify CLI deployment
   used by release and preview workflows.
 - `.github/workflows/dependency-review.yml` — pull-request dependency review.

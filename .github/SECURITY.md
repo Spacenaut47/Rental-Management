@@ -6,7 +6,7 @@ Security fixes are applied to the latest released version.
 
 | Version        | Supported |
 | -------------- | --------- |
-| 1.7.x          | Yes       |
+| 1.9.x          | Yes       |
 | Older releases | No        |
 
 ## Reporting a vulnerability
@@ -54,11 +54,10 @@ Before deploying:
   authorization headers, payment details, request bodies, query strings, or
   unnecessary tenant personal information. Prefer route templates and
   request/trace identifiers over raw request data.
-- The release workflow publishes the API image to GHCR but does not host a
-  running API. Netlify hosts static frontend and Storybook builds only. Deploy
-  and secure the API separately, then configure the frontend's API base or a
-  same-origin `/api` proxy; do not assume the Netlify site is connected to an
-  API service.
+- The release workflow publishes the API image to GHCR and redeploys the
+  production Railway API on stable releases. Netlify hosts the static frontend
+  and Storybook builds. Keep `Cors:AllowedOrigins` and `VITE_API_BASE` aligned
+  when deploying your own instances.
 - Pull-request previews deploy only same-repository frontend and Storybook
   builds to dedicated Netlify preview sites. Fork pull requests are skipped and
   never receive the Netlify token. Preview URLs are public; do not include
@@ -78,6 +77,6 @@ production environment.
 
 Dependabot monitors npm, NuGet, GitHub Actions, and Docker image dependencies.
 Dependency review blocks high-severity dependency changes on pull requests.
-CodeQL analyzes the source, and CI scans container images for unfixed critical
-vulnerabilities. Review dependency advisories and the CI results before release;
+CodeQL analyzes the source, and CI scans container images for fixed critical
+vulnerabilities before pushing to GHCR. Review dependency advisories and the CI results before release;
 do not bypass failed security checks without documenting the risk.
