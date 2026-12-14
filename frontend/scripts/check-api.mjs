@@ -1,4 +1,4 @@
-import { execSync, spawn } from "node:child_process";
+import { execFileSync, execSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -89,14 +89,20 @@ async function ensureOpenApiReachable() {
 async function main() {
   const openApiInput = process.env.OPENAPI_INPUT?.trim();
   const inputSource = openApiInput ? resolve(openApiInput) : openApiUrl;
-  if (!openApiInput) {
+  if (openApiInput) {
+    if (!existsSync(inputSource)) {
+      throw new Error(`OpenAPI input file does not exist: ${inputSource}`);
+    }
+  } else {
     await ensureOpenApiReachable();
   }
 
   const tempDir = mkdtempSync(join(tmpdir(), "hey-api-check-"));
+  const openapiTsBin = resolve("node_modules/@hey-api/openapi-ts/bin/run.js");
   try {
-    execSync(
-      `npx openapi-ts --input ${JSON.stringify(inputSource)} --output ${JSON.stringify(tempDir)} --silent`,
+    execFileSync(
+      process.execPath,
+      [openapiTsBin, "--input", inputSource, "--output", tempDir, "--silent"],
       {
         cwd: process.cwd(),
         stdio: "inherit",
