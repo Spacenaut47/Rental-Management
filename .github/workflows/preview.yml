@@ -53,8 +53,8 @@ jobs:
           head_sha="${EVENT_HEAD_SHA:-}"
           head_repo="${EVENT_HEAD_REPO:-}"
 
-          if [[ -z "$pr_number" ]]; then
-            echo "::error::A pull request number is required."
+          if [[ -z "$pr_number" || ! "$pr_number" =~ ^[0-9]+$ ]]; then
+            echo "::error::A numeric pull request number is required."
             exit 1
           fi
 
@@ -127,7 +127,23 @@ jobs:
         run: npm ci --prefix frontend
 
       - name: Build frontend
-        run: npm --prefix frontend run build
+        working-directory: frontend
+        run: |
+          npm run build
+          csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+          csp+="img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+          csp+="object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+          cat > dist/_headers <<EOF
+          /assets/*
+            Cache-Control: public, max-age=31536000, immutable
+
+          /*
+            Content-Security-Policy: ${csp}
+            X-Frame-Options: DENY
+            X-Content-Type-Options: nosniff
+            Referrer-Policy: strict-origin-when-cross-origin
+            Permissions-Policy: camera=(), microphone=(), geolocation=()
+          EOF
 
       - name: Build Storybook
         run: npm --prefix frontend run build:storybook

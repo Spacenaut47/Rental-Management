@@ -15,18 +15,68 @@ concurrency:
 jobs:
   verify-release-tag:
     name: Verify release tag
-    uses: ./.github/workflows/verify-release-tag.yml
-    permissions:
-      contents: read
-    with:
-      tag: ${{ github.ref_name }}
-      commit: ${{ github.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      prerelease: ${{ steps.verify.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify release tag
+        id: verify
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          semver_core='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          semver_prerelease='(-((0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)'
+          semver_prerelease+='(\.(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?'
+          semver_build='(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          semver_regex="${semver_core}${semver_prerelease}${semver_build}"
+          if [[ ! "$RELEASE_TAG" =~ $semver_regex ]]; then
+            echo "::error::Release tag '$RELEASE_TAG' is not a valid vMAJOR.MINOR.PATCH semantic version."
+            exit 1
+          fi
+
+          version_core="${RELEASE_TAG%%+*}"
+          if [[ "$version_core" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          git fetch --force --tags origin
+          git fetch origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main; then
+            echo "::error::Release tags must point to a commit on main."
+            exit 1
+          fi
+
+          if [[ "$(git rev-parse HEAD)" != "$RELEASE_COMMIT" ]]; then
+            echo "::error::Checked out commit does not match the release commit."
+            exit 1
+          fi
+
+          if [[ "$(git cat-file -t "refs/tags/${RELEASE_TAG}")" != "tag" ]]; then
+            echo "::error::Release tags must be annotated tags."
+            exit 1
+          fi
+
+          if [[ "$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")" != "$RELEASE_COMMIT" ]]; then
+            echo "::error::Release tag '$RELEASE_TAG' does not point to $RELEASE_COMMIT."
+            exit 1
+          fi
 
   resolve-ci:
     name: Resolve CI build
     needs: verify-release-tag
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read
@@ -58,7 +108,7 @@ jobs:
             api_base="${api_base}/api"
           fi
 
-          deadline=$((SECONDS + 3300))
+          deadline=$((SECONDS + 600))
           run_id=""
           while :; do
             runs="$(gh run list \
@@ -223,6 +273,8 @@ jobs:
   deploy-frontend:
     name: Deploy frontend and Storybook to Netlify
     needs: [verify-release-tag, resolve-ci]
+    if: ${{ needs.verify-release-tag.outputs.prerelease != 'true' }}
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -298,25 +350,14 @@ jobs:
             echo "${url} returned HTTP ${status}."
           done
 
-  recheck-release-tag:
-    name: Re-verify release tag
-    needs: [verify-release-tag, promote-images, deploy-frontend, deploy-api]
-    if: ${{ always() && !cancelled() }}
-    uses: ./.github/workflows/verify-release-tag.yml
-    permissions:
-      contents: read
-    with:
-      tag: ${{ github.ref_name }}
-      commit: ${{ github.sha }}
-
   publish:
     name: Create GitHub Release
-    needs: [recheck-release-tag, promote-images, deploy-frontend, deploy-api]
+    needs: [verify-release-tag, promote-images, deploy-frontend, deploy-api]
     if: >-
       ${{ always() && !cancelled()
-      && needs.recheck-release-tag.result == 'success'
+      && needs.verify-release-tag.result == 'success'
       && needs.promote-images.result == 'success'
-      && needs.deploy-frontend.result == 'success'
+      && (needs.deploy-frontend.result == 'success' || needs.deploy-frontend.result == 'skipped')
       && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -332,7 +373,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
-          PRERELEASE: ${{ needs.recheck-release-tag.outputs.prerelease }}
+          PRERELEASE: ${{ needs.verify-release-tag.outputs.prerelease }}
         run: |
           release_args=(
             "$RELEASE_TAG"

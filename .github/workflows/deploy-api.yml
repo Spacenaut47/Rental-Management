@@ -11,12 +11,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-api-${{ github.ref }}
+  group: deploy-api-production
   cancel-in-progress: false
 
 jobs:
   deploy:
     name: Deploy API to Railway
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -67,7 +68,7 @@ jobs:
             exit 0
           fi
 
-          url="${RAILWAY_API_URL%/}/health/logging"
+          url="${RAILWAY_API_URL%/}/health"
           echo "Checking ${url}"
           if ! status="$(curl --fail --silent --show-error --location \
             --retry 20 --retry-delay 6 --retry-all-errors \
