@@ -126,12 +126,17 @@ public sealed class TenantInvitationService : ITenantInvitationService
                 ?? throw new KeyNotFoundException("The invited tenant no longer exists.");
 
             await EnsureTenantCanBeInvitedAsync(tenant, ct);
+
+            // The invitation being resent may have been issued to an earlier
+            // email address, so it is revoked explicitly in addition to any
+            // active invitations for the tenant's current email.
+            if (existing.RevokedAtUtc is null)
+                existing.RevokedAtUtc = Now;
             await RevokeActiveInvitationsAsync(NormalizeEmail(tenant.Email), ct);
 
             var (created, token) = BuildInvitation(tenant, actor);
             if (!await _invitations.TryAddAsync(created, ct))
                 throw new InvalidOperationException(PendingInvitationMessage);
-            await _uow.SaveChangesAsync(ct);
 
             await _audit.AddAsync(
                 actor,

@@ -53,6 +53,9 @@ public sealed class UnitService : IUnitService
             if (!await _properties.ExistsAsync(dto.PropertyId, ct))
                 throw new ArgumentException("Property does not exist.");
 
+            if (await _store.ExistsUnitNumberAsync(dto.PropertyId, dto.UnitNumber, null, ct))
+                throw new InvalidOperationException("A unit with this number already exists for this property.");
+
             var entity = _mapper.Map<Unit>(dto);
             _store.Add(entity);
             await _uow.SaveChangesAsync(ct);
@@ -82,6 +85,12 @@ public sealed class UnitService : IUnitService
             if (existing is null) return null;
 
             var isOccupied = await _store.IsOccupiedAsync(id, _timeProvider.GetUtcNow().UtcDateTime, ct);
+
+            if ((dto.PropertyId != existing.PropertyId || dto.UnitNumber != existing.UnitNumber) &&
+                await _store.ExistsUnitNumberAsync(dto.PropertyId, dto.UnitNumber, id, ct))
+            {
+                throw new InvalidOperationException("A unit with this number already exists for this property.");
+            }
 
             if (dto.PropertyId != existing.PropertyId)
             {

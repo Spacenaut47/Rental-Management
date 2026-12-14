@@ -9,6 +9,11 @@ public interface IUnitStore
     Task<Unit?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
     Task<Unit?> GetWithPropertyAsync(int id, CancellationToken cancellationToken = default);
     Task<bool> ExistsAsync(int id, CancellationToken cancellationToken = default);
+    Task<bool> ExistsUnitNumberAsync(
+        int propertyId,
+        string unitNumber,
+        int? excludeUnitId = null,
+        CancellationToken cancellationToken = default);
     Task<bool> IsOccupiedAsync(
         int unitId,
         DateTime asOfUtc,

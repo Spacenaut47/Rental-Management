@@ -16,6 +16,7 @@ public interface ILeaseStore
         int? excludeLeaseId,
         CancellationToken cancellationToken = default);
     Task<bool> HasPaymentsAsync(int leaseId, CancellationToken cancellationToken = default);
+    Task<bool> HasAgreementsAsync(int leaseId, CancellationToken cancellationToken = default);
     Task<bool> HasActiveLeaseForTenantUnitAsync(
         int tenantId,
         int unitId,

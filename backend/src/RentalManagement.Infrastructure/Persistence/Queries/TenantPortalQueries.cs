@@ -133,17 +133,13 @@ public sealed class TenantPortalQueries : ITenantPortalQueries
         {
             // A lease that was terminated early stops accruing rent at the
             // termination time even though its scheduled end date is later.
-            var accrualEndUtc =
-                lease.TerminatedAtUtc is { } terminatedAtUtc && terminatedAtUtc < lease.EndDateUtc
-                    ? terminatedAtUtc
-                    : lease.EndDateUtc;
-
             var result = RentAccrualCalculator.Calculate(
                 lease.StartDateUtc,
-                accrualEndUtc,
+                lease.EndDateUtc,
                 lease.MonthlyRent,
                 paymentsByLease.GetValueOrDefault(lease.Id) ?? [],
-                asOfUtc);
+                asOfUtc,
+                lease.TerminatedAtUtc);
 
             summaries.Add(new TenantPortalRentSummaryDto
             {
