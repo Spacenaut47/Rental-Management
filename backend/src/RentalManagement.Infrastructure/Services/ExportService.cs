@@ -25,7 +25,6 @@ namespace RentalManagement.Infrastructure.Services;
 /// </summary>
 public sealed class ExportService : IExportService
 {
-    private const int PageSize = 200;
     private const int DefaultMaxExportRows = 10_000;
 
     private static readonly string[] PropertyHeaders =
@@ -80,7 +79,7 @@ public sealed class ExportService : IExportService
         // between page requests could change the row count mid-stream (after
         // the response has started, when a limit error can no longer be
         // returned cleanly) and offset pagination could skip or duplicate rows.
-        return _uow.ExecuteInTransactionAsync(async ct =>
+        return _uow.ExecuteInReadTransactionAsync(async ct =>
         {
             // Rows are written one page at a time so neither the full result
             // set nor the complete CSV document is ever held in memory.
@@ -196,24 +195,11 @@ public sealed class ExportService : IExportService
         await WriteRowAsync(headers, writer, cancellationToken);
 
         var rowsWritten = 0;
-        var page = 1;
-        while (true)
+        await foreach (var item in rows.AsAsyncEnumerable().WithCancellation(cancellationToken))
         {
-            var items = await rows
-                .Skip((page - 1) * PageSize)
-                .Take(PageSize)
-                .ToListAsync(cancellationToken);
-
-            foreach (var item in items)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await WriteRowAsync(mapRow(item), writer, cancellationToken);
-                rowsWritten++;
-            }
-
-            if (items.Count == 0 || rowsWritten >= total) break;
-
-            page++;
+            cancellationToken.ThrowIfCancellationRequested();
+            await WriteRowAsync(mapRow(item), writer, cancellationToken);
+            if (++rowsWritten >= total) break;
         }
     }
 
@@ -598,7 +584,7 @@ public sealed class ExportService : IExportService
             SortBy = query.SortBy,
             SortDir = query.SortDir,
             Page = 1,
-            PageSize = PageSize
+            PageSize = 1
         }.Normalize();
 
     private static bool Descending(PagedQuery paging) =>
@@ -635,11 +621,14 @@ public sealed class ExportService : IExportService
     /// </summary>
     private static bool IsFormulaRisk(string text)
     {
+        if (text.Length > 0 && text[0] is '\t' or '\r' or '\n')
+            return true;
+
         var index = 0;
         while (index < text.Length && (char.IsWhiteSpace(text[index]) || char.IsControl(text[index])))
             index++;
 
-        return index < text.Length && "=+-@\uFF1D\uFF0B\uFF0D\uFF20\t\r\n".Contains(text[index]);
+        return index < text.Length && "=+-@\uFF1D\uFF0B\uFF0D\uFF20".Contains(text[index]);
     }
 
     private static string Format(object? value) => value switch

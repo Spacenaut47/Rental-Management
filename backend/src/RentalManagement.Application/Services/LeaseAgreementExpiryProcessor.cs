@@ -35,10 +35,10 @@ public sealed class LeaseAgreementExpiryProcessor : ILeaseAgreementExpiryProcess
 
             // The status predicate in the update guarantees each agreement is
             // transitioned exactly once even if signing races this worker.
-            var updated = await _store.MarkExpiredAsync(expiredIds, now, ct);
-            if (updated == 0) return 0;
+            var transitionedIds = await _store.MarkExpiredAsync(expiredIds, now, ct);
+            if (transitionedIds.Count == 0) return 0;
 
-            foreach (var id in expiredIds)
+            foreach (var id in transitionedIds)
             {
                 await _audit.AddAsync(
                     "system",
@@ -50,6 +50,6 @@ public sealed class LeaseAgreementExpiryProcessor : ILeaseAgreementExpiryProcess
             }
 
             await _uow.SaveChangesAsync(ct);
-            return updated;
+            return transitionedIds.Count;
         }, cancellationToken);
 }

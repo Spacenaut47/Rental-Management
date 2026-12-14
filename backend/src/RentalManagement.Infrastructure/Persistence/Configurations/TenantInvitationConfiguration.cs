@@ -10,6 +10,7 @@ public sealed class TenantInvitationConfiguration : IEntityTypeConfiguration<Ten
     {
         builder.HasIndex(i => i.TokenHash).IsUnique();
         builder.HasIndex(i => i.TenantId);
+        builder.HasIndex(i => new { i.NormalizedEmail, i.AcceptedAtUtc, i.RevokedAtUtc, i.ExpiresAtUtc });
         builder.Property(i => i.Email).HasMaxLength(200);
 
         builder.HasOne(i => i.Tenant)

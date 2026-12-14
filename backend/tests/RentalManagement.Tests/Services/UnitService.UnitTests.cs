@@ -257,6 +257,60 @@ public class UnitServiceUnitTests
             .CountAsync(TestContext.Current.CancellationToken)).Should().Be(1);
     }
 
+    [Fact]
+    public async Task CreateAsync_Throws_WhenDuplicateUnitNumberInSameProperty()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var db = database.Db;
+        db.Properties.Add(new Property
+        {
+            Id = 1,
+            Name = "Test Property",
+            AddressLine1 = "123",
+            City = "C",
+            State = "S",
+            Zip = "Z",
+            Country = "X"
+        });
+        db.Units.Add(new Unit { Id = 1, PropertyId = 1, UnitNumber = "101" });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        db.ChangeTracker.Clear();
+        var service = CreateService(db);
+
+        var act = () => service.CreateAsync(new UnitCreateDto { PropertyId = 1, UnitNumber = "101" }, Actor);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("A unit with this number already exists for this property.");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_Throws_WhenDuplicateUnitNumberInSameProperty()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var db = database.Db;
+        db.Properties.Add(new Property
+        {
+            Id = 1,
+            Name = "Test Property",
+            AddressLine1 = "123",
+            City = "C",
+            State = "S",
+            Zip = "Z",
+            Country = "X"
+        });
+        db.Units.AddRange(
+            new Unit { Id = 1, PropertyId = 1, UnitNumber = "101" },
+            new Unit { Id = 2, PropertyId = 1, UnitNumber = "102" });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        db.ChangeTracker.Clear();
+        var service = CreateService(db);
+
+        var act = () => service.UpdateAsync(2, new UnitUpdateDto { PropertyId = 1, UnitNumber = "101" }, Actor);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("A unit with this number already exists for this property.");
+    }
+
     private static UnitService CreateService(AppDbContext db, IAuditLogWriter? audit = null) =>
         new(
             new UnitStore(db),

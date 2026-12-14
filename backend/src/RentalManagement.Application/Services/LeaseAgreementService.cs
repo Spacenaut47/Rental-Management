@@ -108,6 +108,9 @@ public sealed class LeaseAgreementService : ILeaseAgreementService
             if (agreement.Status != LeaseAgreementStatus.Draft)
                 throw new InvalidOperationException("Only draft agreements can be edited.");
 
+            if (dto.StartDateUtc >= dto.EndDateUtc)
+                throw new ArgumentException("Start must be before End.");
+
             agreement.StartDateUtc = dto.StartDateUtc;
             agreement.EndDateUtc = dto.EndDateUtc;
             agreement.MonthlyRent = dto.MonthlyRent;
@@ -215,8 +218,8 @@ public sealed class LeaseAgreementService : ILeaseAgreementService
             {
                 // Commands still reconcile an expired signing window so renewals
                 // observe the same terminal state the worker would persist.
-                var updated = await _store.MarkExpiredAsync([source.Id], now, ct);
-                if (updated > 0)
+                var expiredIds = await _store.MarkExpiredAsync([source.Id], now, ct);
+                if (expiredIds.Count > 0)
                 {
                     await _audit.AddAsync(
                         "system",
@@ -226,9 +229,16 @@ public sealed class LeaseAgreementService : ILeaseAgreementService
                         "Signing window expired",
                         ct);
                     await _uow.SaveChangesAsync(ct);
-                }
 
-                source.Status = LeaseAgreementStatus.Expired;
+                    source.Status = LeaseAgreementStatus.Expired;
+                }
+                else
+                {
+                    // The agreement changed state concurrently (for example it
+                    // was signed or voided); evaluate its real current state.
+                    source = await _store.GetSnapshotAsync(sourceAgreementId, ct);
+                    if (source is null) return null;
+                }
             }
 
             // Only terminal signed/expired agreements may be renewed. Drafts,
@@ -405,7 +415,7 @@ public sealed class LeaseAgreementService : ILeaseAgreementService
         string? termsText,
         CancellationToken cancellationToken)
     {
-        var lastVersion = await _store.GetNextVersionAsync(lease.Id, cancellationToken);
+        var nextVersion = await _store.GetNextVersionAsync(lease.Id, cancellationToken);
 
         // Validate the fully resolved values (after lease defaults and any
         // partial overrides have been applied), not just the raw DTO.
@@ -419,7 +429,7 @@ public sealed class LeaseAgreementService : ILeaseAgreementService
             PropertyId = lease.Unit!.PropertyId,
             UnitId = lease.UnitId,
             Status = LeaseAgreementStatus.Draft,
-            Version = lastVersion,
+            Version = nextVersion,
             PropertyName = lease.Unit.Property!.Name,
             PropertyAddressLine1 = lease.Unit.Property.AddressLine1,
             PropertyAddressLine2 = lease.Unit.Property.AddressLine2,
@@ -456,7 +466,6 @@ public sealed class LeaseAgreementService : ILeaseAgreementService
         // number and persist content + hash in the same transaction. Any
         // failure here (including audit) rolls back the whole creation.
         RegeneratePdf(agreement);
-        await _uow.SaveChangesAsync(cancellationToken);
 
         await _audit.AddAsync(
             actor,

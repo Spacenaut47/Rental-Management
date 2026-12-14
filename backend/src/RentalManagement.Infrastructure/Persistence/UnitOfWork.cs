@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RentalManagement.Application.Persistence;
 
@@ -25,10 +26,33 @@ public sealed class UnitOfWork : IUnitOfWork
         if (_db.Database.CurrentTransaction is not null)
             return await operation(cancellationToken);
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
-        var result = await operation(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return result;
+        if (_db.Database.GetDbConnection() is not SqliteConnection sqliteConnection)
+        {
+            await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+            var providerResult = await operation(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return providerResult;
+        }
+
+        // SQLite deferred transactions that read first and write later fail
+        // immediately with SQLITE_BUSY when another writer got in between
+        // (the busy timeout does not apply to that lock upgrade). Taking the
+        // write lock up front lets competing writers wait for it instead.
+        await _db.Database.OpenConnectionAsync(cancellationToken);
+        try
+        {
+            await using var sqliteTransaction = sqliteConnection.BeginTransaction(deferred: false);
+            await using var transaction = await _db.Database.UseTransactionAsync(
+                sqliteTransaction,
+                cancellationToken);
+            var result = await operation(cancellationToken);
+            await transaction!.CommitAsync(cancellationToken);
+            return result;
+        }
+        finally
+        {
+            await _db.Database.CloseConnectionAsync();
+        }
     }
 
     public async Task ExecuteInTransactionAsync(
@@ -37,14 +61,29 @@ public sealed class UnitOfWork : IUnitOfWork
     {
         ArgumentNullException.ThrowIfNull(operation);
 
-        if (_db.Database.CurrentTransaction is not null)
-        {
-            await operation(cancellationToken);
-            return;
-        }
+        await ExecuteInTransactionAsync<bool>(
+            async ct =>
+            {
+                await operation(ct);
+                return true;
+            },
+            cancellationToken);
+    }
 
+    public async Task<T> ExecuteInReadTransactionAsync<T>(
+        Func<CancellationToken, Task<T>> operation,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+
+        if (_db.Database.CurrentTransaction is not null)
+            return await operation(cancellationToken);
+
+        // Deferred transaction: a consistent read snapshot (WAL) that never
+        // takes the write lock.
         await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
-        await operation(cancellationToken);
+        var result = await operation(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        return result;
     }
 }

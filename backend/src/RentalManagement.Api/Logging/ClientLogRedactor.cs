@@ -15,12 +15,12 @@ public static partial class ClientLogRedactor
     private static partial Regex JwtPattern();
 
     [GeneratedRegex(
-        @"[""']?(password|passwd|access[_-]?token|refresh[_-]?token|token|secret|api[_-]?key|private[_-]?key|authorization|cookie|credential)\b[""']?(\s*[:=]\s*)(?:""[^""]*""|'[^']*'|[^\s,;&]+)",
+        @"[""']?(password|passwd|access[_-]?token|refresh[_-]?token|token|secret|api[_-]?key|x-api-key|private[_-]?key|authorization|cookie|credential|jwt|session|security[_-]?stamp)\b[""']?(\s*[:=]\s*)(?:""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'|[^\s,;&]+)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SecretAssignmentPattern();
 
     [GeneratedRegex(
-        @"([?&](?:password|passwd|access[_-]?token|refresh[_-]?token|token|secret|api[_-]?key|private[_-]?key|authorization|cookie|credential)=)[^&\s#]+",
+        @"([?&](?:password|passwd|access[_-]?token|refresh[_-]?token|token|secret|api[_-]?key|x-api-key|private[_-]?key|authorization|cookie|credential|jwt|session|security[_-]?stamp)=)[^&\s#]+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SecretQueryPattern();
 

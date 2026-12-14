@@ -66,11 +66,14 @@ public sealed class LeaseAgreementStore : ILeaseAgreementStore
             .Select(a => a.Id)
             .ToListAsync(cancellationToken);
 
-    public Task<int> MarkExpiredAsync(
+    public async Task<IReadOnlyList<int>> MarkExpiredAsync(
         IReadOnlyCollection<int> ids,
         DateTime expiredAtUtc,
         CancellationToken cancellationToken = default)
-        => _db.LeaseAgreements
+    {
+        if (ids.Count == 0) return [];
+
+        var updated = await _db.LeaseAgreements
             .Where(a => ids.Contains(a.Id) &&
                         a.Status == LeaseAgreementStatus.PendingSignature)
             .ExecuteUpdateAsync(
@@ -78,6 +81,20 @@ public sealed class LeaseAgreementStore : ILeaseAgreementStore
                     .SetProperty(a => a.Status, LeaseAgreementStatus.Expired)
                     .SetProperty(a => a.UpdatedAtUtc, expiredAtUtc),
                 cancellationToken);
+
+        if (updated == 0) return [];
+        if (updated == ids.Count) return ids.ToList();
+
+        // Some agreements changed state concurrently; report only the ones
+        // this update actually transitioned.
+        return await _db.LeaseAgreements
+            .AsNoTracking()
+            .Where(a => ids.Contains(a.Id) &&
+                        a.Status == LeaseAgreementStatus.Expired &&
+                        a.UpdatedAtUtc == expiredAtUtc)
+            .Select(a => a.Id)
+            .ToListAsync(cancellationToken);
+    }
 
     public void Add(LeaseAgreement agreement) => _db.LeaseAgreements.Add(agreement);
 }

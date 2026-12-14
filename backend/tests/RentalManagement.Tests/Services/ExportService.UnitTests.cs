@@ -57,6 +57,8 @@ public class ExportServiceUnitTests
     [InlineData("\u0001=evil")]
     [InlineData("   -2+3")]
     [InlineData("  @cmd")]
+    [InlineData("\tfoo")]
+    [InlineData("\r\nfoo")]
     public async Task ExportAsync_NeutralizesSpreadsheetFormulaPrefixes(string name)
     {
         await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);

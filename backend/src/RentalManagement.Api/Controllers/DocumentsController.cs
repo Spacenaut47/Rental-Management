@@ -19,14 +19,17 @@ public class DocumentsController : ControllerBase
     private readonly IValidator<LeaseAgreementUpdateDto> _updateValidator;
     private readonly IValidator<LeaseAgreementVoidDto> _voidValidator;
     private readonly IValidator<LeaseAgreementRenewDto> _renewValidator;
+    private readonly IValidator<LeaseAgreementIssueDto> _issueValidator;
 
     public DocumentsController(
         ILeaseAgreementService service,
         IValidator<LeaseAgreementCreateDto> createValidator,
         IValidator<LeaseAgreementUpdateDto> updateValidator,
         IValidator<LeaseAgreementVoidDto> voidValidator,
-        IValidator<LeaseAgreementRenewDto> renewValidator)
+        IValidator<LeaseAgreementRenewDto> renewValidator,
+        IValidator<LeaseAgreementIssueDto> issueValidator)
     {
+        _issueValidator = issueValidator ?? throw new ArgumentNullException(nameof(issueValidator));
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _createValidator = createValidator ?? throw new ArgumentNullException(nameof(createValidator));
         _updateValidator = updateValidator ?? throw new ArgumentNullException(nameof(updateValidator));
@@ -104,8 +107,12 @@ public class DocumentsController : ControllerBase
         LeaseAgreementIssueDto dto,
         CancellationToken cancellationToken = default)
     {
+        var payload = dto ?? new LeaseAgreementIssueDto();
+        var validation = await _issueValidator.ValidateAsync(payload, cancellationToken);
+        if (!validation.IsValid) return BadRequest(validation.Errors);
+
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var issued = await _service.IssueAsync(id, dto ?? new LeaseAgreementIssueDto(), actor, cancellationToken);
+        var issued = await _service.IssueAsync(id, payload, actor, cancellationToken);
         return issued is null ? NotFound() : Ok(issued);
     }
 

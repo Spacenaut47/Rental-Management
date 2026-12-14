@@ -474,6 +474,120 @@ public class LeaseServiceUnitTests
             .CountAsync(TestContext.Current.CancellationToken)).Should().Be(1);
     }
 
+    [Fact]
+    public async Task DeleteAsync_Throws_WhenLeaseHasAgreements()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        SeedLeaseGraph(database.Db);
+        database.Db.Leases.Add(new Lease
+        {
+            Id = 52,
+            UnitId = 1,
+            TenantId = 1,
+            StartDateUtc = NowUtc,
+            EndDateUtc = NowUtc.AddMonths(6)
+        });
+        database.Db.LeaseAgreements.Add(new LeaseAgreement
+        {
+            Id = 1,
+            LeaseId = 52,
+            TenantId = 1,
+            PropertyId = 1,
+            UnitId = 1,
+            PropertyName = "Property",
+            PropertyAddressLine1 = "1 Main St",
+            City = "City",
+            State = "ST",
+            Zip = "00000",
+            Country = "US",
+            UnitNumber = "101",
+            TenantName = "Test Tenant",
+            TenantEmail = "tenant@test.com",
+            StartDateUtc = NowUtc,
+            EndDateUtc = NowUtc.AddMonths(6),
+            MonthlyRent = 1000m,
+            SecurityDeposit = 500m,
+            TermsText = "Terms",
+            ContentSha256 = "abc",
+            CreatedBy = Actor
+        });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+
+        var act = () => service.DeleteAsync(52, Actor);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Cannot delete a lease with lease agreements.");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_Throws_WhenChangingUnitOrTenantOnLeaseWithAgreements()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        SeedLeaseGraph(database.Db);
+        database.Db.Units.Add(new Unit
+        {
+            Id = 2,
+            PropertyId = 1,
+            UnitNumber = "102",
+            Bedrooms = 1,
+            Bathrooms = 1,
+            Rent = 900,
+            SizeSqFt = 450
+        });
+        database.Db.Leases.Add(new Lease
+        {
+            Id = 53,
+            UnitId = 1,
+            TenantId = 1,
+            StartDateUtc = NowUtc,
+            EndDateUtc = NowUtc.AddMonths(6)
+        });
+        database.Db.LeaseAgreements.Add(new LeaseAgreement
+        {
+            Id = 2,
+            LeaseId = 53,
+            TenantId = 1,
+            PropertyId = 1,
+            UnitId = 1,
+            PropertyName = "Property",
+            PropertyAddressLine1 = "1 Main St",
+            City = "City",
+            State = "ST",
+            Zip = "00000",
+            Country = "US",
+            UnitNumber = "101",
+            TenantName = "Test Tenant",
+            TenantEmail = "tenant@test.com",
+            StartDateUtc = NowUtc,
+            EndDateUtc = NowUtc.AddMonths(6),
+            MonthlyRent = 1000m,
+            SecurityDeposit = 500m,
+            TermsText = "Terms",
+            ContentSha256 = "abc",
+            CreatedBy = Actor
+        });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+
+        var act = () => service.UpdateAsync(
+            53,
+            new LeaseUpdateDto
+            {
+                UnitId = 2,
+                TenantId = 1,
+                StartDateUtc = NowUtc,
+                EndDateUtc = NowUtc.AddMonths(6),
+                IsActive = true
+            },
+            Actor);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Cannot change the unit or tenant on a lease with lease agreements.");
+    }
+
     private static LeaseService CreateService(
         AppDbContext db,
         IAuditLogWriter? audit = null) =>
