@@ -9,8 +9,13 @@ frontend/coverage
 frontend/storybook-static
 frontend/test-results
 frontend/playwright-report
+**/TestResults
+**/backend-publish
 **/*.db
 **/*.db-shm
 **/*.db-wal
-.env
-.env.*
+**/*.log
+**/.netlify
+**/*.tsbuildinfo
+**/.env
+**/.env.*
