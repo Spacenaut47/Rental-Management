@@ -10,8 +10,8 @@ function NavItems({ items }: { items: NavItem[] }) {
         <li key={to}>
           <NavLink
             to={to}
-            onMouseEnter={() => void preload?.()}
-            onFocus={() => void preload?.()}
+            onMouseEnter={() => void preload?.().catch(() => undefined)}
+            onFocus={() => void preload?.().catch(() => undefined)}
             className={({ isActive }) =>
               `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                 isActive
