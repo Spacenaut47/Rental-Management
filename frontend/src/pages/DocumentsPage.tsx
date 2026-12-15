@@ -448,7 +448,7 @@ export default function DocumentsPage() {
                             type="button"
                             variant="secondary"
                             className="px-2 py-1 text-xs"
-                            aria-label={`Download agreement ${agreement.id} PDF`}
+                            aria-label={`Download PDF agreement ${agreement.id}`}
                             onClick={() => void openPdf(agreement.id, "download")}
                           >
                             Download PDF
@@ -466,7 +466,7 @@ export default function DocumentsPage() {
                             type="button"
                             variant="secondary"
                             className="px-2 py-1 text-xs"
-                            aria-label={`Edit agreement ${agreement.id}`}
+                            aria-label={`Open agreement ${agreement.id}`}
                             onClick={() => openAgreement(agreement)}
                           >
                             Open

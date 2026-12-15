@@ -196,9 +196,7 @@ test.describe("Authorization matrix", () => {
     await expect(page.locator("aside").getByRole("link", { name: "Properties" })).toHaveCount(0);
     await expect(page.locator("aside").getByRole("link", { name: "Invitations" })).toHaveCount(0);
     await expect(page.locator("aside").getByRole("link", { name: "Audit" })).toHaveCount(0);
-    await expect(
-      page.locator("aside").getByRole("link", { name: "Documents" }),
-    ).toHaveCount(0);
+    await expect(page.locator("aside").getByRole("link", { name: "Documents" })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Logout" }).click();
     await uiLogin(page);

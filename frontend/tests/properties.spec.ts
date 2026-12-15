@@ -87,6 +87,17 @@ test.describe("Properties", () => {
     const row = page.locator("main ul.list > li", { hasText: name });
     await expect(row).toBeVisible();
     await expect(row).toContainText(suite);
+
+    // Reopening the editor pre-populates address line 2 instead of wiping it.
+    await page.getByRole("button", { name: `Edit property ${name}` }).click();
+    await expect(page.locator("#prop-addr2")).toHaveValue(suite);
+    const updatedSuite = unique("UpdatedSuite");
+    await page.fill("#prop-addr2", updatedSuite);
+    await page.getByRole("button", { name: "Save Property" }).click();
+
+    const updatedRow = page.locator("main ul.list > li", { hasText: name });
+    await expect(updatedRow).toBeVisible();
+    await expect(updatedRow).toContainText(updatedSuite);
   });
 
   test("keeps a property when its delete is cancelled", async ({ page, request }) => {

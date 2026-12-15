@@ -116,8 +116,8 @@ const agreement = {
   tenantSignedAtUtc: null,
 };
 
-function stubApi(page: Page, withItems = false) {
-  page.route("**/api/**", (route) => {
+async function stubApi(page: Page, withItems = false) {
+  return page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     const json = (body: unknown) =>
       route.fulfill({
@@ -172,7 +172,7 @@ const staffListRoutes = ["/properties", "/tenants", "/units", "/leases", "/payme
 test.describe("UI authorization matrix — Staff role", () => {
   test("staff cannot see write controls on staff list pages", async ({ page }) => {
     await seedRole(page, staffUser);
-    stubApi(page, true);
+    await stubApi(page, true);
 
     for (const route of staffListRoutes) {
       await page.goto(route);
@@ -187,10 +187,10 @@ test.describe("UI authorization matrix — Staff role", () => {
 
   test("staff sees read-only draft on /documents", async ({ page }) => {
     await seedRole(page, staffUser);
-    stubApi(page, true);
+    await stubApi(page, true);
 
     await page.goto("/documents");
-    await page.getByRole("button", { name: "Edit agreement 1" }).click();
+    await page.getByRole("button", { name: "Open agreement 1" }).click();
     await expect(page.getByText("Term", { exact: true })).toBeVisible();
     await expect(page.locator("#doc-start")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Save draft/ })).toHaveCount(0);
@@ -198,7 +198,7 @@ test.describe("UI authorization matrix — Staff role", () => {
 
   test("staff can add maintenance but cannot edit or delete", async ({ page }) => {
     await seedRole(page, staffUser);
-    stubApi(page);
+    await stubApi(page);
 
     await page.goto("/maintenance");
     await expect(page.getByRole("button", { name: /Add request/i })).toBeVisible();
@@ -210,7 +210,7 @@ test.describe("UI authorization matrix — Staff role", () => {
 
   test("staff visiting /invitations redirects to /", async ({ page }) => {
     await seedRole(page, staffUser);
-    stubApi(page);
+    await stubApi(page);
 
     await page.goto("/invitations");
     await expect(page).toHaveURL(/\/$/);
@@ -218,7 +218,7 @@ test.describe("UI authorization matrix — Staff role", () => {
 
   test("staff visiting /admin/audit redirects to /", async ({ page }) => {
     await seedRole(page, staffUser);
-    stubApi(page);
+    await stubApi(page);
 
     await page.goto("/admin/audit");
     await expect(page).toHaveURL(/\/$/);
@@ -228,7 +228,7 @@ test.describe("UI authorization matrix — Staff role", () => {
 test.describe("UI authorization matrix — Manager role", () => {
   test("manager can add and edit but not delete on staff list pages", async ({ page }) => {
     await seedRole(page, managerUser);
-    stubApi(page, true);
+    await stubApi(page, true);
 
     for (const route of staffListRoutes) {
       await page.goto(route);
@@ -241,7 +241,7 @@ test.describe("UI authorization matrix — Manager role", () => {
 
   test("manager can update maintenance but cannot delete", async ({ page }) => {
     await seedRole(page, managerUser);
-    stubApi(page, true);
+    await stubApi(page, true);
 
     await page.goto("/maintenance");
     await expect(page.locator("input[type='checkbox']")).toHaveCount(1);
@@ -252,7 +252,7 @@ test.describe("UI authorization matrix — Manager role", () => {
 
   test("manager visiting /admin/audit redirects to /", async ({ page }) => {
     await seedRole(page, managerUser);
-    stubApi(page);
+    await stubApi(page);
 
     await page.goto("/admin/audit");
     await expect(page).toHaveURL(/\/$/);

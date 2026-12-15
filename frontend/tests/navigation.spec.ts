@@ -87,9 +87,10 @@ test.describe("Navigation and shell", () => {
     await page.goto("/does-not-exist");
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Go to sign in" })).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Go to sign in" }),
-    ).toHaveAttribute("href", "/login");
+    await expect(page.getByRole("link", { name: "Go to sign in" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
   });
 
   test("unknown route shows a 404 page with dashboard link when signed in", async ({ page }) => {
@@ -97,9 +98,10 @@ test.describe("Navigation and shell", () => {
     await page.goto("/does-not-exist");
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Back to the dashboard" })).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Back to the dashboard" }),
-    ).toHaveAttribute("href", "/");
+    await expect(page.getByRole("link", { name: "Back to the dashboard" })).toHaveAttribute(
+      "href",
+      "/",
+    );
   });
 
   test("documents link appears in the sidebar after login", async ({ page }) => {

@@ -206,20 +206,22 @@ test.describe("Authentication", () => {
 
     await page.goto("/properties");
     await expect(page).toHaveURL(/\/login$/);
-    await expect(
-      page.evaluate(() => localStorage.getItem("rm_token")),
-    ).resolves.toBeNull();
+    await expect(page.evaluate(() => localStorage.getItem("rm_token"))).resolves.toBeNull();
   });
 
   test("clears a corrupt rm_user and redirects to login", async ({ page }) => {
+    const pageErrors: Error[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error));
+
     await page.addInitScript(() => {
       localStorage.setItem("rm_token", "stale-token");
       localStorage.setItem("rm_user", "{not-json");
     });
     await page.goto("/");
     await expect(page).toHaveURL(/\/login$/);
-    await expect(
-      page.getByRole("heading", { name: "Login" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Login" })).toBeVisible();
+    expect(pageErrors).toEqual([]);
+    await expect(page.evaluate(() => localStorage.getItem("rm_token"))).resolves.toBeNull();
+    await expect(page.evaluate(() => localStorage.getItem("rm_user"))).resolves.toBeNull();
   });
 });

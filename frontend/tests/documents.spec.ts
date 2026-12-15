@@ -275,12 +275,22 @@ test.describe("Lease agreements", () => {
     await page.goto("/documents");
     await page.fill("#document-search", fixture.account.email);
 
-    await page.getByRole("button", { name: `Download agreement ${agreement.id} PDF` }).click();
+    const downloadResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes(`/api/documents/${agreement.id}/pdf`) && response.status() === 500,
+    );
+    await page.getByRole("button", { name: `Download PDF agreement ${agreement.id}` }).click();
+    await downloadResponse;
     await expect(page.getByRole("alert")).toContainText(
       "The PDF could not be loaded. Please try again.",
     );
 
+    const previewResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes(`/api/documents/${agreement.id}/pdf`) && response.status() === 500,
+    );
     await page.getByRole("button", { name: `Preview agreement ${agreement.id} PDF` }).click();
+    await previewResponse;
     await expect(page.getByRole("alert")).toContainText(
       "The PDF could not be loaded. Please try again.",
     );

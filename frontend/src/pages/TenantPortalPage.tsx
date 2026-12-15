@@ -431,7 +431,7 @@ export default function TenantPortalPage() {
                   type="button"
                   variant="secondary"
                   className="px-2 py-1 text-xs"
-                  aria-label={`Download agreement ${agreement.id} PDF`}
+                  aria-label={`Download PDF agreement ${agreement.id}`}
                   onClick={() => void downloadAgreementPdf(agreement.id)}
                 >
                   Download PDF

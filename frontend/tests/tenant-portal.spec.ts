@@ -221,7 +221,7 @@ test.describe("Tenant portal", () => {
       },
       "My tenant portal",
     );
-    await page.getByRole("button", { name: `Download agreement ${agreement.id} PDF` }).click();
+    await page.getByRole("button", { name: `Download PDF agreement ${agreement.id}` }).click();
 
     await expect(page.getByRole("alert")).toContainText(
       "The agreement PDF could not be downloaded. Please try again.",
