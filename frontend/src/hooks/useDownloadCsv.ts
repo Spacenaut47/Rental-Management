@@ -1,6 +1,5 @@
 import { useCallback } from "react";
-import { useAppSelector } from "../app/hooks";
-import { API_BASE } from "../lib/constants";
+import useAuthHttp from "./useAuthHttp";
 import { queryString } from "../types/paging";
 
 export type ExportEntity =
@@ -9,18 +8,26 @@ export type ExportEntity =
 export type ExportParams = Record<string, string | number | boolean | undefined | null>;
 
 export default function useDownloadCsv() {
-  const token = useAppSelector((state) => state.auth.token);
+  const http = useAuthHttp();
 
   return useCallback(
     async (entity: ExportEntity, params: ExportParams, fallbackName = entity) => {
-      const response = await fetch(`${API_BASE}/exports/${entity}${queryString(params ?? {})}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      const response = await http<string>({
+        url: `/exports/${entity}${queryString(params ?? {})}`,
+        method: "GET",
+        responseType: "text",
+      }).catch((error: unknown) => {
+        const status = (error as { response?: { status?: number } }).response?.status;
+        throw new Error(
+          status
+            ? `Failed to export ${entity} CSV (${status}).`
+            : `Failed to export ${entity} CSV.`,
+        );
       });
-      if (!response.ok) throw new Error(`Failed to export ${entity} CSV (${response.status}).`);
 
-      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const disposition = String(response.headers["content-disposition"] ?? "");
       const fileName = disposition.match(/filename="?([^";]+)"?/i)?.[1] ?? `${fallbackName}.csv`;
-      const url = URL.createObjectURL(new Blob([await response.text()], { type: "text/csv" }));
+      const url = URL.createObjectURL(new Blob([response.data], { type: "text/csv" }));
       const link = document.createElement("a");
       link.href = url;
       link.download = fileName;
@@ -31,6 +38,6 @@ export default function useDownloadCsv() {
         URL.revokeObjectURL(url);
       }, 0);
     },
-    [token],
+    [http],
   );
 }

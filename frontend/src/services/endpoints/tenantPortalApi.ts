@@ -86,7 +86,10 @@ export const tenantPortalApi = baseApi.injectEndpoints({
     }),
     updateTenantProfile: build.mutation<TenantProfile, { phone?: string | null }>({
       query: (body) => ({ url: "/tenant-portal/profile", method: "PUT", body }),
-      invalidatesTags: [{ type: "Tenant", id: "PORTAL" }],
+      invalidatesTags: [
+        { type: "Tenant", id: "PORTAL" },
+        { type: "Audit", id: "LIST" },
+      ],
     }),
     getTenantLeases: build.query<TenantLease[], void>({
       query: () => ({ url: "/tenant-portal/leases" }),
@@ -110,7 +113,12 @@ export const tenantPortalApi = baseApi.injectEndpoints({
     }),
     createTenantMaintenance: build.mutation<TenantMaintenance, TenantMaintenanceCreate>({
       query: (body) => ({ url: "/tenant-portal/maintenance", method: "POST", body }),
-      invalidatesTags: [{ type: "Maintenance", id: "PORTAL" }],
+      invalidatesTags: [
+        { type: "Maintenance", id: "PORTAL" },
+        { type: "Maintenance", id: "LIST" },
+        "Dashboard",
+        { type: "Audit", id: "LIST" },
+      ],
     }),
     getTenantAgreements: build.query<
       PagedResult<LeaseAgreement>,
@@ -130,7 +138,12 @@ export const tenantPortalApi = baseApi.injectEndpoints({
         method: "POST",
         body: { signerName, consent },
       }),
-      invalidatesTags: [{ type: "Document" as const, id: "PORTAL" }],
+      invalidatesTags: (_result, _error, arg) => [
+        { type: "Document" as const, id: arg.id },
+        { type: "Document" as const, id: "LIST" },
+        { type: "Document" as const, id: "PORTAL" },
+        { type: "Audit" as const, id: "LIST" },
+      ],
     }),
   }),
 });

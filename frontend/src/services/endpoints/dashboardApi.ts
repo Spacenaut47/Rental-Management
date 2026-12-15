@@ -36,11 +36,11 @@ export const dashboardApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getDashboardSummary: build.query<DashboardSummary, void>({
       query: () => ({ url: "/dashboard/summary" }),
-      providesTags: ["Property", "Tenant", "Unit", "Lease", "Payment", "Maintenance"],
+      providesTags: ["Dashboard"],
     }),
     getDashboardAnalytics: build.query<DashboardAnalytics, number>({
       query: (days) => ({ url: `/dashboard/analytics?days=${days}` }),
-      providesTags: ["Property", "Lease", "Payment", "Maintenance"],
+      providesTags: ["Dashboard"],
     }),
   }),
 });

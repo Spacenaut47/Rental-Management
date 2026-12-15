@@ -41,13 +41,21 @@ export const leasesApi = baseApi.injectEndpoints({
     }),
     createLease: b.mutation<Lease, LeaseCreate>({
       query: (body) => ({ url: "/leases", method: "POST", body }),
-      invalidatesTags: [{ type: "Lease", id: "LIST" }],
+      invalidatesTags: [
+        { type: "Lease", id: "LIST" },
+        "Unit",
+        "Dashboard",
+        { type: "Audit", id: "LIST" },
+      ],
     }),
     updateLease: b.mutation<Lease, { id: number; body: LeaseUpdate }>({
       query: ({ id, body }) => ({ url: `/leases/${id}`, method: "PUT", body }),
       invalidatesTags: (_res, _err, arg) => [
         { type: "Lease", id: arg.id },
         { type: "Lease", id: "LIST" },
+        "Unit",
+        "Dashboard",
+        { type: "Audit", id: "LIST" },
       ],
     }),
     toggleLeaseActive: b.mutation<Lease, number>({
@@ -55,11 +63,20 @@ export const leasesApi = baseApi.injectEndpoints({
       invalidatesTags: (_result, _error, id) => [
         { type: "Lease" as const, id },
         { type: "Lease" as const, id: "LIST" },
+        "Unit" as const,
+        "Dashboard" as const,
+        { type: "Audit" as const, id: "LIST" },
       ],
     }),
     deleteLease: b.mutation<void, number>({
       query: (id) => ({ url: `/leases/${id}`, method: "DELETE" }),
-      invalidatesTags: [{ type: "Lease", id: "LIST" }],
+      invalidatesTags: (_res, _err, id) => [
+        { type: "Lease", id },
+        { type: "Lease", id: "LIST" },
+        "Unit",
+        "Dashboard",
+        { type: "Audit", id: "LIST" },
+      ],
     }),
   }),
 });

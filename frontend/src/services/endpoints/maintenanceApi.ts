@@ -47,18 +47,29 @@ export const maintenanceApi = baseApi.injectEndpoints({
     }),
     createMaintenance: b.mutation<MaintenanceItem, MaintenanceCreate>({
       query: (body) => ({ url: "/maintenance", method: "POST", body }),
-      invalidatesTags: [{ type: "Maintenance", id: "LIST" }],
+      invalidatesTags: [
+        { type: "Maintenance", id: "LIST" },
+        "Dashboard",
+        { type: "Audit", id: "LIST" },
+      ],
     }),
     updateMaintenance: b.mutation<MaintenanceItem, { id: number; body: MaintenanceUpdate }>({
       query: ({ id, body }) => ({ url: `/maintenance/${id}`, method: "PUT", body }),
       invalidatesTags: (_r, _e, a) => [
         { type: "Maintenance", id: a.id },
         { type: "Maintenance", id: "LIST" },
+        "Dashboard",
+        { type: "Audit", id: "LIST" },
       ],
     }),
     deleteMaintenance: b.mutation<void, number>({
       query: (id) => ({ url: `/maintenance/${id}`, method: "DELETE" }),
-      invalidatesTags: [{ type: "Maintenance", id: "LIST" }],
+      invalidatesTags: (_r, _e, id) => [
+        { type: "Maintenance", id },
+        { type: "Maintenance", id: "LIST" },
+        "Dashboard",
+        { type: "Audit", id: "LIST" },
+      ],
     }),
   }),
 });
