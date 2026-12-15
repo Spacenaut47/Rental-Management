@@ -287,6 +287,109 @@ test.describe("Units and leases", () => {
     );
   });
 
+  test("rejects a duplicate unit with 409 in the API and the UI", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const unitNumber = unique("DupUnit");
+    await createUnit(request, token, property.id, unitNumber);
+
+    const duplicate = await request.post("/api/units", {
+      headers: authHeaders(token),
+      data: {
+        propertyId: property.id,
+        unitNumber,
+        bedrooms: 2,
+        bathrooms: 1,
+        rent: 1250,
+        sizeSqFt: 800,
+        isOccupied: false,
+      },
+    });
+    expect(duplicate.status()).toBe(409);
+    expect((await duplicate.json()).detail).toContain("already exists");
+
+    await uiLogin(page);
+    await page.goto("/units");
+    await page.getByRole("button", { name: "Add Unit" }).click();
+    await page.selectOption("#unit-prop-select", String(property.id));
+    await page.fill("#unit-number", unitNumber);
+    await page.fill("#unit-bedrooms", "2");
+    await page.fill("#unit-bathrooms", "1");
+    await page.fill("#unit-rent", "1300");
+    await page.fill("#unit-size", "850");
+    await page.getByRole("button", { name: "Create Unit" }).click();
+
+    await expect(page.getByRole("alert")).toContainText("already exists");
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+
+  test("edits lease dates with the date inputs", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const unit = await createUnit(request, token, property.id);
+    const tenant = await createTenant(request, token);
+    const lease = await createLease(request, token, unit.id, tenant.id);
+    const newStart = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    const newEnd = new Date(Date.now() + 120 * 86_400_000).toISOString().slice(0, 10);
+
+    await uiLogin(page);
+    await page.goto("/leases");
+    await page
+      .getByRole("button", { name: `Edit lease ${lease.id}` })
+      .click({ position: { x: 100, y: 20 } });
+    await page.fill("#lease-start", newStart);
+    await page.fill("#lease-end", newEnd);
+    await page.getByRole("button", { name: "Save Lease" }).click();
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const detail = await request.get(`/api/leases/${lease.id}`, {
+      headers: authHeaders(token),
+    });
+    expect(detail.status(), await detail.text()).toBe(200);
+    const body = await detail.json();
+    expect(body.startDateUtc.slice(0, 10)).toBe(newStart);
+    expect(body.endDateUtc.slice(0, 10)).toBe(newEnd);
+  });
+
+  test("filters lease rows by active status in the UI", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const tenant = await createTenant(request, token);
+    const activeUnit = await createUnit(request, token, property.id);
+    const inactiveUnit = await createUnit(request, token, property.id);
+    await createLease(request, token, activeUnit.id, tenant.id);
+    const inactiveLease = await createLease(request, token, inactiveUnit.id, tenant.id);
+
+    const toggle = await request.post(`/api/leases/${inactiveLease.id}/toggle-active`, {
+      headers: authHeaders(token),
+    });
+    expect(toggle.status(), await toggle.text()).toBe(200);
+
+    await uiLogin(page);
+    await page.goto("/leases");
+    await page.getByRole("button", { name: "Filter leases" }).click();
+    await page.selectOption("#lease-filter-active", "true");
+    await page.getByRole("button", { name: "Apply lease filters" }).click();
+
+    await expect(
+      page.locator("main ul.list > li", { hasText: `Unit #${activeUnit.id}` }),
+    ).toBeVisible();
+    await expect(
+      page.locator("main ul.list > li", { hasText: `Unit #${inactiveUnit.id}` }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Filter leases" }).click();
+    await page.selectOption("#lease-filter-active", "false");
+    await page.getByRole("button", { name: "Apply lease filters" }).click();
+
+    await expect(
+      page.locator("main ul.list > li", { hasText: `Unit #${inactiveUnit.id}` }),
+    ).toBeVisible();
+    await expect(
+      page.locator("main ul.list > li", { hasText: `Unit #${activeUnit.id}` }),
+    ).toHaveCount(0);
+  });
+
   test("requires staff access for units and leases", async ({ request }) => {
     expect((await request.get("/api/units")).status()).toBe(401);
     expect((await request.get("/api/leases")).status()).toBe(401);
