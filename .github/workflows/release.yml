@@ -316,19 +316,18 @@ jobs:
           FRONTEND_URL: ${{ steps.frontend.outputs.url }}
         run: |
           set -euo pipefail
-          for url in "$FRONTEND_URL"; do
-            echo "Checking ${url}"
-            if ! status="$(curl --fail --silent --show-error --location \
-              --retry 5 --retry-delay 5 --retry-all-errors \
-              --max-time 30 \
-              --output /dev/null \
-              --write-out '%{http_code}' \
-              "$url")"; then
-              echo "::error::Production smoke test failed for ${url}."
-              exit 1
-            fi
-            echo "${url} returned HTTP ${status}."
-          done
+          url="$FRONTEND_URL"
+          echo "Checking ${url}"
+          if ! status="$(curl --fail --silent --show-error --location \
+            --retry 5 --retry-delay 5 --retry-all-errors \
+            --max-time 30 \
+            --output /dev/null \
+            --write-out '%{http_code}' \
+            "$url")"; then
+            echo "::error::Production smoke test failed for ${url}."
+            exit 1
+          fi
+          echo "${url} returned HTTP ${status}."
 
   publish:
     name: Create GitHub Release
