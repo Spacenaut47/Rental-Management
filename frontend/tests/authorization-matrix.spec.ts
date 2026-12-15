@@ -186,6 +186,7 @@ test.describe("Authorization matrix", () => {
       "/payments",
       "/invitations",
       "/admin/audit",
+      "/documents",
     ]) {
       // "/" renders the portal for tenants; staff routes bounce to /tenant.
       await page.goto(route);
@@ -195,11 +196,23 @@ test.describe("Authorization matrix", () => {
     await expect(page.locator("aside").getByRole("link", { name: "Properties" })).toHaveCount(0);
     await expect(page.locator("aside").getByRole("link", { name: "Invitations" })).toHaveCount(0);
     await expect(page.locator("aside").getByRole("link", { name: "Audit" })).toHaveCount(0);
+    await expect(
+      page.locator("aside").getByRole("link", { name: "Documents" }),
+    ).toHaveCount(0);
 
     await page.getByRole("button", { name: "Logout" }).click();
     await uiLogin(page);
     await page.goto("/tenant");
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  });
+
+  test("tenant cannot access exports audit endpoint via %20 path", async ({ request }) => {
+    const account = await createTenantAccount(request);
+    const headers = authHeaders(account.token);
+
+    const response = await request.get("/api/exports/%20audit", { headers });
+    expect(response.status()).not.toBe(200);
+    expect([400, 403]).toContain(response.status());
   });
 });
