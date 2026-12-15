@@ -4,8 +4,8 @@ updates:
     directory: /frontend
     target-branch: main
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 15
+      interval: daily
+    open-pull-requests-limit: 50
     groups:
       eslint:
         patterns:
@@ -32,8 +32,8 @@ updates:
     directory: /backend
     target-branch: main
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 15
+      interval: daily
+    open-pull-requests-limit: 50
     groups:
       microsoft:
         patterns:
@@ -57,8 +57,8 @@ updates:
     directory: /
     target-branch: main
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 15
+      interval: daily
+    open-pull-requests-limit: 50
     groups:
       actions:
         patterns:
@@ -73,8 +73,8 @@ updates:
     directory: /backend/src/RentalManagement.Api
     target-branch: main
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 15
+      interval: daily
+    open-pull-requests-limit: 50
     labels:
       - dependencies
       - docker
@@ -85,8 +85,8 @@ updates:
     directory: /frontend
     target-branch: main
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 15
+      interval: daily
+    open-pull-requests-limit: 50
     labels:
       - dependencies
       - docker
