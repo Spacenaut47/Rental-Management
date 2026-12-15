@@ -32,7 +32,7 @@ test.describe("Audit log", () => {
     await page.getByRole("button", { name: /^Filter/ }).click();
     await page.fill("#audit-entity", "MaintenanceRequest");
     await page.getByRole("button", { name: "Apply audit filter" }).click();
-    const items = page.locator("ul > li");
+    const items = page.locator("main ul.list > li");
     await expect(items.first()).toContainText("MaintenanceRequest");
     await expect(items.filter({ hasText: "Tenant" })).toHaveCount(0);
   });
@@ -70,5 +70,31 @@ test.describe("Audit log", () => {
     const account = await createTenantAccount(request);
     const response = await request.get("/api/admin/audit", { headers: authHeaders(account.token) });
     expect(response.status()).toBe(403);
+  });
+
+  test("keeps the entity filter across reloads", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    await createProperty(request, token);
+
+    await uiLogin(page);
+    await page.goto("/admin/audit");
+    await page.getByRole("button", { name: /^Filter/ }).click();
+    await page.fill("#audit-entity", "Property");
+    await page.getByRole("button", { name: "Apply audit filter" }).click();
+
+    await expect(page).toHaveURL(/entity=Property/);
+    expect(page.url()).toContain("entity=Property");
+
+    await page.reload();
+    await expect(page).toHaveURL(/entity=Property/);
+    expect(page.url()).toContain("entity=Property");
+    await expect(page.locator("main ul.list > li").first()).toContainText("Property");
+  });
+
+  test("renders audit rows without selection checkboxes", async ({ page }) => {
+    await uiLogin(page);
+    await page.goto("/admin/audit");
+    await expect(page.getByRole("heading", { name: "Admin • Audit" })).toBeVisible();
+    await expect(page.locator('input[type="checkbox"]')).toHaveCount(0);
   });
 });

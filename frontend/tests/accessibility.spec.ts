@@ -350,6 +350,91 @@ test.describe("Accessibility", () => {
     await expectNoSeriousViolations(page, "Invitations page with issued link panel");
   });
 
+  test("documents page has no serious or critical WCAG violations", async ({ page }) => {
+    await uiLogin(page);
+    await page.goto("/documents");
+    await expect(page.getByRole("heading", { name: "Documents" })).toBeVisible();
+    await expectNoSeriousViolations(page, "Documents page");
+  });
+
+  test("register page has no serious or critical WCAG violations", async ({ page }) => {
+    await page.goto("/register");
+    await expect(
+      page.getByRole("heading", { name: "Registration is by invitation" }),
+    ).toBeVisible();
+    await expectNoSeriousViolations(page, "Register page");
+  });
+
+  test("404 page has no serious or critical WCAG violations", async ({ page }) => {
+    await page.goto("/does-not-exist");
+    await expect(page.getByText(/404|not found/i).first()).toBeVisible();
+    await expectNoSeriousViolations(page, "404 page");
+  });
+
+  test("open mobile navigation drawer has no serious or critical WCAG violations", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await uiLogin(page);
+    await page.getByRole("button", { name: "Open navigation menu" }).click();
+    const dialog = page.getByRole("dialog", { name: "Navigation" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Units" })).toBeVisible();
+    await expectNoSeriousViolations(page, "Mobile navigation drawer");
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test("delete confirmation dialog has no serious or critical WCAG violations", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+
+    await uiLogin(page);
+    await page.goto("/properties");
+    await page.getByRole("button", { name: `Delete property ${property.name}` }).click();
+    const dialog = page.getByRole("dialog", { name: "Delete property" });
+    await expect(dialog).toBeVisible();
+    await expectNoSeriousViolations(page, "Delete confirmation dialog");
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test("modal traps Tab focus inside and restores it on Escape", async ({ page }) => {
+    await uiLogin(page);
+    await page.goto("/properties");
+    const trigger = page.getByRole("button", { name: "Add Property" });
+    await trigger.click();
+
+    const dialog = page.getByRole("dialog", { name: "Create property" });
+    await expect(dialog).toBeVisible();
+    await expect(page.locator("#prop-name")).toBeFocused();
+
+    const activeElementInsideDialog = () =>
+      page.evaluate(() => {
+        const open = document.querySelector('[role="dialog"]');
+        return open?.contains(document.activeElement) ?? false;
+      });
+
+    // Tabbing forward past the last control wraps back to the first.
+    for (let i = 0; i < 15; i++) {
+      await page.keyboard.press("Tab");
+      expect(await activeElementInsideDialog()).toBe(true);
+    }
+    // Shift+Tab from the first control wraps to the last.
+    await page.locator("#prop-name").focus();
+    await page.keyboard.press("Shift+Tab");
+    expect(await activeElementInsideDialog()).toBe(true);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  });
+
   test("tenants page error state has no serious or critical WCAG violations", async ({ page }) => {
     await uiLogin(page);
     await page.route(/\/api\/tenants(\?.*)?$/, (route) =>

@@ -7,6 +7,7 @@ import {
   createProperty,
   createTenant,
   createUnit,
+  expectToast,
   uiLogin,
   unique,
 } from "./helpers";
@@ -47,6 +48,40 @@ test.describe("Tenants", () => {
       .click();
     await confirmDelete(page);
     await expect(page.locator("li", { hasText: tenant.email })).toHaveCount(0);
+  });
+
+  test("shows a duplicate email error and keeps the editor open", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const tenant = await createTenant(request, token);
+    await uiLogin(page);
+    await page.goto("/tenants");
+    await page.getByRole("button", { name: "Add Tenant" }).click();
+    await page.fill("#tenant-firstname", "Duplicate");
+    await page.fill("#tenant-lastname", unique("Tenant"));
+    await page.fill("#tenant-email", tenant.email);
+    await page.getByRole("button", { name: "Create Tenant" }).click();
+
+    await expect(page.getByRole("alert")).toContainText("already exists");
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+
+  test("shows a 409 error when deleting a tenant with a lease", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const tenant = await createTenant(request, token);
+    const property = await createProperty(request, token);
+    const unit = await createUnit(request, token, property.id);
+    await createLease(request, token, unit.id, tenant.id);
+
+    await uiLogin(page);
+    await page.goto("/tenants");
+    const row = page.locator("main ul.list > li", { hasText: tenant.email });
+    await row
+      .getByRole("button", { name: `Delete tenant ${tenant.firstName} ${tenant.lastName}` })
+      .click();
+    await page.getByRole("button", { name: "Confirm delete" }).click();
+
+    await expectToast(page, /lease/i);
+    await expect(row).toBeVisible();
   });
 
   test("performs full tenant CRUD through the API", async ({ request }) => {

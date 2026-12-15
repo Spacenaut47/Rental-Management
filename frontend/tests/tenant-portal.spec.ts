@@ -189,4 +189,84 @@ test.describe("Tenant portal", () => {
     await history.getByRole("button", { name: "Previous page" }).click();
     await expect(history.locator("tbody tr")).toHaveCount(10);
   });
+
+  test("shows an alert when an agreement PDF cannot be downloaded", async ({ page, request }) => {
+    const fixture = await createTenantPortalFixture(request);
+    const headers = authHeaders(fixture.adminToken);
+    const create = await request.post("/api/documents", {
+      headers,
+      data: { leaseId: fixture.lease.id },
+    });
+    expect(create.status(), await create.text()).toBe(201);
+    const agreement = await create.json();
+    const issue = await request.post(`/api/documents/${agreement.id}/issue`, {
+      headers,
+      data: { managerSignerName: "Pat Manager" },
+    });
+    expect(issue.status(), await issue.text()).toBe(200);
+
+    await page.route("**/api/tenant-portal/agreements/*/pdf", (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "PDF service unavailable." }),
+      }),
+    );
+
+    await uiLogin(
+      page,
+      {
+        usernameOrEmail: fixture.account.username,
+        password: fixture.account.password,
+      },
+      "My tenant portal",
+    );
+    await page.getByRole("button", { name: `Download PDF agreement ${agreement.id}` }).click();
+
+    await expect(page.getByRole("alert")).toContainText(
+      "The agreement PDF could not be downloaded. Please try again.",
+    );
+  });
+
+  test("keeps the signature action disabled until a signer name is entered", async ({
+    page,
+    request,
+  }) => {
+    const fixture = await createTenantPortalFixture(request);
+    const headers = authHeaders(fixture.adminToken);
+    const create = await request.post("/api/documents", {
+      headers,
+      data: { leaseId: fixture.lease.id },
+    });
+    const agreement = await create.json();
+    const issue = await request.post(`/api/documents/${agreement.id}/issue`, {
+      headers,
+      data: { managerSignerName: "Pat Manager" },
+    });
+    expect(issue.status(), await issue.text()).toBe(200);
+
+    await uiLogin(
+      page,
+      {
+        usernameOrEmail: fixture.account.username,
+        password: fixture.account.password,
+      },
+      "My tenant portal",
+    );
+    await page.getByRole("button", { name: `Sign agreement ${agreement.id}` }).click();
+
+    const signerName = page.getByLabel("Type your full name to sign");
+    const sign = page.getByRole("button", { name: "Sign electronically" });
+    await expect(signerName).toHaveValue("Test Tenant");
+
+    await signerName.fill("");
+    await page.getByLabel(/I confirm that I have read and agree/).check();
+    await expect(sign).toBeDisabled();
+
+    await signerName.fill("   ");
+    await expect(sign).toBeDisabled();
+
+    await signerName.fill("Test Tenant");
+    await expect(sign).toBeEnabled();
+  });
 });

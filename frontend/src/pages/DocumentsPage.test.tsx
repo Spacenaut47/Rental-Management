@@ -118,7 +118,7 @@ describe("DocumentsPage", () => {
     expect(await screen.findByText("Test Tenant")).toBeInTheDocument();
     // Matches both the status filter option and the row badge.
     expect(screen.getAllByText("Pending signature").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "Download agreement 1 PDF" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download PDF agreement 1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Preview agreement 1 PDF" })).toBeInTheDocument();
   });
 
@@ -150,7 +150,7 @@ describe("DocumentsPage", () => {
     const { calls } = stubDocumentsApi([draft]);
     const { user } = renderPage();
 
-    await user.click(await screen.findByRole("button", { name: "Edit agreement 1" }));
+    await user.click(await screen.findByRole("button", { name: "Open agreement 1" }));
     await user.click(await screen.findByRole("button", { name: "Save draft" }));
     expect(await screen.findByText("Draft saved.")).toBeInTheDocument();
 
@@ -181,7 +181,7 @@ describe("DocumentsPage", () => {
     stubDocumentsApi([draftAgreement]);
     const { user } = renderWithProviders(<DocumentsPage />, { auth: authState("Admin") });
 
-    await user.click(await screen.findByRole("button", { name: "Edit agreement 9" }));
+    await user.click(await screen.findByRole("button", { name: "Open agreement 9" }));
     const startInput = await screen.findByLabelText("Lease start");
     await user.clear(startInput);
     await user.click(screen.getByRole("button", { name: "Save draft" }));
@@ -193,7 +193,7 @@ describe("DocumentsPage", () => {
     stubDocumentsApi([draftAgreement]);
     const { user } = renderWithProviders(<DocumentsPage />, { auth: authState("Staff") });
 
-    await user.click(await screen.findByRole("button", { name: "Edit agreement 9" }));
+    await user.click(await screen.findByRole("button", { name: "Open agreement 9" }));
 
     expect(await screen.findByText("Term")).toBeInTheDocument();
     expect(screen.queryByLabelText("Lease start")).not.toBeInTheDocument();

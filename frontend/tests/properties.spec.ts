@@ -69,6 +69,52 @@ test.describe("Properties", () => {
     await expect(page.getByRole("dialog")).toBeVisible();
   });
 
+  test("creates a property with address line 2 and shows it in the list", async ({ page }) => {
+    const name = unique("Suite Property");
+    const suite = unique("Suite");
+    await uiLogin(page);
+    await page.goto("/properties");
+    await page.getByRole("button", { name: "Add Property" }).click();
+    await page.fill("#prop-name", name);
+    await page.fill("#prop-addr1", "12 Main Street");
+    await page.fill("#prop-addr2", suite);
+    await page.fill("#prop-city", "Chicago");
+    await page.fill("#prop-state", "IL");
+    await page.fill("#prop-zip", "60601");
+    await page.fill("#prop-country", "USA");
+    await page.getByRole("button", { name: "Create Property" }).click();
+
+    const row = page.locator("main ul.list > li", { hasText: name });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText(suite);
+
+    // Reopening the editor pre-populates address line 2 instead of wiping it.
+    await page.getByRole("button", { name: `Edit property ${name}` }).click();
+    await expect(page.locator("#prop-addr2")).toHaveValue(suite);
+    const updatedSuite = unique("UpdatedSuite");
+    await page.fill("#prop-addr2", updatedSuite);
+    await page.getByRole("button", { name: "Save Property" }).click();
+
+    const updatedRow = page.locator("main ul.list > li", { hasText: name });
+    await expect(updatedRow).toBeVisible();
+    await expect(updatedRow).toContainText(updatedSuite);
+  });
+
+  test("keeps a property when its delete is cancelled", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    await uiLogin(page);
+    await page.goto("/properties");
+    await page.getByRole("button", { name: `Delete property ${property.name}` }).click();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
+    await expect(page.locator("main ul.list > li", { hasText: property.name })).toBeVisible();
+    const detail = await request.get(`/api/properties/${property.id}`, {
+      headers: authHeaders(token),
+    });
+    expect(detail.status()).toBe(200);
+  });
+
   test("deletes a property from the UI after confirmation", async ({ page, request }) => {
     const token = await apiLogin(request);
     const property = await createProperty(request, token);

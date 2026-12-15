@@ -170,4 +170,93 @@ test.describe("Maintenance", () => {
     expect((await request.get("/api/maintenance")).status()).toBe(401);
     expect((await request.post("/api/maintenance", { data: {} })).status()).toBe(401);
   });
+
+  test("renders human-readable priority and status labels", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const prefix = unique("LabelTest");
+    const cases = [
+      { priority: 1, label: "Low" },
+      { priority: 2, label: "Medium" },
+      { priority: 3, label: "High" },
+      { priority: 4, label: "Urgent" },
+    ];
+    const created: Array<{ title: string; label: string }> = [];
+    for (const entry of cases) {
+      const title = `${prefix}-${entry.label}`;
+      const response = await request.post("/api/maintenance", {
+        headers: authHeaders(token),
+        data: {
+          propertyId: property.id,
+          title,
+          description: "Label test",
+          priority: entry.priority,
+        },
+      });
+      expect(response.status(), await response.text()).toBe(201);
+      created.push({ title, label: entry.label });
+    }
+
+    await uiLogin(page);
+    await page.goto("/maintenance");
+    await page.getByRole("button", { name: "Filter maintenance requests" }).click();
+    await page.fill("#mnt-filter-search", prefix);
+    await page.getByRole("button", { name: "Apply maintenance filters" }).click();
+
+    const rows = page.locator("main ul.list > li");
+    for (const item of created) {
+      const row = rows.filter({ hasText: item.title });
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText(item.label);
+      await expect(row).toContainText("Open");
+    }
+    await expect(page.locator("main").getByText(/Priority \d|Status \d/)).toHaveCount(0);
+  });
+
+  test("edits a request to Closed status", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const item = await createMaintenance(request, token, property.id);
+
+    await uiLogin(page);
+    await page.goto("/maintenance");
+    await page
+      .getByRole("button", { name: `Edit request ${item.id}` })
+      .click({ position: { x: 100, y: 20 } });
+    await page.locator("#mnt-status").selectOption("5");
+    await page.getByRole("button", { name: "Save maintenance request" }).click();
+
+    const row = page.locator("main ul.list > li", { hasText: item.title });
+    await expect(row).toContainText("Closed");
+  });
+
+  test("keeps the selected sort when only the search filter changes", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const title = unique("SortFilter");
+    const item = await createMaintenance(request, token, property.id, undefined, title);
+
+    await uiLogin(page);
+    await page.goto("/maintenance");
+    await page.getByRole("button", { name: "Filter maintenance requests" }).click();
+    await page.getByLabel("Sort by").selectOption("priority");
+    await page.getByLabel("Direction").selectOption("asc");
+    await page.fill("#mnt-filter-search", item.title);
+    await page.getByRole("button", { name: "Apply maintenance filters" }).click();
+
+    await expect(page).toHaveURL(/sortBy=priority/);
+    await expect(page).toHaveURL(/sortDir=asc/);
+    expect(page.url()).toContain("sortBy=priority");
+    expect(page.url()).toContain("sortDir=asc");
+
+    await page.getByRole("button", { name: "Filter maintenance requests" }).click();
+    await page.fill("#mnt-filter-search", item.title.split("-").slice(1).join("-"));
+    await page.getByRole("button", { name: "Apply maintenance filters" }).click();
+
+    await expect(page).toHaveURL(/sortBy=priority/);
+    await expect(page).toHaveURL(/sortDir=asc/);
+    expect(page.url()).toContain("sortBy=priority");
+    expect(page.url()).toContain("sortDir=asc");
+    await expect(page.locator("main ul.list > li", { hasText: item.title })).toBeVisible();
+  });
 });

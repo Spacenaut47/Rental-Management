@@ -37,4 +37,37 @@ test.describe("Command palette", () => {
     await palette.getByRole("combobox", { name: "Search commands" }).fill("audit");
     await expect(palette.getByRole("option", { name: /Audit/ })).toHaveCount(0);
   });
+
+  test("moves the active option with ArrowDown and ArrowUp without wrapping", async ({ page }) => {
+    await uiLogin(page);
+    await openCommandPalette(page);
+
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    const selected = (name: RegExp) =>
+      expect(palette.getByRole("option", { name })).toHaveAttribute("aria-selected", "true");
+
+    await selected(/^Dashboard/);
+    await page.keyboard.press("ArrowDown");
+    await selected(/^Properties/);
+    await page.keyboard.press("ArrowDown");
+    await selected(/^Tenants/);
+    await page.keyboard.press("ArrowUp");
+    await selected(/^Properties/);
+    await page.keyboard.press("ArrowUp");
+    await selected(/^Dashboard/);
+
+    // ArrowUp at the first option stays put instead of wrapping around.
+    await page.keyboard.press("ArrowUp");
+    await selected(/^Dashboard/);
+  });
+
+  test("shows the empty state when nothing matches the query", async ({ page }) => {
+    await uiLogin(page);
+    await openCommandPalette(page);
+
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await palette.getByRole("combobox", { name: "Search commands" }).fill("zzzznope-nothing");
+    await expect(palette.getByText("No sections or records found.")).toBeVisible();
+    await expect(palette.getByRole("option")).toHaveCount(0);
+  });
 });

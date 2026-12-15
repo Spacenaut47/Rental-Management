@@ -165,4 +165,49 @@ test.describe("Rent lifecycle", () => {
     const body = await leases.json();
     expect(body[0].isActive).toBe(false);
   });
+
+  test("deactivating a lease stops accrual at the termination date", async ({ request }) => {
+    const now = new Date();
+    const start = firstOfMonthUtc(
+      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)),
+    );
+    const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+    const monthlyRent = 3000;
+    const { adminToken, account, lease } = await portalFixture(
+      request,
+      start.toISOString(),
+      end.toISOString(),
+      monthlyRent,
+    );
+
+    const before = await rentSummary(request, account.token);
+    expect(before.isComplete).toBe(true);
+    expect(before.totalCharged).toBe(6000);
+    expect(before.charges).toHaveLength(2);
+
+    const toggle = await request.post(`/api/leases/${lease.id}/toggle-active`, {
+      headers: authHeaders(adminToken),
+    });
+    expect(toggle.status(), await toggle.text()).toBe(200);
+    const toggled = await toggle.json();
+    expect(toggled.storedIsActive).toBe(false);
+
+    const after = await rentSummary(request, account.token);
+    expect(after.isComplete).toBe(true);
+
+    const dayOfMonth = now.getUTCDate();
+    const daysInMonth = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0),
+    ).getUTCDate();
+    const expectedCurrentCharge =
+      Math.round(((monthlyRent * (dayOfMonth - 1)) / daysInMonth) * 100) / 100;
+    const expectedTotal = 3000 + expectedCurrentCharge;
+
+    expect(after.totalCharged).toBe(expectedTotal);
+    expect(after.charges.length).toBeGreaterThanOrEqual(1);
+    expect(after.balanceDue).toBe(expectedTotal);
+    if (dayOfMonth > 1) {
+      expect(after.totalCharged).toBeLessThan(before.totalCharged);
+    }
+  });
 });

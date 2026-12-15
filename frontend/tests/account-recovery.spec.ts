@@ -169,4 +169,11 @@ test.describe.serial("Account recovery", () => {
     await expect(page).toHaveURL(/\/forgot-password$/);
     await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
   });
+
+  test("empty submit on reset password shows validation errors", async ({ page }) => {
+    await page.goto("/reset-password?token=dummy-token");
+    await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await expect(page.getByText("Password must be at least 8 characters.")).toBeVisible();
+  });
 });

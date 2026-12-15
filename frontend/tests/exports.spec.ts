@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiLogin, authHeaders, createProperty, uiLogin, unique } from "./helpers";
+import { apiLogin, authHeaders, createProperty, expectToast, uiLogin, unique } from "./helpers";
 
 test.describe("CSV exports", () => {
   test("escapes commas and quotes and honors search filters", async ({ request }) => {
@@ -31,6 +31,40 @@ test.describe("CSV exports", () => {
     const download = await downloadPromise;
 
     expect(download.suggestedFilename()).toMatch(/^properties-\d{8}\.csv$/);
+  });
+
+  test("neutralizes spreadsheet formula injection in exported names", async ({ request }) => {
+    const token = await apiLogin(request);
+    const name = `=HYPERLINK("http://x","${unique("click")}")`;
+    await createProperty(request, token, name);
+
+    const response = await request.get(
+      `/api/exports/properties?search=${encodeURIComponent(name)}`,
+      { headers: authHeaders(token) },
+    );
+    expect(response.status()).toBe(200);
+
+    const csv = await response.text();
+    // The formula cell is prefixed with a single quote so spreadsheets treat
+    // it as text instead of evaluating it.
+    expect(csv).toContain(`'=HYPERLINK`);
+    expect(csv).not.toContain("\n=HYPERLINK");
+  });
+
+  test("shows an error toast when the export request fails", async ({ page }) => {
+    await page.route("**/api/exports/properties**", (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "Export exploded." }),
+      }),
+    );
+
+    await uiLogin(page);
+    await page.goto("/properties");
+    await page.getByRole("button", { name: "Export properties CSV" }).click();
+
+    await expectToast(page, /Failed to export properties CSV/);
   });
 
   test("requires authentication and rejects unknown entities", async ({ request }) => {

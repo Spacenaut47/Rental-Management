@@ -176,4 +176,52 @@ test.describe("Authentication", () => {
     expect(response.status()).toBe(409);
     expect((await response.json()).detail).toBe("Username already exists.");
   });
+
+  test("restores the deep-link target after login (state.from)", async ({ page }) => {
+    await page.goto("/units?propertyId=1");
+    // ProtectedRoute stores the original location in history.state, not URL params.
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByPlaceholder("Username or Email")).toBeVisible();
+
+    await page.getByPlaceholder("Username or Email").fill(adminCredentials.usernameOrEmail);
+    await page.getByPlaceholder("Password").fill(adminCredentials.password);
+    await page.getByRole("button", { name: "Sign In" }).click();
+
+    await expect(page).toHaveURL("/units?propertyId=1");
+    await expect(page.getByRole("heading", { name: "Units", exact: true })).toBeVisible();
+  });
+
+  test("logs out automatically when the API returns 401", async ({ page }) => {
+    await uiLogin(page);
+
+    // Set up the 401 mock before navigating so the RTK Query fetch on mount
+    // hits the mocked endpoint and triggers logout.
+    await page.route("**/api/properties*", (route) =>
+      route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({ message: "Unauthorized." }),
+      }),
+    );
+
+    await page.goto("/properties");
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.evaluate(() => localStorage.getItem("rm_token"))).resolves.toBeNull();
+  });
+
+  test("clears a corrupt rm_user and redirects to login", async ({ page }) => {
+    const pageErrors: Error[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error));
+
+    await page.addInitScript(() => {
+      localStorage.setItem("rm_token", "stale-token");
+      localStorage.setItem("rm_user", "{not-json");
+    });
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("heading", { name: "Login" })).toBeVisible();
+    expect(pageErrors).toEqual([]);
+    await expect(page.evaluate(() => localStorage.getItem("rm_token"))).resolves.toBeNull();
+    await expect(page.evaluate(() => localStorage.getItem("rm_user"))).resolves.toBeNull();
+  });
 });

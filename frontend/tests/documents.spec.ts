@@ -166,4 +166,133 @@ test.describe("Lease agreements", () => {
     ).toBe(403);
     expect(adminToken).toBeTruthy();
   });
+
+  test("requires draft dates before saving an agreement", async ({ page, request }) => {
+    const fixture = await createTenantPortalFixture(request);
+
+    await uiLogin(page);
+    await page.goto("/documents");
+    await page.locator("#document-lease").selectOption(String(fixture.lease.id));
+    await page.getByRole("button", { name: "Generate draft" }).click();
+    await expect(page.getByText("Draft agreement generated from the lease terms.")).toBeVisible();
+
+    await page.fill("#doc-start", "");
+    await page.getByRole("button", { name: "Save draft" }).click();
+
+    await expect(page.getByRole("alert")).toContainText("Lease start and end dates are required.");
+  });
+
+  test("voids a draft agreement once a reason is provided", async ({ page, request }) => {
+    const fixture = await createTenantPortalFixture(request);
+    const headers = authHeaders(fixture.adminToken);
+    const create = await request.post("/api/documents", {
+      headers,
+      data: { leaseId: fixture.lease.id },
+    });
+    expect(create.status(), await create.text()).toBe(201);
+    const agreement = await create.json();
+
+    await uiLogin(page);
+    await page.goto("/documents");
+    await page.fill("#document-search", fixture.account.email);
+    await page.getByRole("button", { name: `Void agreement ${agreement.id}` }).click();
+
+    const reason = page.locator("#document-void-reason");
+    const confirm = page.getByRole("button", { name: "Confirm void" });
+    await expect(confirm).toBeDisabled();
+    await reason.fill("ab");
+    await expect(confirm).toBeDisabled();
+
+    await reason.fill("Duplicate agreement");
+    await expect(confirm).toBeEnabled();
+    await confirm.click();
+
+    await expect(page.getByText("Agreement voided.")).toBeVisible();
+    await expect(page.getByRole("button", { name: `Void agreement ${agreement.id}` })).toHaveCount(
+      0,
+    );
+
+    const voided = await request.get(`/api/documents/${agreement.id}`, { headers });
+    expect((await voided.json()).status).toBe("Void");
+  });
+
+  test("renews a signed agreement into a new draft version", async ({ page, request }) => {
+    const fixture = await createTenantPortalFixture(request);
+    const headers = authHeaders(fixture.adminToken);
+    const create = await request.post("/api/documents", {
+      headers,
+      data: { leaseId: fixture.lease.id },
+    });
+    const agreement = await create.json();
+    const issue = await request.post(`/api/documents/${agreement.id}/issue`, {
+      headers,
+      data: { managerSignerName: "Pat Manager" },
+    });
+    expect(issue.status(), await issue.text()).toBe(200);
+    const sign = await request.post(`/api/tenant-portal/agreements/${agreement.id}/sign`, {
+      headers: authHeaders(fixture.account.token),
+      data: { signerName: "Test Tenant", consent: true },
+    });
+    expect(sign.status(), await sign.text()).toBe(200);
+
+    await uiLogin(page);
+    await page.goto("/documents");
+    await page.fill("#document-search", fixture.account.email);
+    await page.getByRole("button", { name: `Renew agreement ${agreement.id}` }).click();
+
+    await expect(page.getByText("Renewal agreement generated as a new draft.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /version 2 \(Draft\)/ })).toBeVisible();
+
+    const list = await request.get(
+      `/api/documents?search=${encodeURIComponent(fixture.account.email)}&status=Draft`,
+      { headers },
+    );
+    const renewed = (await list.json()).items.find(
+      (item: { leaseId: number }) => item.leaseId === fixture.lease.id,
+    );
+    expect(renewed.version).toBe(2);
+    expect(renewed.id).not.toBe(agreement.id);
+  });
+
+  test("surfaces an alert when a document PDF cannot be loaded", async ({ page, request }) => {
+    const fixture = await createTenantPortalFixture(request);
+    const headers = authHeaders(fixture.adminToken);
+    const create = await request.post("/api/documents", {
+      headers,
+      data: { leaseId: fixture.lease.id },
+    });
+    const agreement = await create.json();
+
+    await page.route("**/api/documents/*/pdf", (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "PDF service unavailable." }),
+      }),
+    );
+
+    await uiLogin(page);
+    await page.goto("/documents");
+    await page.fill("#document-search", fixture.account.email);
+
+    const downloadResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes(`/api/documents/${agreement.id}/pdf`) && response.status() === 500,
+    );
+    await page.getByRole("button", { name: `Download PDF agreement ${agreement.id}` }).click();
+    await downloadResponse;
+    await expect(page.getByRole("alert")).toContainText(
+      "The PDF could not be loaded. Please try again.",
+    );
+
+    const previewResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes(`/api/documents/${agreement.id}/pdf`) && response.status() === 500,
+    );
+    await page.getByRole("button", { name: `Preview agreement ${agreement.id} PDF` }).click();
+    await previewResponse;
+    await expect(page.getByRole("alert")).toContainText(
+      "The PDF could not be loaded. Please try again.",
+    );
+  });
 });

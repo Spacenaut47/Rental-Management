@@ -3,6 +3,7 @@ import {
   apiLogin,
   authHeaders,
   createLease,
+  createPayment,
   createProperty,
   createTenant,
   createUnit,
@@ -28,6 +29,12 @@ test.describe("Payments", () => {
     await page.getByRole("button", { name: "Load payments" }).click();
     await page.getByRole("button", { name: "Add Payment" }).click();
     await page.fill("#payment-amount", "321.50");
+    // Pin the date to yesterday (UTC): the form's local "today" sent as
+    // T00:00:00Z can be in the future for UTC+ browsers just after midnight.
+    await page.fill(
+      "#payment-paid-on",
+      new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
+    );
     await page.selectOption("#payment-method", "2");
     await page.fill("#payment-ref", "CARD-TEST");
     await page.getByRole("button", { name: "Record Payment" }).click();
@@ -56,6 +63,43 @@ test.describe("Payments", () => {
 
     await expect(page.locator("li", { hasText: `Payment #${payment.id}` })).toHaveCount(0);
     await expect(page.getByText("Total paid: $0.00")).toBeVisible();
+  });
+
+  test("switches the lease context between two leases", async ({ page, request }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const firstUnit = await createUnit(request, token, property.id);
+    const secondUnit = await createUnit(request, token, property.id);
+    const firstTenant = await createTenant(request, token);
+    const secondTenant = await createTenant(request, token);
+    const firstLease = await createLease(request, token, firstUnit.id, firstTenant.id);
+    const secondLease = await createLease(request, token, secondUnit.id, secondTenant.id);
+    const firstPayment = await createPayment(request, token, firstLease.id, 111);
+    const secondPayment = await createPayment(request, token, secondLease.id, 222);
+
+    await uiLogin(page);
+    await page.goto("/payments");
+    await page.selectOption("#payments-lease-switcher", String(firstLease.id));
+    await expect(
+      page.getByRole("heading", { name: `Payments for Lease #${firstLease.id}` }),
+    ).toBeVisible();
+    await expect(page.getByText("Total paid: $111.00")).toBeVisible();
+    const firstRow = page.locator("main ul.list > li", {
+      hasText: `Payment #${firstPayment.id}`,
+    });
+    const secondRow = page.locator("main ul.list > li", {
+      hasText: `Payment #${secondPayment.id}`,
+    });
+    await expect(firstRow).toBeVisible();
+    await expect(secondRow).toHaveCount(0);
+
+    await page.selectOption("#payments-lease-switcher", String(secondLease.id));
+    await expect(
+      page.getByRole("heading", { name: `Payments for Lease #${secondLease.id}` }),
+    ).toBeVisible();
+    await expect(page.getByText("Total paid: $222.00")).toBeVisible();
+    await expect(secondRow).toBeVisible();
+    await expect(firstRow).toHaveCount(0);
   });
 
   test("lists leases in the payment selector", async ({ page, request }) => {

@@ -216,7 +216,7 @@ describe("TenantPortalPage", () => {
     });
     const { user } = renderPage();
 
-    await user.click(await screen.findByRole("button", { name: "Download agreement 9 PDF" }));
+    await user.click(await screen.findByRole("button", { name: "Download PDF agreement 9" }));
 
     expect(
       await screen.findByText("The agreement PDF could not be downloaded. Please try again."),
