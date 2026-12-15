@@ -79,10 +79,51 @@ test.describe("Responsive layout", () => {
     await page.setViewportSize(mobile);
     await uiLogin(page);
 
-    for (const route of ["/properties", "/tenants", "/units", "/leases"]) {
+    for (const route of [
+      "/properties",
+      "/tenants",
+      "/units",
+      "/leases",
+      "/payments",
+      "/maintenance",
+      "/documents",
+      "/invitations",
+      "/admin/audit",
+    ]) {
       await page.goto(route);
       await expect(page.locator("main")).toBeVisible();
       await expectNoHorizontalOverflow(page);
     }
   });
+
+  for (const [label, size] of [
+    ["390x844", mobile],
+    ["360x740", smallPhone],
+  ] as const) {
+    test(`mobile navigation drawer opens, navigates, and closes (${label})`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await uiLogin(page);
+
+      const trigger = page.getByRole("button", { name: "Open navigation menu" });
+      await expect(trigger).toBeVisible();
+      await trigger.click();
+
+      const dialog = page.getByRole("dialog", { name: "Navigation" });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("link", { name: "Units" })).toBeVisible();
+      await expect(dialog.getByRole("link", { name: "Documents" })).toBeVisible();
+      await expect(dialog.getByRole("link", { name: "Audit" })).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+
+      await dialog.getByRole("link", { name: "Units" }).click();
+      await expect(page).toHaveURL(/\/units$/);
+      await expect(dialog).toHaveCount(0);
+
+      await trigger.click();
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    });
+  }
 });
