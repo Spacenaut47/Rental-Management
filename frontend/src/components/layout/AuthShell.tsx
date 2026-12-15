@@ -10,7 +10,7 @@ type AuthShellProps = {
 
 export default function AuthShell({ title, subtitle, children, footer }: AuthShellProps) {
   return (
-    <main className="grid min-h-[calc(100vh-3.5rem)] place-items-center bg-linear-to-br from-brand-soft via-canvas to-surface px-4 py-10">
+    <div className="grid min-h-[calc(100vh-3.5rem)] place-items-center bg-linear-to-br from-brand-soft via-canvas to-surface px-4 py-10">
       <div className="panel w-full max-w-md animate-scale-in p-6">
         <div className="mb-5">
           <span className="mb-4 grid h-10 w-10 place-items-center rounded-xl bg-brand text-white shadow-sm">
@@ -24,6 +24,6 @@ export default function AuthShell({ title, subtitle, children, footer }: AuthShe
           <div className="mt-5 border-t border-line pt-4 text-sm text-muted">{footer}</div>
         ) : null}
       </div>
-    </main>
+    </div>
   );
 }

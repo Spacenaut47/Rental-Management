@@ -7,7 +7,7 @@ test.describe("Command palette", () => {
     await openCommandPalette(page);
 
     const palette = page.getByRole("dialog", { name: "Command palette" });
-    await palette.getByRole("textbox", { name: "Search commands" }).fill("audit");
+    await palette.getByRole("combobox", { name: "Search commands" }).fill("audit");
     const auditOption = palette.getByRole("option", { name: /Audit/ });
     await expect(auditOption).toBeVisible();
     // The filter is applied via a deferred value; only press Enter once Audit
@@ -34,7 +34,7 @@ test.describe("Command palette", () => {
     await openCommandPalette(page);
 
     const palette = page.getByRole("dialog", { name: "Command palette" });
-    await palette.getByRole("textbox", { name: "Search commands" }).fill("audit");
+    await palette.getByRole("combobox", { name: "Search commands" }).fill("audit");
     await expect(palette.getByRole("option", { name: /Audit/ })).toHaveCount(0);
   });
 });

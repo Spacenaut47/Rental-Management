@@ -62,4 +62,41 @@ describe("Modal", () => {
 
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it("traps Tab focus inside the modal and restores focus on close", async () => {
+    const user = userEvent.setup();
+    const trigger = document.createElement("button");
+    trigger.textContent = "Trigger";
+    document.body.append(trigger);
+    trigger.focus();
+
+    const { rerender } = render(
+      <Modal open title="Edit property" onClose={vi.fn()}>
+        <input aria-label="First" />
+        <button type="button">Save</button>
+      </Modal>,
+    );
+
+    const closeBtn = screen.getByRole("button", { name: "Close dialog" });
+    const firstInput = screen.getByLabelText("First");
+    const saveBtn = screen.getByRole("button", { name: "Save" });
+
+    expect(firstInput).toHaveFocus();
+    await user.tab();
+    expect(saveBtn).toHaveFocus();
+    await user.tab();
+    expect(closeBtn).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(saveBtn).toHaveFocus();
+
+    rerender(
+      <Modal open={false} title="Edit property" onClose={vi.fn()}>
+        <input aria-label="First" />
+        <button type="button">Save</button>
+      </Modal>,
+    );
+
+    expect(trigger).toHaveFocus();
+    trigger.remove();
+  });
 });

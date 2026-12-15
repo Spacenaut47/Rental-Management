@@ -276,7 +276,7 @@ test.describe("Accessibility", () => {
     await uiLogin(page);
     await openCommandPalette(page);
 
-    const search = page.getByRole("textbox", { name: "Search commands" });
+    const search = page.getByRole("combobox", { name: "Search commands" });
     await expect(search).toBeFocused();
     await search.fill("audit");
     await expect(page.getByRole("option", { name: /Audit/ })).toBeVisible();

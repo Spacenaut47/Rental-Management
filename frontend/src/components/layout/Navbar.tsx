@@ -1,14 +1,18 @@
-import { Link } from "react-router-dom";
-import { Building2, LogIn, LogOut, Mail } from "lucide-react";
+import { useState } from "react";
+import { Link, NavLink } from "react-router-dom";
+import { Building2, LogIn, LogOut, Mail, Menu } from "lucide-react";
 import Button from "../ui/Button";
+import Modal from "../ui/Modal";
 import CommandPalette from "./CommandPalette";
 import SiteClock from "./SiteClock";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { logout } from "../../features/auth/authSlice";
+import { navigationSectionsFor } from "../../lib/navigation";
 
 export default function Navbar() {
   const { user } = useAppSelector((s) => s.auth);
   const dispatch = useAppDispatch();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-20 h-14 border-b border-line bg-surface/90 backdrop-blur">
@@ -24,12 +28,12 @@ export default function Navbar() {
             Rental<span className="text-brand">Manager</span>
           </span>
         </Link>
-        <nav className="flex items-center gap-2 text-sm sm:gap-3">
+        <nav aria-label="Primary" className="flex items-center gap-2 text-sm sm:gap-3">
           <SiteClock />
           {user ? (
             <Link
               to={user.role === "Tenant" ? "/tenant" : "/properties"}
-              className="text-muted transition hover:text-brand"
+              className="hidden text-muted transition hover:text-brand sm:inline"
             >
               {user.role === "Tenant" ? "My portal" : "Properties"}
             </Link>
@@ -40,6 +44,15 @@ export default function Navbar() {
               <span className="hidden text-muted sm:inline">
                 Hi, {user.username} ({user.role})
               </span>
+              <button
+                type="button"
+                aria-label="Open navigation menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen(true)}
+                className="inline-flex items-center justify-center rounded-lg p-2 text-muted ring-1 ring-line transition hover:text-brand md:hidden"
+              >
+                <Menu className="h-4 w-4" aria-hidden="true" />
+              </button>
               <Button variant="secondary" aria-label="Logout" onClick={() => dispatch(logout())}>
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden sm:inline">Logout</span>
@@ -66,6 +79,40 @@ export default function Navbar() {
           )}
         </nav>
       </div>
+      {user ? (
+        <Modal open={menuOpen} title="Navigation" onClose={() => setMenuOpen(false)}>
+          <nav aria-label="Mobile navigation" className="space-y-4">
+            {navigationSectionsFor(user.role).map((section) => (
+              <div key={section.heading}>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
+                  {section.heading}
+                </p>
+                <ul className="space-y-1">
+                  {section.items.map(({ to, label, icon: Icon, preload }) => (
+                    <li key={to}>
+                      <NavLink
+                        to={to}
+                        onClick={() => setMenuOpen(false)}
+                        onFocus={() => void preload?.()}
+                        className={({ isActive }) =>
+                          `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                            isActive
+                              ? "bg-brand-soft font-semibold text-brand-dark"
+                              : "text-muted hover:bg-surface-muted hover:text-ink"
+                          }`
+                        }
+                      >
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{label}</span>
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
+        </Modal>
+      ) : null}
     </header>
   );
 }

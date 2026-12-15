@@ -23,7 +23,7 @@ describe("CommandPalette", () => {
     await user.keyboard("{Control>}k{/Control}");
     expect(screen.getByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
 
-    await user.type(screen.getByRole("textbox", { name: "Search commands" }), "audit");
+    await user.type(screen.getByRole("combobox", { name: "Search commands" }), "audit");
     await user.click(screen.getByRole("option", { name: /Audit/ }));
 
     expect(screen.getByTestId("pathname")).toHaveTextContent("/admin/audit");
@@ -51,7 +51,7 @@ describe("CommandPalette", () => {
     );
 
     await user.click(screen.getByRole("button", { name: /Open command palette/ }));
-    await user.type(screen.getByRole("textbox", { name: "Search commands" }), "Alpha");
+    await user.type(screen.getByRole("combobox", { name: "Search commands" }), "Alpha");
     await user.click(await screen.findByRole("option", { name: /Alpha Property/ }));
 
     expect(screen.getByTestId("pathname")).toHaveTextContent("/properties?edit=7");
@@ -72,8 +72,29 @@ describe("CommandPalette", () => {
     const { user } = renderWithProviders(<CommandPalette />, { auth: authState("Tenant") });
 
     await user.click(screen.getByRole("button", { name: /Open command palette/ }));
-    await user.type(screen.getByRole("textbox", { name: "Search commands" }), "audit");
+    await user.type(screen.getByRole("combobox", { name: "Search commands" }), "audit");
 
     expect(screen.queryByRole("option", { name: /Audit/ })).not.toBeInTheDocument();
+  });
+
+  it("ignores unsafe external hrefs returned by search", async () => {
+    stubApi({
+      "/api/search": [
+        {
+          entityType: "Property",
+          id: 9,
+          title: "Evil External",
+          subtitle: "Host",
+          href: "https://evil.example/phish",
+        },
+      ],
+    });
+    const { user } = renderWithProviders(<CommandPalette />, { auth: authState("Admin") });
+
+    await user.click(screen.getByRole("button", { name: /Open command palette/ }));
+    await user.type(screen.getByRole("combobox", { name: "Search commands" }), "Evil");
+    await new Promise((resolve) => setTimeout(resolve, 250));
+
+    expect(screen.queryByRole("option", { name: /Evil External/ })).not.toBeInTheDocument();
   });
 });
