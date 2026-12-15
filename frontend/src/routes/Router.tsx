@@ -27,6 +27,7 @@ const AdminAuditPage = lazy(() => import("../pages/AdminAuditPage"));
 const TenantPortalPage = lazy(() => import("../pages/TenantPortalPage"));
 const InvitationsPage = lazy(() => import("../pages/InvitationsPage"));
 const DocumentsPage = lazy(() => import("../pages/DocumentsPage"));
+const NotFoundPage = lazy(() => import("../pages/NotFoundPage"));
 
 const staffRoles: Role[] = ["Admin", "Manager", "Staff"];
 
@@ -36,7 +37,7 @@ function HomePage() {
 }
 
 export default function Router() {
-  const authenticated = Boolean(useAppSelector((s) => s.auth.token));
+  const authenticated = useAppSelector((s) => Boolean(s.auth.token && s.auth.user));
   const location = useLocation();
 
   return (
@@ -144,6 +145,7 @@ export default function Router() {
                 <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route path="*" element={<NotFoundPage />} />
               </Routes>
             </Suspense>
           </div>

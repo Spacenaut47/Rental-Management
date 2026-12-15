@@ -22,6 +22,7 @@ import PaginationControls from "./PaginationControls";
 import SortFields, { type SortValue } from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
 import { getErrorMessage } from "../lib/errors";
+import { runBulkDelete } from "../lib/bulk";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 import useDownloadCsv from "../hooks/useDownloadCsv";
 import { useEditParam } from "../hooks/useEditParam";
@@ -49,7 +50,7 @@ const defaultSort: SortValue = { sortBy: "id", sortDir: "desc" };
 const pageSize = 20;
 
 type UnitFilters = { propertyId?: number };
-const defaultFilters: UnitFilters = {};
+const defaultFilters: UnitFilters = { propertyId: undefined };
 
 function UnitFields({
   form,
@@ -156,7 +157,9 @@ function UnitFields({
 
 export default function UnitsPage() {
   const dispatch = useAppDispatch();
-  const canDelete = useAppSelector((state) => state.auth.user?.role === "Admin");
+  const role = useAppSelector((state) => state.auth.user?.role);
+  const canManage = role === "Admin" || role === "Manager";
+  const canDelete = role === "Admin";
   const {
     page,
     search,
@@ -174,7 +177,9 @@ export default function UnitsPage() {
   const [draftSearch, setDraftSearch] = useState(search);
   const [draftSort, setDraftSort] = useState<SortValue>({ sortBy, sortDir });
   const [filterOpen, setFilterOpen] = useState(false);
-  const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<
+    { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
+  >(null);
   const [editing, setEditing] = useState<Unit | "new" | null>(null);
   const [form, setForm] = useState<UnitUpdate>(emptyForm);
   const [error, setError] = useState("");
@@ -183,12 +188,14 @@ export default function UnitsPage() {
   const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
   const { data: propsData } = useListPropertiesQuery({ pageSize: 200 });
   const { editId, clearEditParam } = useEditParam();
-  const { data: deepLinkUnit } = useGetUnitQuery(editId ?? 0, { skip: editId === null });
+  const { data: deepLinkUnit } = useGetUnitQuery(editId ?? 0, {
+    skip: editId === null || !canManage,
+  });
   const [createUnit, { isLoading: creating }] = useCreateUnitMutation();
   const [updateUnit, { isLoading: updating }] = useUpdateUnitMutation();
   const [deleteUnit] = useDeleteUnitMutation();
   const { dismiss, isDismissed } = useDismissedIds();
-  const { selected, toggle, selectAll, clear } = useSelection();
+  const { selected, toggle, selectAll, clear } = useSelection(JSON.stringify(listParams));
   const downloadCsv = useDownloadCsv();
 
   const properties = propsData?.items ?? [];
@@ -232,6 +239,7 @@ export default function UnitsPage() {
   };
 
   const openEdit = (unit: Unit) => {
+    if (!canManage) return;
     setForm({
       propertyId: unit.propertyId,
       unitNumber: unit.unitNumber,
@@ -276,30 +284,36 @@ export default function UnitsPage() {
   };
 
   const confirmDelete = async () => {
-    const id = confirmId;
-    setConfirmId(null);
-    if (id === null) return;
+    const target = pendingDelete;
+    setPendingDelete(null);
+    if (!target) return;
     try {
-      await deleteUnit(id).unwrap();
-      dismiss(id);
-      dispatch(toastAdded("Unit deleted", "success"));
-    } catch (err) {
-      dispatch(toastAdded(getErrorMessage(err, "Failed to delete unit."), "error"));
-    }
-  };
+      if (target.kind === "single") {
+        await deleteUnit(target.id).unwrap();
+        dismiss(target.id);
+        dispatch(toastAdded("Unit deleted", "success"));
+        return;
+      }
 
-  const deleteSelected = async () => {
-    const ids = Array.from(selected);
-    if (ids.length === 0) return;
-    clear();
-    try {
-      await Promise.all(ids.map((id) => deleteUnit(id).unwrap()));
-      ids.forEach(dismiss);
-      dispatch(
-        toastAdded(`${ids.length} ${ids.length === 1 ? "unit" : "units"} deleted`, "success"),
+      const outcome = await runBulkDelete(
+        target.ids,
+        (id) => deleteUnit(id).unwrap(),
+        "unit",
+        "units",
       );
+      outcome.succeeded.forEach(dismiss);
+      clear();
+      dispatch(toastAdded(outcome.message, outcome.severity));
     } catch (err) {
-      dispatch(toastAdded(getErrorMessage(err, "Failed to delete units."), "error"));
+      dispatch(
+        toastAdded(
+          getErrorMessage(
+            err,
+            target.kind === "single" ? "Failed to delete unit." : "Failed to delete units.",
+          ),
+          "error",
+        ),
+      );
     }
   };
 
@@ -311,6 +325,9 @@ export default function UnitsPage() {
 
   const allSelected =
     unitsWithOccupancy.length > 0 && unitsWithOccupancy.every((unit) => selected.has(unit.id));
+  const pendingCount =
+    pendingDelete?.kind === "bulk" ? pendingDelete.ids.length : pendingDelete ? 1 : 0;
+  const pendingLabel = pendingCount === 1 ? "unit" : "units";
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
@@ -318,8 +335,8 @@ export default function UnitsPage() {
         title="Units"
         filterLabel="Filter units"
         onFilter={openFilter}
-        addLabel="Unit"
-        onAdd={openCreate}
+        addLabel={canManage ? "Unit" : undefined}
+        onAdd={canManage ? openCreate : undefined}
         actions={
           <Button
             type="button"
@@ -332,21 +349,23 @@ export default function UnitsPage() {
         }
       />
 
-      <BulkActionBar
-        selectedCount={selected.size}
-        allSelected={allSelected}
-        onToggleAll={() =>
-          allSelected ? clear() : selectAll(unitsWithOccupancy.map((unit) => unit.id))
-        }
-        onClear={clear}
-        onDelete={canDelete ? deleteSelected : undefined}
-      />
+      {canDelete ? (
+        <BulkActionBar
+          selectedCount={selected.size}
+          allSelected={allSelected}
+          onToggleAll={() =>
+            allSelected ? clear() : selectAll(unitsWithOccupancy.map((unit) => unit.id))
+          }
+          onClear={clear}
+          onDelete={() => setPendingDelete({ kind: "bulk", ids: Array.from(selected) })}
+        />
+      ) : null}
 
       <div className="panel">
         <h2 className="panel-title">
           <span>Units List</span>
           <span aria-hidden="true" className="sort-hint text-muted">
-            Unit order
+            {sortBy === "id" && sortDir === "desc" ? "Newest first" : "Custom order"}
           </span>
         </h2>
         {isLoading ? (
@@ -355,19 +374,9 @@ export default function UnitsPage() {
           <p className="state-error">Failed to load units.</p>
         ) : (
           <ul className="list">
-            {unitsWithOccupancy.map((unit) => (
-              <li key={unit.id} className="list-row">
-                <input
-                  type="checkbox"
-                  aria-label={`Select unit ${unit.unitNumber}`}
-                  checked={selected.has(unit.id)}
-                  onChange={() => toggle(unit.id)}
-                  className="shrink-0"
-                />
-                <RowEditButton
-                  label={`Edit unit ${unit.unitNumber}`}
-                  onClick={() => openEdit(unit)}
-                >
+            {unitsWithOccupancy.map((unit) => {
+              const rowContent = (
+                <>
                   <span className="row-title block">
                     Unit #{unit.id} — {unit.unitNumber} • Property #{unit.propertyId}
                   </span>
@@ -380,18 +389,42 @@ export default function UnitsPage() {
                       {unit.isOccupied ? "Occupied" : "Vacant"}
                     </span>
                   </span>
-                </RowEditButton>
-                <RoleGate allow={["Admin"]}>
-                  <button
-                    aria-label={`Delete unit ${unit.unitNumber}`}
-                    onClick={() => setConfirmId(unit.id)}
-                    className="row-action"
-                  >
-                    Delete
-                  </button>
-                </RoleGate>
-              </li>
-            ))}
+                </>
+              );
+
+              return (
+                <li key={unit.id} className="list-row">
+                  {canDelete ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select unit ${unit.unitNumber}`}
+                      checked={selected.has(unit.id)}
+                      onChange={() => toggle(unit.id)}
+                      className="shrink-0"
+                    />
+                  ) : null}
+                  {canManage ? (
+                    <RowEditButton
+                      label={`Edit unit ${unit.unitNumber}`}
+                      onClick={() => openEdit(unit)}
+                    >
+                      {rowContent}
+                    </RowEditButton>
+                  ) : (
+                    <div className="list-row-content">{rowContent}</div>
+                  )}
+                  <RoleGate allow={["Admin"]}>
+                    <button
+                      aria-label={`Delete unit ${unit.unitNumber}`}
+                      onClick={() => setPendingDelete({ kind: "single", id: unit.id })}
+                      className="row-action"
+                    >
+                      Delete
+                    </button>
+                  </RoleGate>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -451,11 +484,11 @@ export default function UnitsPage() {
       </Modal>
 
       <ConfirmDialog
-        open={confirmId !== null}
-        title="Delete unit"
-        message="This unit will be permanently removed. This action cannot be undone."
+        open={pendingDelete !== null}
+        title={`Delete ${pendingLabel}`}
+        message={`${pendingCount} ${pendingLabel} will be permanently removed. This action cannot be undone.`}
         onConfirm={confirmDelete}
-        onCancel={() => setConfirmId(null)}
+        onCancel={() => setPendingDelete(null)}
       />
 
       <RoleGate allow={["Admin", "Manager"]}>

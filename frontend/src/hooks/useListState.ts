@@ -124,15 +124,39 @@ export default function useListState<F extends Record<string, FilterValue>>(
         const missing = patchKeys.filter((key) => !current.includes(key));
         return missing.length > 0 ? [...current, ...missing] : current;
       });
+      // Acts as a patch: anything the caller omits keeps its current URL value.
       update((params) => {
         params.set("page", "1");
-        writeParam(params, "pageSize", next.pageSize ?? defaultPageSize);
-        writeParam(params, "search", next.search ?? defaultSearch);
-        writeParam(params, "sortBy", next.sortBy ?? defaults.sortBy);
-        writeParam(params, "sortDir", next.sortDir ?? defaults.sortDir);
-        for (const key of [...knownFilterKeys, ...patchKeys]) {
+        if (next.pageSize !== undefined) writeParam(params, "pageSize", next.pageSize);
+        if (next.search !== undefined) writeParam(params, "search", next.search);
+        if (next.sortBy !== undefined) writeParam(params, "sortBy", next.sortBy);
+        if (next.sortDir !== undefined) writeParam(params, "sortDir", next.sortDir);
+        for (const key of patchKeys) {
           if (coreParams.has(key)) continue;
           writeParam(params, key, patchFilters[key] ?? defaultFilterValues[key]);
+        }
+      });
+    },
+    [defaultFilterValues, update],
+  );
+
+  const clearFilters = useCallback(
+    (overrides: ListStatePatch<F> = {}) => {
+      const overrideFilters = (overrides.filters ?? {}) as Record<string, FilterValue>;
+      const overrideKeys = Object.keys(overrideFilters);
+      setKnownFilterKeys((current) => {
+        const missing = overrideKeys.filter((key) => !current.includes(key));
+        return missing.length > 0 ? [...current, ...missing] : current;
+      });
+      update((params) => {
+        params.set("page", "1");
+        writeParam(params, "pageSize", overrides.pageSize ?? defaultPageSize);
+        writeParam(params, "search", overrides.search ?? defaultSearch);
+        writeParam(params, "sortBy", overrides.sortBy ?? defaults.sortBy);
+        writeParam(params, "sortDir", overrides.sortDir ?? defaults.sortDir);
+        for (const key of new Set([...knownFilterKeys, ...overrideKeys])) {
+          if (coreParams.has(key)) continue;
+          writeParam(params, key, overrideFilters[key] ?? defaultFilterValues[key]);
         }
       });
     },
@@ -145,19 +169,6 @@ export default function useListState<F extends Record<string, FilterValue>>(
       defaultFilterValues,
       update,
     ],
-  );
-
-  const clearFilters = useCallback(
-    (overrides: ListStatePatch<F> = {}) => {
-      applyFilters({
-        ...overrides,
-        search: overrides.search ?? defaultSearch,
-        sortBy: overrides.sortBy ?? defaults.sortBy,
-        sortDir: overrides.sortDir ?? defaults.sortDir,
-        filters: { ...defaultFilters, ...overrides.filters },
-      });
-    },
-    [applyFilters, defaultFilters, defaultSearch, defaults.sortBy, defaults.sortDir],
   );
 
   const listParams = useMemo<ListParams & Partial<F>>(

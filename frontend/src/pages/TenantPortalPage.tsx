@@ -3,8 +3,9 @@ import Button from "../components/ui/Button";
 import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
 import PaginationControls from "./PaginationControls";
-import { useAppSelector } from "../app/hooks";
-import { API_BASE } from "../lib/constants";
+import useAuthHttp from "../hooks/useAuthHttp";
+import { formatUtcDate } from "../lib/dates";
+import { agreementStatusLabel, maintenanceStatusLabel, paymentMethodLabel } from "../lib/labels";
 import {
   useCreateTenantMaintenanceMutation,
   useGetTenantAgreementsQuery,
@@ -16,34 +17,6 @@ import {
   useSignTenantAgreementMutation,
   useUpdateTenantProfileMutation,
 } from "../services/endpoints/tenantPortalApi";
-
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-
-const maintenanceStatuses: Record<number, string> = {
-  1: "Open",
-  2: "In progress",
-  3: "On hold",
-  4: "Resolved",
-  5: "Closed",
-};
-
-const paymentMethods: Record<number, string> = {
-  1: "Cash",
-  2: "Card",
-  3: "Bank transfer",
-  4: "Cheque",
-  5: "Online gateway",
-};
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Unavailable" : dateFormatter.format(date);
-}
 
 export default function TenantPortalPage() {
   const [paymentsPage, setPaymentsPage] = useState(1);
@@ -57,7 +30,7 @@ export default function TenantPortalPage() {
   const maintenance = useGetTenantMaintenanceQuery({ page: maintenancePage, pageSize: 10 });
   const agreements = useGetTenantAgreementsQuery({ page: agreementsPage, pageSize: 10 });
   const [signAgreement, signState] = useSignTenantAgreementMutation();
-  const token = useAppSelector((state) => state.auth.token);
+  const http = useAuthHttp();
   const [updateProfile, updateState] = useUpdateTenantProfileMutation();
   const [createMaintenance, createState] = useCreateTenantMaintenanceMutation();
 
@@ -65,6 +38,7 @@ export default function TenantPortalPage() {
   const [signerName, setSignerName] = useState("");
   const [consent, setConsent] = useState(false);
   const [agreementNotice, setAgreementNotice] = useState<string | null>(null);
+  const [agreementPdfError, setAgreementPdfError] = useState<string | null>(null);
 
   const [phoneEdit, setPhoneEdit] = useState<string | null>(null);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
@@ -83,18 +57,23 @@ export default function TenantPortalPage() {
   const unitId = unitEdit || (activeUnits[0] ? String(activeUnits[0].unitId) : "");
 
   const downloadAgreementPdf = async (agreementId: number) => {
-    const response = await fetch(`${API_BASE}/tenant-portal/agreements/${agreementId}/pdf`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    });
-    if (!response.ok) return;
-    const url = URL.createObjectURL(await response.blob());
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `lease-agreement-${agreementId}.pdf`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    setAgreementPdfError(null);
+    try {
+      const response = await http<Blob>({
+        url: `/tenant-portal/agreements/${agreementId}/pdf`,
+        responseType: "blob",
+      });
+      const url = URL.createObjectURL(response.data);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `lease-agreement-${agreementId}.pdf`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setAgreementPdfError("The agreement PDF could not be downloaded. Please try again.");
+    }
   };
 
   const submitSignature = async (agreementId: number) => {
@@ -249,7 +228,8 @@ export default function TenantPortalPage() {
                   <div>
                     <dt className="text-muted">Term</dt>
                     <dd>
-                      {formatDate(lease.startDateUtc)} to {formatDate(lease.endDateUtc)}
+                      {formatUtcDate(lease.startDateUtc, "Unavailable")} to{" "}
+                      {formatUtcDate(lease.endDateUtc, "Unavailable")}
                     </dd>
                   </div>
                   <div>
@@ -311,8 +291,8 @@ export default function TenantPortalPage() {
                       </div>
                     </dl>
                     <p className="mt-2 text-xs text-muted">
-                      Calculated as of {formatDate(summary.asOfUtc)} using monthly charges, prorated
-                      partial months, and oldest-charge-first payment allocation.
+                      Calculated as of {formatUtcDate(summary.asOfUtc, "Unavailable")} using monthly
+                      charges, prorated partial months, and oldest-charge-first payment allocation.
                     </p>
                   </>
                 )}
@@ -361,10 +341,12 @@ export default function TenantPortalPage() {
                 <tbody>
                   {payments.data.items.map((payment) => (
                     <tr key={payment.id} className="border-b border-line/70">
-                      <td className="py-2 pr-4">{formatDate(payment.paidOnUtc)}</td>
+                      <td className="py-2 pr-4">
+                        {formatUtcDate(payment.paidOnUtc, "Unavailable")}
+                      </td>
                       <td className="py-2 pr-4">{payment.unitNumber}</td>
                       <td className="py-2 pr-4">{formatCurrency(payment.amount)}</td>
-                      <td className="py-2 pr-4">{paymentMethods[payment.method] ?? "Other"}</td>
+                      <td className="py-2 pr-4">{paymentMethodLabel(payment.method, "Other")}</td>
                       <td className="py-2">{payment.reference || "—"}</td>
                     </tr>
                   ))}
@@ -406,6 +388,11 @@ export default function TenantPortalPage() {
               {agreementNotice}
             </p>
           ) : null}
+          {agreementPdfError ? (
+            <p role="alert" className="text-sm text-danger-dark">
+              {agreementPdfError}
+            </p>
+          ) : null}
           {(agreements.data?.items ?? []).map((agreement) => (
             <article key={agreement.id} className="rounded-lg border border-line p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -413,24 +400,30 @@ export default function TenantPortalPage() {
                   {agreement.propertyName} · Unit {agreement.unitNumber}
                 </h3>
                 <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand-dark">
-                  {agreement.status === "PendingSignature" ? "Pending signature" : agreement.status}
+                  {agreementStatusLabel(agreement.status)}
                 </span>
               </div>
               <p className="mt-1 text-sm text-muted">
-                Version {agreement.version} · {formatDate(agreement.startDateUtc)} to{" "}
-                {formatDate(agreement.endDateUtc)} · {formatCurrency(agreement.monthlyRent)}
+                Version {agreement.version} · {formatUtcDate(agreement.startDateUtc, "Unavailable")}{" "}
+                to {formatUtcDate(agreement.endDateUtc, "Unavailable")} ·{" "}
+                {formatCurrency(agreement.monthlyRent)}
                 /month
               </p>
               {agreement.status === "Signed" ? (
                 <p className="mt-2 text-sm text-ink-soft">
                   Signed by {agreement.tenantSignerName} on{" "}
-                  {agreement.tenantSignedAtUtc ? formatDate(agreement.tenantSignedAtUtc) : "—"}
+                  {agreement.tenantSignedAtUtc
+                    ? formatUtcDate(agreement.tenantSignedAtUtc, "Unavailable")
+                    : "—"}
                 </p>
               ) : null}
               {agreement.status === "PendingSignature" ? (
                 <p className="mt-2 text-sm text-warning-dark">
                   Please review and sign this agreement
-                  {agreement.expiresAtUtc ? ` before ${formatDate(agreement.expiresAtUtc)}` : ""}.
+                  {agreement.expiresAtUtc
+                    ? ` before ${formatUtcDate(agreement.expiresAtUtc, "Unavailable")}`
+                    : ""}
+                  .
                 </p>
               ) : null}
               <div className="mt-3 flex flex-wrap gap-2">
@@ -537,7 +530,7 @@ export default function TenantPortalPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold">{request.title}</h3>
                   <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand-dark">
-                    {maintenanceStatuses[request.status] ?? "Unknown"}
+                    {maintenanceStatusLabel(request.status)}
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-muted">
@@ -548,7 +541,7 @@ export default function TenantPortalPage() {
                   <p className="mt-2 text-sm text-ink-soft">{request.description}</p>
                 ) : null}
                 <p className="mt-2 text-xs text-muted">
-                  Submitted {formatDate(request.createdAtUtc)}
+                  Submitted {formatUtcDate(request.createdAtUtc, "Unavailable")}
                 </p>
               </article>
             ))}

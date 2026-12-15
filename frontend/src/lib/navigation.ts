@@ -108,6 +108,25 @@ export const workspaceLinks = navigation.filter(
 export const managerLinks = navigation.filter((item) => item.managerOnly);
 export const adminLinks = navigation.filter((item) => item.adminOnly);
 
+export type NavSection = {
+  heading: string;
+  items: NavItem[];
+};
+
+export function navigationSectionsFor(role?: Role): NavSection[] {
+  if (role === "Tenant") {
+    return [{ heading: "Workspace", items: tenantLinks }];
+  }
+  const sections: NavSection[] = [{ heading: "Workspace", items: workspaceLinks }];
+  if (role === "Admin" || role === "Manager") {
+    sections.push({ heading: "Tenant access", items: managerLinks });
+  }
+  if (role === "Admin") {
+    sections.push({ heading: "Administration", items: adminLinks });
+  }
+  return sections;
+}
+
 export function navigationFor(role?: Role): NavItem[] {
   if (role === "Tenant") return tenantLinks;
   return navigation.filter((item) => {

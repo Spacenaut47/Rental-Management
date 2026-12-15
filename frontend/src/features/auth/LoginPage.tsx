@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useLoginMutation } from "../../services/endpoints/authApi";
 import { useAppDispatch } from "../../app/hooks";
 import { setCredentials } from "./authSlice";
@@ -8,12 +8,35 @@ import AuthShell from "../../components/layout/AuthShell";
 import { normalizeRole } from "../../lib/roles";
 import { getErrorMessage } from "../../lib/errors";
 
+const AUTH_PATHS = [
+  "/login",
+  "/register",
+  "/accept-invitation",
+  "/forgot-password",
+  "/reset-password",
+];
+
+/** Returns the in-app path the user was heading to, or "/" when it is missing or unsafe. */
+function redirectTarget(state: unknown): string {
+  const from = (state as { from?: { pathname?: unknown; search?: unknown; hash?: unknown } } | null)
+    ?.from;
+  const pathname = typeof from?.pathname === "string" ? from.pathname : "";
+  if (!pathname.startsWith("/") || pathname.startsWith("//") || pathname.startsWith("/\\")) {
+    return "/";
+  }
+  if (AUTH_PATHS.includes(pathname)) return "/";
+  const search = typeof from?.search === "string" ? from.search : "";
+  const hash = typeof from?.hash === "string" ? from.hash : "";
+  return `${pathname}${search}${hash}`;
+}
+
 export default function LoginPage() {
   const [usernameOrEmail, setUser] = useState(import.meta.env.DEV ? "admin" : "");
   const [password, setPass] = useState(import.meta.env.DEV ? "Admin@12345" : "");
   const [login, { isLoading }] = useLoginMutation();
   const dispatch = useAppDispatch();
   const nav = useNavigate();
+  const location = useLocation();
   const [localError, setLocalError] = useState<string | null>(null);
 
   const submit = async (e: React.FormEvent) => {
@@ -38,7 +61,7 @@ export default function LoginPage() {
           },
         }),
       );
-      nav("/");
+      nav(redirectTarget(location.state), { replace: true });
     } catch (err) {
       console.error("Login error:", err);
       setLocalError(getErrorMessage(err, "Invalid credentials or server error."));
@@ -67,6 +90,7 @@ export default function LoginPage() {
             id="login-username"
             className="field-input"
             placeholder="Username or Email"
+            autoComplete="username"
             value={usernameOrEmail}
             onChange={(e) => setUser(e.target.value)}
           />
@@ -81,6 +105,7 @@ export default function LoginPage() {
             className="field-input"
             placeholder="Password"
             type="password"
+            autoComplete="current-password"
             value={password}
             onChange={(e) => setPass(e.target.value)}
           />

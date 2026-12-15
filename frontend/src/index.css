@@ -257,12 +257,17 @@
   }
 
   .state-loading,
+  .state-empty,
   .state-error {
     @apply px-5 py-8 text-center text-sm;
   }
 
   .state-loading {
     @apply animate-pulse text-muted;
+  }
+
+  .state-empty {
+    @apply text-muted;
   }
 
   .state-error {

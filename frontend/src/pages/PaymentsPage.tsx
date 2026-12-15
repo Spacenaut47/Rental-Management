@@ -22,18 +22,14 @@ import SortFields, { type SortValue } from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
 import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
+import { runBulkDelete } from "../lib/bulk";
+import { paymentMethodLabel, paymentMethodLabels } from "../lib/labels";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 import useDownloadCsv from "../hooks/useDownloadCsv";
 import { useEditParam } from "../hooks/useEditParam";
 import { useDeepLinkEditor } from "../hooks/useDeepLinkEditor";
 import useListState from "../hooks/useListState";
 import { useSelection } from "../hooks/useSelection";
-
-const methods = ["Cash", "Card", "Bank Transfer", "Cheque", "Online Gateway"];
-
-function methodName(method: number) {
-  return methods[method - 1] ?? "Unknown";
-}
 
 const emptyForm: PaymentUpdate = { amount: 1200, method: 3, reference: "", notes: "" };
 
@@ -114,8 +110,8 @@ function PaymentFields({
           value={form.method}
           onChange={(e) => update("method", Number(e.target.value))}
         >
-          {methods.map((name, index) => (
-            <option key={name} value={index + 1}>
+          {Object.entries(paymentMethodLabels).map(([value, name]) => (
+            <option key={value} value={Number(value)}>
               {name}
             </option>
           ))}
@@ -151,7 +147,9 @@ function PaymentFields({
 
 export default function PaymentsPage() {
   const dispatch = useAppDispatch();
-  const canDelete = useAppSelector((state) => state.auth.user?.role === "Admin");
+  const role = useAppSelector((state) => state.auth.user?.role);
+  const canManage = role === "Admin" || role === "Manager";
+  const canDelete = role === "Admin";
   const {
     page,
     search,
@@ -170,7 +168,9 @@ export default function PaymentsPage() {
     sortDir,
   });
   const [filterOpen, setFilterOpen] = useState(false);
-  const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<
+    { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
+  >(null);
   const [editing, setEditing] = useState<Payment | "new" | null>(null);
   const [form, setForm] = useState<PaymentUpdate>(emptyForm);
   const [paidOn, setPaidOn] = useState(todayInputValue);
@@ -187,12 +187,16 @@ export default function PaymentsPage() {
     skip: !selectedLeaseId,
   });
   const { editId, clearEditParam } = useEditParam();
-  const { data: deepLinkPayment } = useGetPaymentQuery(editId ?? 0, { skip: editId === null });
+  const { data: deepLinkPayment } = useGetPaymentQuery(editId ?? 0, {
+    skip: editId === null || !canManage,
+  });
   const [createPayment, { isLoading: creating }] = useCreatePaymentMutation();
   const [updatePayment, { isLoading: updating }] = useUpdatePaymentMutation();
   const [deletePayment] = useDeletePaymentMutation();
   const { dismiss, isDismissed } = useDismissedIds();
-  const { selected, toggle, selectAll, clear } = useSelection();
+  const { selected, toggle, selectAll, clear } = useSelection(
+    `${JSON.stringify(listParams)}:${selectedLeaseId}`,
+  );
   const downloadCsv = useDownloadCsv();
 
   const payments = (data?.items ?? []).filter((payment) => !isDismissed(payment.id));
@@ -230,6 +234,7 @@ export default function PaymentsPage() {
   };
 
   const openEdit = (payment: Payment) => {
+    if (!canManage) return;
     setForm({
       amount: payment.amount,
       method: payment.method,
@@ -273,35 +278,39 @@ export default function PaymentsPage() {
   };
 
   const confirmDelete = async () => {
-    const id = confirmId;
-    setConfirmId(null);
-    if (id === null) return;
+    const target = pendingDelete;
+    setPendingDelete(null);
+    if (!target) return;
     try {
-      await deletePayment({ id, leaseId: selectedLeaseId }).unwrap();
-      dismiss(id);
-      dispatch(toastAdded("Payment deleted", "success"));
-    } catch (err) {
-      dispatch(toastAdded(getErrorMessage(err, "Failed to delete payment."), "error"));
-    }
-  };
+      if (target.kind === "single") {
+        await deletePayment({ id: target.id, leaseId: selectedLeaseId }).unwrap();
+        dismiss(target.id);
+        dispatch(toastAdded("Payment deleted", "success"));
+        return;
+      }
 
-  const deleteSelected = async () => {
-    const ids = Array.from(selected);
-    if (ids.length === 0) return;
-    clear();
-    try {
-      await Promise.all(
-        ids.map((id) => {
+      const outcome = await runBulkDelete(
+        target.ids,
+        (id) => {
           const leaseId = payments.find((payment) => payment.id === id)?.leaseId ?? selectedLeaseId;
           return deletePayment({ id, leaseId }).unwrap();
-        }),
+        },
+        "payment",
+        "payments",
       );
-      ids.forEach(dismiss);
-      dispatch(
-        toastAdded(`${ids.length} ${ids.length === 1 ? "payment" : "payments"} deleted`, "success"),
-      );
+      outcome.succeeded.forEach(dismiss);
+      clear();
+      dispatch(toastAdded(outcome.message, outcome.severity));
     } catch (err) {
-      dispatch(toastAdded(getErrorMessage(err, "Failed to delete payments."), "error"));
+      dispatch(
+        toastAdded(
+          getErrorMessage(
+            err,
+            target.kind === "single" ? "Failed to delete payment." : "Failed to delete payments.",
+          ),
+          "error",
+        ),
+      );
     }
   };
 
@@ -314,6 +323,9 @@ export default function PaymentsPage() {
   };
 
   const allSelected = payments.length > 0 && payments.every((payment) => selected.has(payment.id));
+  const pendingCount =
+    pendingDelete?.kind === "bulk" ? pendingDelete.ids.length : pendingDelete ? 1 : 0;
+  const pendingLabel = pendingCount === 1 ? "payment" : "payments";
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
@@ -321,8 +333,8 @@ export default function PaymentsPage() {
         title="Payments"
         filterLabel="Filter payments"
         onFilter={openFilter}
-        addLabel="Payment"
-        onAdd={openCreate}
+        addLabel={canManage ? "Payment" : undefined}
+        onAdd={canManage ? openCreate : undefined}
         actions={
           <Button
             type="button"
@@ -335,19 +347,21 @@ export default function PaymentsPage() {
         }
       />
 
-      <BulkActionBar
-        selectedCount={selected.size}
-        allSelected={allSelected}
-        onToggleAll={() =>
-          allSelected ? clear() : selectAll(payments.map((payment) => payment.id))
-        }
-        onClear={clear}
-        onDelete={canDelete ? deleteSelected : undefined}
-      />
+      {canDelete ? (
+        <BulkActionBar
+          selectedCount={selected.size}
+          allSelected={allSelected}
+          onToggleAll={() =>
+            allSelected ? clear() : selectAll(payments.map((payment) => payment.id))
+          }
+          onClear={clear}
+          onDelete={() => setPendingDelete({ kind: "bulk", ids: Array.from(selected) })}
+        />
+      ) : null}
 
       <div className="panel">
-        <h2 className="panel-title flex-wrap">
-          <span className="flex flex-wrap items-center gap-2">
+        <div className="panel-title flex-wrap">
+          <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="payments-lease-switcher" className="sr-only">
               Switch lease
             </label>
@@ -360,9 +374,6 @@ export default function PaymentsPage() {
                 clear();
                 applyFilters({
                   filters: { leaseId: Number(event.target.value) },
-                  search,
-                  sortBy,
-                  sortDir,
                 });
               }}
             >
@@ -372,12 +383,12 @@ export default function PaymentsPage() {
                 </option>
               ))}
             </select>
-            <span>Payments for Lease #{selectedLeaseId}</span>
-          </span>
+            <h2>Payments for Lease #{selectedLeaseId}</h2>
+          </div>
           <span aria-hidden="true" className="sort-hint text-muted">
             {sortBy === "paidOnUtc" && sortDir === "desc" ? "Newest first" : "Custom order"}
           </span>
-        </h2>
+        </div>
         <div className="border-b border-line px-5 py-3 text-sm text-muted">
           Total paid: {formatCurrency(total ?? 0)}
         </div>
@@ -387,40 +398,54 @@ export default function PaymentsPage() {
           <p className="state-error">Failed to load payments.</p>
         ) : (
           <ul className="list">
-            {payments.map((payment) => (
-              <li key={payment.id} className="list-row">
-                <input
-                  type="checkbox"
-                  aria-label={`Select payment ${payment.id}`}
-                  checked={selected.has(payment.id)}
-                  onChange={() => toggle(payment.id)}
-                  className="shrink-0"
-                />
-                <RowEditButton
-                  label={`Edit payment ${payment.id}`}
-                  onClick={() => openEdit(payment)}
-                >
+            {payments.map((payment) => {
+              const rowContent = (
+                <>
                   <span className="row-title block">
                     Payment #{payment.id} — {formatCurrency(payment.amount)} •{" "}
-                    {methodName(payment.method)}
+                    {paymentMethodLabel(payment.method)}
                   </span>
                   <span className="row-meta block">
                     {new Date(payment.paidOnUtc).toLocaleString()}{" "}
                     {payment.reference ? `• ${payment.reference}` : ""}{" "}
                     {payment.notes ? `• ${payment.notes}` : ""}
                   </span>
-                </RowEditButton>
-                <RoleGate allow={["Admin"]}>
-                  <button
-                    aria-label={`Delete payment ${payment.id}`}
-                    onClick={() => setConfirmId(payment.id)}
-                    className="row-action"
-                  >
-                    Delete
-                  </button>
-                </RoleGate>
-              </li>
-            ))}
+                </>
+              );
+
+              return (
+                <li key={payment.id} className="list-row">
+                  {canDelete ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select payment ${payment.id}`}
+                      checked={selected.has(payment.id)}
+                      onChange={() => toggle(payment.id)}
+                      className="shrink-0"
+                    />
+                  ) : null}
+                  {canManage ? (
+                    <RowEditButton
+                      label={`Edit payment ${payment.id}`}
+                      onClick={() => openEdit(payment)}
+                    >
+                      {rowContent}
+                    </RowEditButton>
+                  ) : (
+                    <div className="list-row-content">{rowContent}</div>
+                  )}
+                  <RoleGate allow={["Admin"]}>
+                    <button
+                      aria-label={`Delete payment ${payment.id}`}
+                      onClick={() => setPendingDelete({ kind: "single", id: payment.id })}
+                      className="row-action"
+                    >
+                      Delete
+                    </button>
+                  </RoleGate>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -489,11 +514,11 @@ export default function PaymentsPage() {
       </Modal>
 
       <ConfirmDialog
-        open={confirmId !== null}
-        title="Delete payment"
-        message="This payment will be permanently removed. This action cannot be undone."
+        open={pendingDelete !== null}
+        title={`Delete ${pendingLabel}`}
+        message={`${pendingCount} ${pendingLabel} will be permanently removed. This action cannot be undone.`}
         onConfirm={confirmDelete}
-        onCancel={() => setConfirmId(null)}
+        onCancel={() => setPendingDelete(null)}
       />
 
       <RoleGate allow={["Admin", "Manager"]}>

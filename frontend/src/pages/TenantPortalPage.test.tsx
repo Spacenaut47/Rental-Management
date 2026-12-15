@@ -205,4 +205,21 @@ describe("TenantPortalPage", () => {
     expect(alerts.length).toBeGreaterThan(0);
     expect(alerts[0]).toHaveTextContent("Not found");
   });
+
+  it("shows an error alert when downloading an agreement PDF fails", async () => {
+    const fetchMock = stubPortal();
+    const baseImpl = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/pdf")) return new Response(null, { status: 500 });
+      return baseImpl(input);
+    });
+    const { user } = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Download agreement 9 PDF" }));
+
+    expect(
+      await screen.findByText("The agreement PDF could not be downloaded. Please try again."),
+    ).toBeInTheDocument();
+  });
 });

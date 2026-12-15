@@ -1,3 +1,5 @@
+import axios from "axios";
+
 export type ProblemDetails = {
   title?: string;
   detail?: string;
@@ -15,6 +17,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function getErrorMessage(error: unknown, fallback = "Request failed."): string {
   if (!error) return fallback;
   if (typeof error === "string") return error;
+  if (axios.isAxiosError(error)) {
+    if (!error.response) {
+      return "Unable to connect to the server. Please make sure the backend is running and try again.";
+    }
+    return getErrorMessage({ status: error.response.status, data: error.response.data }, fallback);
+  }
   if (!isRecord(error)) return fallback;
 
   if (error.status === "FETCH_ERROR") {

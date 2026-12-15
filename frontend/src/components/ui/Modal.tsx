@@ -10,6 +10,23 @@ type ModalProps = {
   wide?: boolean;
 };
 
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "area[href]",
+  "button:not([disabled])",
+  'input:not([disabled]):not([type="hidden"])',
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (element) =>
+      !element.closest("[hidden], [inert]") && element.getAttribute("aria-hidden") !== "true",
+  );
+}
+
 export default function Modal({ open, title, onClose, children, wide = false }: ModalProps) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -22,22 +39,55 @@ export default function Modal({ open, title, onClose, children, wide = false }: 
   useEffect(() => {
     if (!open) return;
 
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCloseRef.current();
+      if (event.key === "Escape") {
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !panel.current) return;
+
+      const focusable = getFocusableElements(panel.current);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        panel.current.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+
+      if (event.shiftKey) {
+        if (!active || active === first || !panel.current.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!active || active === last || !panel.current.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener("keydown", handleKey);
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    panel.current
-      ?.querySelector<HTMLElement>(
-        "input:not([type=hidden]), select, textarea, button:not([aria-label='Close dialog'])",
-      )
-      ?.focus();
+
+    const currentPanel = panel.current;
+    const preferred = currentPanel?.querySelector<HTMLElement>(
+      "input:not([type=hidden]), select, textarea, button:not([aria-label='Close dialog'])",
+    );
+    const fallback = currentPanel ? getFocusableElements(currentPanel)[0] : undefined;
+    (preferred ?? fallback ?? currentPanel)?.focus();
 
     return () => {
       document.removeEventListener("keydown", handleKey);
       document.body.style.overflow = previousOverflow;
+      if (previouslyFocused?.isConnected) {
+        previouslyFocused.focus();
+      }
     };
   }, [open]);
 
@@ -53,6 +103,7 @@ export default function Modal({ open, title, onClose, children, wide = false }: 
     >
       <div
         ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

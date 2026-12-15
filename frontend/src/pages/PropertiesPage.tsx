@@ -11,6 +11,7 @@ import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import RoleGate from "../features/auth/RoleGate";
 import { getErrorMessage } from "../lib/errors";
+import { runBulkDelete } from "../lib/bulk";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 import useDownloadCsv from "../hooks/useDownloadCsv";
 import { useEditParam } from "../hooks/useEditParam";
@@ -29,6 +30,7 @@ import SortFields, { type SortValue } from "../components/ui/SortFields";
 const emptyForm: PropertyCreate = {
   name: "",
   addressLine1: "",
+  addressLine2: "",
   city: "",
   state: "",
   zip: "",
@@ -77,6 +79,17 @@ function PropertyFields({ form, setForm }: FieldProps) {
           value={form.addressLine1}
           onChange={(e) => update("addressLine1", e.target.value)}
           required
+        />
+      </div>
+      <div className="col-span-2 field">
+        <label htmlFor="prop-addr2" className="field-label">
+          Address Line 2 (optional)
+        </label>
+        <input
+          id="prop-addr2"
+          className="field-input"
+          value={form.addressLine2 ?? ""}
+          onChange={(e) => update("addressLine2", e.target.value)}
         />
       </div>
       <div className="field">
@@ -144,7 +157,9 @@ function PropertyFields({ form, setForm }: FieldProps) {
 
 export default function PropertiesPage() {
   const dispatch = useAppDispatch();
-  const canDelete = useAppSelector((state) => state.auth.user?.role === "Admin");
+  const role = useAppSelector((state) => state.auth.user?.role);
+  const canManage = role === "Admin" || role === "Manager";
+  const canDelete = role === "Admin";
   const { page, search, sortBy, sortDir, setPage, applyFilters, clearFilters, listParams } =
     useListState({
       pageSize,
@@ -162,12 +177,14 @@ export default function PropertiesPage() {
 
   const { data, isLoading, isError } = useListPropertiesQuery(listParams);
   const { editId, clearEditParam } = useEditParam();
-  const { data: deepLinkProperty } = useGetPropertyQuery(editId ?? 0, { skip: editId === null });
+  const { data: deepLinkProperty } = useGetPropertyQuery(editId ?? 0, {
+    skip: editId === null || !canManage,
+  });
   const [createProperty, { isLoading: creating }] = useCreatePropertyMutation();
   const [updateProperty, { isLoading: updating }] = useUpdatePropertyMutation();
   const [deleteProperty] = useDeletePropertyMutation();
   const { dismiss, isDismissed } = useDismissedIds();
-  const { selected, toggle, selectAll, clear } = useSelection();
+  const { selected, toggle, selectAll, clear } = useSelection(JSON.stringify(listParams));
   const downloadCsv = useDownloadCsv();
 
   const properties = (data?.items ?? []).filter((property) => !isDismissed(property.id));
@@ -201,8 +218,18 @@ export default function PropertiesPage() {
   };
 
   const openEdit = (property: Property) => {
-    const { name, description, addressLine1, city, state, zip, country } = property;
-    setForm({ name, description: description ?? "", addressLine1, city, state, zip, country });
+    if (!canManage) return;
+    const { name, description, addressLine1, addressLine2, city, state, zip, country } = property;
+    setForm({
+      name,
+      description: description ?? "",
+      addressLine1,
+      addressLine2: addressLine2 ?? "",
+      city,
+      state,
+      zip,
+      country,
+    });
     setError("");
     setEditing(property);
   };
@@ -245,15 +272,15 @@ export default function PropertiesPage() {
         return;
       }
 
-      clear();
-      await Promise.all(target.ids.map((id) => deleteProperty(id).unwrap()));
-      target.ids.forEach(dismiss);
-      dispatch(
-        toastAdded(
-          `${target.ids.length} ${target.ids.length === 1 ? "property" : "properties"} deleted`,
-          "success",
-        ),
+      const outcome = await runBulkDelete(
+        target.ids,
+        (id) => deleteProperty(id).unwrap(),
+        "property",
+        "properties",
       );
+      outcome.succeeded.forEach(dismiss);
+      clear();
+      dispatch(toastAdded(outcome.message, outcome.severity));
     } catch (err) {
       dispatch(
         toastAdded(
@@ -287,8 +314,8 @@ export default function PropertiesPage() {
         title="Properties"
         filterLabel="Filter properties"
         onFilter={openFilter}
-        addLabel="Property"
-        onAdd={openCreate}
+        addLabel={canManage ? "Property" : undefined}
+        onAdd={canManage ? openCreate : undefined}
         actions={
           <Button
             type="button"
@@ -301,19 +328,17 @@ export default function PropertiesPage() {
         }
       />
 
-      <BulkActionBar
-        selectedCount={selected.size}
-        allSelected={allSelected}
-        onToggleAll={() =>
-          allSelected ? clear() : selectAll(properties.map((property) => property.id))
-        }
-        onClear={clear}
-        onDelete={
-          canDelete
-            ? () => setPendingDelete({ kind: "bulk", ids: Array.from(selected) })
-            : undefined
-        }
-      />
+      {canDelete ? (
+        <BulkActionBar
+          selectedCount={selected.size}
+          allSelected={allSelected}
+          onToggleAll={() =>
+            allSelected ? clear() : selectAll(properties.map((property) => property.id))
+          }
+          onClear={clear}
+          onDelete={() => setPendingDelete({ kind: "bulk", ids: Array.from(selected) })}
+        />
+      ) : null}
 
       <div className="panel">
         <h2 className="panel-title">
@@ -328,38 +353,53 @@ export default function PropertiesPage() {
           <p className="state-error">Failed to load properties.</p>
         ) : (
           <ul className="list">
-            {properties.map((property) => (
-              <li key={property.id} className="list-row">
-                <input
-                  type="checkbox"
-                  aria-label={`Select property ${property.name}`}
-                  checked={selected.has(property.id)}
-                  onChange={() => toggle(property.id)}
-                  className="shrink-0"
-                />
-                <RowEditButton
-                  label={`Edit property ${property.name}`}
-                  onClick={() => openEdit(property)}
-                >
+            {properties.map((property) => {
+              const rowContent = (
+                <>
                   <span className="row-title block">
                     Property #{property.id} — {property.name}
                   </span>
                   <span className="row-meta block">
-                    {property.addressLine1}, {property.city}, {property.state} {property.zip},{" "}
-                    {property.country}
+                    {property.addressLine1}
+                    {property.addressLine2 ? `, ${property.addressLine2}` : ""}, {property.city},{" "}
+                    {property.state} {property.zip}, {property.country}
                   </span>
-                </RowEditButton>
-                <RoleGate allow={["Admin"]}>
-                  <button
-                    aria-label={`Delete property ${property.name}`}
-                    onClick={() => setPendingDelete({ kind: "single", id: property.id })}
-                    className="row-action"
-                  >
-                    Delete
-                  </button>
-                </RoleGate>
-              </li>
-            ))}
+                </>
+              );
+
+              return (
+                <li key={property.id} className="list-row">
+                  {canDelete ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select property ${property.name}`}
+                      checked={selected.has(property.id)}
+                      onChange={() => toggle(property.id)}
+                      className="shrink-0"
+                    />
+                  ) : null}
+                  {canManage ? (
+                    <RowEditButton
+                      label={`Edit property ${property.name}`}
+                      onClick={() => openEdit(property)}
+                    >
+                      {rowContent}
+                    </RowEditButton>
+                  ) : (
+                    <div className="list-row-content">{rowContent}</div>
+                  )}
+                  <RoleGate allow={["Admin"]}>
+                    <button
+                      aria-label={`Delete property ${property.name}`}
+                      onClick={() => setPendingDelete({ kind: "single", id: property.id })}
+                      className="row-action"
+                    >
+                      Delete
+                    </button>
+                  </RoleGate>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

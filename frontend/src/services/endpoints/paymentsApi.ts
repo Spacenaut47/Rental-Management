@@ -51,20 +51,28 @@ export const paymentsApi = baseApi.injectEndpoints({
       invalidatesTags: (_r, _e, body) => [
         { type: "Payment", id: `LEASE-${body.leaseId}` },
         { type: "Payment", id: `TOTAL-${body.leaseId}` },
+        "Dashboard",
+        { type: "Audit", id: "LIST" },
       ],
     }),
     updatePayment: b.mutation<Payment, PaymentMutation>({
       query: ({ id, body }) => ({ url: `/payments/${id}`, method: "PUT", body }),
-      invalidatesTags: (_r, _e, { leaseId }) => [
+      invalidatesTags: (_r, _e, { id, leaseId }) => [
+        { type: "Payment", id },
         { type: "Payment", id: `LEASE-${leaseId}` },
         { type: "Payment", id: `TOTAL-${leaseId}` },
+        "Dashboard",
+        { type: "Audit", id: "LIST" },
       ],
     }),
     deletePayment: b.mutation<void, Omit<PaymentMutation, "body">>({
       query: ({ id }) => ({ url: `/payments/${id}`, method: "DELETE" }),
-      invalidatesTags: (_r, _e, { leaseId }) => [
+      invalidatesTags: (_r, _e, { id, leaseId }) => [
+        { type: "Payment", id },
         { type: "Payment", id: `LEASE-${leaseId}` },
         { type: "Payment", id: `TOTAL-${leaseId}` },
+        "Dashboard",
+        { type: "Audit", id: "LIST" },
       ],
     }),
   }),

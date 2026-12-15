@@ -87,8 +87,8 @@ test.describe("Units and leases", () => {
     await page.getByRole("button", { name: "Add Lease" }).click();
     await page.selectOption("#lease-unit-select", String(unit.id));
     await page.selectOption("#lease-tenant-select", String(tenant.id));
-    await page.fill("#lease-start", futureStart());
-    await page.fill("#lease-end", futureEnd());
+    await page.fill("#lease-start", futureStart().slice(0, 10));
+    await page.fill("#lease-end", futureEnd().slice(0, 10));
     await page.getByRole("button", { name: "Create Lease" }).click();
     await expect(page.locator("li", { hasText: `Unit #${unit.id}` })).toBeVisible();
   });
@@ -186,8 +186,8 @@ test.describe("Units and leases", () => {
     await page.getByRole("button", { name: "Add Lease" }).click();
     await page.selectOption("#lease-unit-select", String(unit.id));
     await page.selectOption("#lease-tenant-select", String(tenant.id));
-    await page.locator("#lease-start").fill(futureStart());
-    await page.locator("#lease-end").fill(futureEnd());
+    await page.locator("#lease-start").fill(futureStart().slice(0, 10));
+    await page.locator("#lease-end").fill(futureEnd().slice(0, 10));
     await page.getByRole("button", { name: "Create Lease" }).click();
 
     await expect(page.getByRole("alert")).toContainText("overlapping");

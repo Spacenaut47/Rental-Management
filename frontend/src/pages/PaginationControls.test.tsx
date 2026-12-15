@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
-import { renderWithProviders } from "../../test/utils";
-import Pagination from "./Pagination";
+import { renderWithProviders } from "../test/utils";
+import PaginationControls from "./PaginationControls";
 
-describe("Pagination", () => {
+describe("PaginationControls", () => {
   it("disables navigation at the boundaries", () => {
-    renderWithProviders(<Pagination page={1} pageSize={20} total={45} onPageChange={() => {}} />);
+    renderWithProviders(
+      <PaginationControls page={1} pageSize={20} total={45} onPageChange={() => {}} />,
+    );
 
     expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Next page" })).toBeEnabled();
@@ -15,7 +17,7 @@ describe("Pagination", () => {
   it("changes pages through the navigation buttons", async () => {
     const onPageChange = vi.fn();
     const { user } = renderWithProviders(
-      <Pagination page={2} pageSize={20} total={45} onPageChange={onPageChange} />,
+      <PaginationControls page={2} pageSize={20} total={45} onPageChange={onPageChange} />,
     );
 
     await user.click(screen.getByRole("button", { name: "Next page" }));

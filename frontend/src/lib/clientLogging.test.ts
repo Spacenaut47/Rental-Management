@@ -93,4 +93,48 @@ describe("installClientLogForwarder", () => {
       uninstall();
     }
   });
+
+  it("does not retry batches the server rejects with a 4xx status", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = vi.fn(async () => new Response(null, { status: 400 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const uninstall = installClientLogForwarder();
+
+    try {
+      console.info("poison entry");
+      await vi.advanceTimersByTimeAsync(5000);
+      await vi.advanceTimersByTimeAsync(15000);
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("HTTP 400"));
+    } finally {
+      uninstall();
+    }
+  });
+
+  it("is idempotent when installed more than once", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      void init;
+      return new Response(null, { status: 202 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const first = installClientLogForwarder();
+    const second = installClientLogForwarder();
+
+    try {
+      expect(second).toBe(first);
+      console.info("only once");
+      await vi.advanceTimersByTimeAsync(5000);
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+      const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
+        entries: Array<{ message: string }>;
+      };
+      expect(body.entries.filter((entry) => entry.message === "only once")).toHaveLength(1);
+    } finally {
+      first();
+    }
+  });
 });

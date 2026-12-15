@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import Button from "../components/ui/Button";
+import PaginationControls from "./PaginationControls";
+import { formatUtcDate } from "../lib/dates";
 import { getErrorMessage } from "../lib/errors";
 import { useListTenantsQuery } from "../services/endpoints/tenantsApi";
 import {
@@ -9,18 +11,6 @@ import {
   useRevokeTenantInvitationMutation,
 } from "../services/endpoints/tenantInvitationsApi";
 import type { TenantInvitationCreated } from "../services/endpoints/tenantInvitationsApi";
-
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : dateFormatter.format(date);
-}
 
 const statusStyles: Record<string, string> = {
   Pending: "bg-warning-soft text-warning-dark",
@@ -43,10 +33,6 @@ export default function InvitationsPage() {
   const [revokeInvitation, revokeState] = useRevokeTenantInvitationMutation();
 
   const tenantOptions = useMemo(() => tenants.data?.items ?? [], [tenants.data]);
-  const totalPages = Math.max(
-    1,
-    Math.ceil((invitations.data?.total ?? 0) / (invitations.data?.pageSize ?? 20)),
-  );
 
   const showCreated = (invitation: TenantInvitationCreated, message: string) => {
     setCreated(invitation);
@@ -210,7 +196,7 @@ export default function InvitationsPage() {
           <div className="space-y-3 p-5">
             <p className="text-sm text-ink-soft">
               Share this link with the tenant if email delivery is not configured. It expires{" "}
-              {formatDate(created.expiresAtUtc)}.
+              {formatUtcDate(created.expiresAtUtc)}.
             </p>
             <div className="flex flex-wrap items-end gap-3">
               <div className="field min-w-64 flex-1">
@@ -284,8 +270,8 @@ export default function InvitationsPage() {
                           {invitation.status}
                         </span>
                       </td>
-                      <td className="py-2 pr-4">{formatDate(invitation.createdAtUtc)}</td>
-                      <td className="py-2 pr-4">{formatDate(invitation.expiresAtUtc)}</td>
+                      <td className="py-2 pr-4">{formatUtcDate(invitation.createdAtUtc)}</td>
+                      <td className="py-2 pr-4">{formatUtcDate(invitation.expiresAtUtc)}</td>
                       <td className="py-2">
                         {invitation.status === "Accepted" ? (
                           <span className="text-xs text-muted">Account linked</span>
@@ -326,27 +312,12 @@ export default function InvitationsPage() {
           ) : null}
 
           {invitations.data && invitations.data.total > invitations.data.pageSize ? (
-            <div className="mt-4 flex items-center justify-between text-sm">
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={page <= 1}
-                onClick={() => setPage((value) => Math.max(1, value - 1))}
-              >
-                Previous
-              </Button>
-              <span className="text-muted">
-                Page {invitations.data.page} of {totalPages}
-              </span>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={page >= totalPages}
-                onClick={() => setPage((value) => value + 1)}
-              >
-                Next
-              </Button>
-            </div>
+            <PaginationControls
+              page={invitations.data.page}
+              pageSize={invitations.data.pageSize}
+              total={invitations.data.total}
+              onPageChange={setPage}
+            />
           ) : null}
         </div>
       </section>

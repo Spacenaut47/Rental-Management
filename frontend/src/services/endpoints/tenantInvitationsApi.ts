@@ -42,15 +42,24 @@ export const tenantInvitationsApi = baseApi.injectEndpoints({
     }),
     createTenantInvitation: build.mutation<TenantInvitationCreated, { tenantId: number }>({
       query: (body) => ({ url: "/tenant-invitations", method: "POST", body }),
-      invalidatesTags: [{ type: "Tenant", id: "INVITATIONS" }],
+      invalidatesTags: [
+        { type: "Tenant", id: "INVITATIONS" },
+        { type: "Audit", id: "LIST" },
+      ],
     }),
     resendTenantInvitation: build.mutation<TenantInvitationCreated, number>({
       query: (id) => ({ url: `/tenant-invitations/${id}/resend`, method: "POST" }),
-      invalidatesTags: [{ type: "Tenant", id: "INVITATIONS" }],
+      invalidatesTags: [
+        { type: "Tenant", id: "INVITATIONS" },
+        { type: "Audit", id: "LIST" },
+      ],
     }),
     revokeTenantInvitation: build.mutation<void, number>({
       query: (id) => ({ url: `/tenant-invitations/${id}/revoke`, method: "POST" }),
-      invalidatesTags: [{ type: "Tenant", id: "INVITATIONS" }],
+      invalidatesTags: [
+        { type: "Tenant", id: "INVITATIONS" },
+        { type: "Audit", id: "LIST" },
+      ],
     }),
   }),
 });

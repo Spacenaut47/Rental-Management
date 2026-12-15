@@ -6,6 +6,7 @@ type StatCardProps = {
   value: number | undefined;
   hint: string;
   icon: LucideIcon;
+  format?: (value: number) => string;
 };
 
 function prefersReducedMotion() {
@@ -58,14 +59,16 @@ function useAnimatedValue(value: number | undefined) {
   return display;
 }
 
-export default function StatCard({ label, value, hint, icon: Icon }: StatCardProps) {
+export default function StatCard({ label, value, hint, icon: Icon, format }: StatCardProps) {
   const displayValue = useAnimatedValue(value);
 
   return (
     <div className="panel flex items-center justify-between gap-4 p-4">
       <div>
         <p className="text-sm text-muted">{label}</p>
-        <p className="mt-1 text-2xl font-semibold tabular-nums">{displayValue ?? "—"}</p>
+        <p className="mt-1 text-2xl font-semibold tabular-nums">
+          {displayValue === undefined ? "—" : format ? format(displayValue) : displayValue}
+        </p>
         <p className="mt-1 text-xs text-muted">{hint}</p>
       </div>
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-dark">

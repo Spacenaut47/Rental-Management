@@ -32,21 +32,42 @@ describe("auth storage", () => {
     expect(loadAuth()).toEqual({ token: null, user: null });
   });
 
-  it("rejects malformed stored users", () => {
+  it("treats a token with a malformed stored user as signed out", () => {
     localStorage.setItem("rm_token", "token-123");
     localStorage.setItem("rm_user", JSON.stringify({ username: "alice" }));
 
-    expect(loadAuth()).toEqual({ token: "token-123", user: null });
+    expect(loadAuth()).toEqual({ token: null, user: null });
+    expect(localStorage.getItem("rm_token")).toBeNull();
+    expect(localStorage.getItem("rm_user")).toBeNull();
   });
 
-  it("clears corrupted JSON and keeps the token", () => {
+  it("treats a token without a stored user as signed out", () => {
+    localStorage.setItem("rm_token", "token-123");
+
+    expect(loadAuth()).toEqual({ token: null, user: null });
+    expect(localStorage.getItem("rm_token")).toBeNull();
+  });
+
+  it("clears corrupted JSON together with the token", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     localStorage.setItem("rm_token", "token-123");
     localStorage.setItem("rm_user", "{not-json");
 
-    expect(loadAuth()).toEqual({ token: "token-123", user: null });
+    expect(loadAuth()).toEqual({ token: null, user: null });
     expect(localStorage.getItem("rm_user")).toBeNull();
+    expect(localStorage.getItem("rm_token")).toBeNull();
     expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it("does not throw when storage is unavailable", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota exceeded");
+    });
+
+    expect(() => saveAuth("token-123", user)).not.toThrow();
+    expect(warn).toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 
   it("clears both stored values", () => {
