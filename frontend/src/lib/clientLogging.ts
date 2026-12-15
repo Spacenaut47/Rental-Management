@@ -85,7 +85,12 @@ function formatArguments(args: unknown[]): string {
   }
 }
 
+let activeUninstall: (() => void) | null = null;
+
 export function installClientLogForwarder(): () => void {
+  // Installing twice would double-wrap console.* and send every entry twice.
+  if (activeUninstall) return activeUninstall;
+
   const originalConsole = {
     debug: console.debug,
     log: console.log,
@@ -135,6 +140,17 @@ export function installClientLogForwarder(): () => void {
         keepalive,
         body: JSON.stringify({ entries }),
       });
+      if (response.status >= 400 && response.status < 500) {
+        // The server rejected this batch (bad payload, rate limit, ...). Retrying the
+        // same entries can never succeed and would poison the queue, so drop them.
+        originalConsole.warn.call(
+          console,
+          `Frontend logs were rejected by the server (HTTP ${response.status}) and dropped.`,
+        );
+        lastTransportWarning = 0;
+        succeeded = true;
+        return;
+      }
       if (!response.ok) throw new Error(`Log endpoint returned HTTP ${response.status}.`);
       lastTransportWarning = 0;
       succeeded = true;
@@ -193,7 +209,9 @@ export function installClientLogForwarder(): () => void {
   window.addEventListener("unhandledrejection", onUnhandledRejection);
   window.addEventListener("pagehide", onPageHide);
 
-  return () => {
+  const uninstall = () => {
+    if (activeUninstall !== uninstall) return;
+    activeUninstall = null;
     window.clearInterval(intervalId);
     window.removeEventListener("error", onError);
     window.removeEventListener("unhandledrejection", onUnhandledRejection);
@@ -205,4 +223,6 @@ export function installClientLogForwarder(): () => void {
     console.error = originalConsole.error;
     console.trace = originalConsole.trace;
   };
+  activeUninstall = uninstall;
+  return uninstall;
 }

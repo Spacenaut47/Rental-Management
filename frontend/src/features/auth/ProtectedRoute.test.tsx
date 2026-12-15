@@ -28,6 +28,15 @@ describe("ProtectedRoute", () => {
     expect(screen.getByRole("heading", { name: "Login page" })).toBeInTheDocument();
   });
 
+  it("treats a token without a user as signed out", () => {
+    renderWithProviders(routes, {
+      route: "/private",
+      auth: { token: "orphan-token", user: null },
+    });
+
+    expect(screen.getByRole("heading", { name: "Login page" })).toBeInTheDocument();
+  });
+
   it("renders the route for signed-in users", () => {
     renderWithProviders(routes, {
       route: "/private",

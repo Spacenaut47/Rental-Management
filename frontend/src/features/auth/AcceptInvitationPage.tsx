@@ -8,6 +8,7 @@ import { setCredentials } from "./authSlice";
 import { useAppDispatch } from "../../app/hooks";
 import { normalizeRole } from "../../lib/roles";
 import { getErrorMessage } from "../../lib/errors";
+import { PASSWORD_REQUIREMENTS_HINT, validatePassword } from "../../lib/password";
 import AuthShell from "../../components/layout/AuthShell";
 import Button from "../../components/ui/Button";
 
@@ -29,14 +30,8 @@ export default function AcceptInvitationPage() {
   const [submitted, setSubmitted] = useState(false);
 
   const clientIssues = useMemo(() => {
-    const issues: string[] = [];
-    if (username.trim().length < 3) issues.push("Username must be at least 3 characters.");
-    if (password.length < 8) issues.push("Password must be at least 8 characters.");
-    if (!/[A-Z]/.test(password)) issues.push("Password needs an uppercase letter.");
-    if (!/[a-z]/.test(password)) issues.push("Password needs a lowercase letter.");
-    if (!/[0-9]/.test(password)) issues.push("Password needs a digit.");
-    if (!/[^a-zA-Z0-9]/.test(password)) issues.push("Password needs a special character.");
-    if (confirmPassword !== password) issues.push("Passwords do not match.");
+    const issues = validatePassword(password, confirmPassword);
+    if (username.trim().length < 3) issues.unshift("Username must be at least 3 characters.");
     return issues;
   }, [confirmPassword, password, username]);
 
@@ -170,9 +165,7 @@ export default function AcceptInvitationPage() {
           />
         </div>
 
-        <p className="text-xs text-muted">
-          Use at least 8 characters with uppercase, lowercase, a digit, and a special character.
-        </p>
+        <p className="text-xs text-muted">{PASSWORD_REQUIREMENTS_HINT}</p>
 
         {submitted && clientIssues.length > 0 ? (
           <div className="rounded-lg border border-warning-line bg-warning-soft px-3 py-2 text-sm text-warning-dark">
