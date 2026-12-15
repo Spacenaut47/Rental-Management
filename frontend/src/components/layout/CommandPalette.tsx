@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Building2,
@@ -30,17 +30,29 @@ const recordIcons: Record<string, LucideIcon> = {
   Payment: Wallet,
 };
 
+function isSafeRelativePath(href: string): boolean {
+  return href.startsWith("/") && !href.startsWith("//") && !href.startsWith("/\\");
+}
+
 export default function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [debouncedTerm, setDebouncedTerm] = useState("");
   const [active, setActive] = useState(0);
+  const listboxId = useId();
   const navigate = useNavigate();
   const role = useAppSelector((state) => state.auth.user?.role);
-  const deferredQuery = useDeferredValue(query);
-  const term = deferredQuery.trim();
+  const term = query.trim();
   const canSearchRecords = role === "Admin" || role === "Manager";
-  const { data: records = [] } = useSearchQuery(term, {
-    skip: !open || !term || !canSearchRecords,
+
+  useEffect(() => {
+    if (!open || !term || !canSearchRecords) return;
+    const timer = window.setTimeout(() => setDebouncedTerm(term), 200);
+    return () => window.clearTimeout(timer);
+  }, [canSearchRecords, open, term]);
+
+  const { data: records = [] } = useSearchQuery(debouncedTerm, {
+    skip: !open || !term || !debouncedTerm || !canSearchRecords,
   });
 
   const results = useMemo<PaletteItem[]>(() => {
@@ -60,13 +72,15 @@ export default function CommandPalette() {
 
     return [
       ...sections,
-      ...records.map((record) => ({
-        key: `${record.entityType}-${record.id}`,
-        label: record.title,
-        hint: `${record.entityType} · ${record.subtitle}`,
-        to: record.href,
-        icon: recordIcons[record.entityType] ?? Search,
-      })),
+      ...records
+        .filter((record) => isSafeRelativePath(record.href))
+        .map((record) => ({
+          key: `${record.entityType}-${record.id}`,
+          label: record.title,
+          hint: `${record.entityType} · ${record.subtitle}`,
+          to: record.href,
+          icon: recordIcons[record.entityType] ?? Search,
+        })),
     ];
   }, [canSearchRecords, records, role, term]);
 
@@ -84,10 +98,12 @@ export default function CommandPalette() {
   const close = () => {
     setOpen(false);
     setQuery("");
+    setDebouncedTerm("");
     setActive(0);
   };
 
   const select = (to: string) => {
+    if (!isSafeRelativePath(to)) return;
     navigate(to);
     close();
   };
@@ -108,6 +124,7 @@ export default function CommandPalette() {
   };
 
   const selected = Math.min(active, Math.max(results.length - 1, 0));
+  const activeDescendant = results.length > 0 ? `${listboxId}-option-${selected}` : undefined;
 
   return (
     <>
@@ -136,18 +153,26 @@ export default function CommandPalette() {
         </label>
         <input
           id="command-search"
+          role="combobox"
           aria-label="Search commands"
+          aria-expanded={open}
+          aria-controls={listboxId}
+          aria-autocomplete="list"
+          aria-activedescendant={activeDescendant}
           className="field-input"
           autoComplete="off"
           placeholder="Jump to a section or record…"
           value={query}
           onChange={(event) => {
-            setQuery(event.target.value);
+            const next = event.target.value;
+            setQuery(next);
+            if (!next.trim()) setDebouncedTerm("");
             setActive(0);
           }}
           onKeyDown={handleInputKey}
         />
         <div
+          id={listboxId}
           className="mt-3 max-h-80 space-y-1 overflow-y-auto"
           role="listbox"
           aria-label="Command results"
@@ -157,6 +182,7 @@ export default function CommandPalette() {
             return (
               <button
                 key={item.key}
+                id={`${listboxId}-option-${index}`}
                 type="button"
                 role="option"
                 aria-selected={index === selected}

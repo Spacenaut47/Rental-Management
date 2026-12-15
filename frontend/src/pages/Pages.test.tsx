@@ -631,4 +631,50 @@ describe("SortFields", () => {
 
     expect(onChange).toHaveBeenCalledWith({ sortBy: "name", sortDir: "asc" });
   });
+
+  it("hides write controls from Staff on PropertiesPage", async () => {
+    stubApi({
+      "/api/properties": paged([
+        {
+          id: 1,
+          name: "Alpha",
+          addressLine1: "1 Main",
+          city: "Austin",
+          state: "TX",
+          zip: "78701",
+          country: "US",
+        },
+      ]),
+    });
+
+    renderWithProviders(<PropertiesPage />, { auth: authState("Staff") });
+
+    expect(await screen.findByText(/Alpha/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit property Alpha" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("confirms bulk delete on TenantsPage before calling delete", async () => {
+    const fetchMock = stubApi({
+      "/api/tenants": paged([
+        { id: 1, firstName: "Jane", lastName: "Doe", email: "jane@test.local" },
+      ]),
+    });
+
+    const { user } = renderWithProviders(<TenantsPage />, { auth: authState("Admin") });
+
+    await user.click(await screen.findByLabelText("Select tenant Jane Doe"));
+    await user.click(screen.getByRole("button", { name: "Delete selected" }));
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([input]) => input instanceof Request && input.method === "DELETE"),
+    ).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Confirm delete" }));
+    expect(
+      fetchMock.mock.calls.some(([input]) => input instanceof Request && input.method === "DELETE"),
+    ).toBe(true);
+  });
 });

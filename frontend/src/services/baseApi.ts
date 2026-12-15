@@ -1,42 +1,52 @@
-import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import axios, { AxiosHeaders } from "axios";
+import type { AxiosRequestConfig } from "axios";
+import { createApi } from "@reduxjs/toolkit/query/react";
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from "@reduxjs/toolkit/query";
-import { API_BASE } from "../lib/constants";
 import type { RootState } from "../app/store";
 import { logout } from "../features/auth/authSlice";
-
-const rawBaseQuery = fetchBaseQuery({
-  baseUrl: API_BASE,
-  prepareHeaders: (headers, { getState }) => {
-    const token = (getState() as RootState).auth.token;
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    return headers;
-  },
-});
+import { httpClient } from "./httpClient";
 
 /**
- * Wraps the base query so an expired or revoked token logs the user out
- * instead of leaving the UI stuck on failing requests.
+ * RTK Query base query backed by Axios. It attaches the bearer token and, like
+ * the previous fetch-based implementation, logs the user out when an expired or
+ * revoked token produces a 401 instead of leaving the UI on failing requests.
  */
-const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (
+const axiosBaseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (
   args,
   api,
-  extraOptions,
 ) => {
-  const result = await rawBaseQuery(args, api, extraOptions);
+  const request: FetchArgs = typeof args === "string" ? { url: args } : args;
+  const token = (api.getState() as RootState).auth.token;
 
-  if (result.error?.status === 401) {
-    const token = (api.getState() as RootState).auth.token;
-    if (token) {
-      api.dispatch(logout());
+  const headers = new AxiosHeaders(request.headers as Record<string, string> | undefined);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  const config: AxiosRequestConfig = {
+    url: request.url,
+    method: request.method ?? "GET",
+    data: request.body,
+    params: request.params,
+    headers,
+    signal: api.signal,
+  };
+
+  try {
+    const response = await httpClient.request(config);
+    return { data: response.data === "" ? undefined : response.data };
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response) {
+      if (error.response.status === 401 && token) api.dispatch(logout());
+      return { error: { status: error.response.status, data: error.response.data } };
     }
-  }
 
-  return result;
+    const message = error instanceof Error ? error.message : String(error);
+    return { error: { status: "FETCH_ERROR", error: message } };
+  }
 };
 
 export const baseApi = createApi({
   reducerPath: "api",
-  baseQuery,
+  baseQuery: axiosBaseQuery,
   tagTypes: [
     "Property",
     "Tenant",
@@ -47,6 +57,7 @@ export const baseApi = createApi({
     "Me",
     "Audit",
     "Document",
+    "Dashboard",
   ],
   endpoints: () => ({}),
 });

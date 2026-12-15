@@ -24,6 +24,7 @@ import SortFields from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
 import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
+import { runBulkDelete } from "../lib/bulk";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 import useDownloadCsv from "../hooks/useDownloadCsv";
 import { useEditParam } from "../hooks/useEditParam";
@@ -55,14 +56,22 @@ function leaseStatusBadge(lease: Lease): { label: string; className: string } {
   return { label: "Active", className: "status-active" };
 }
 
-const emptyForm: LeaseCreate = {
-  unitId: 0,
-  tenantId: 0,
-  startDateUtc: new Date().toISOString(),
-  endDateUtc: new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString(),
-  monthlyRent: 1200,
-  securityDeposit: 1200,
-};
+function toDateInput(iso: string): string {
+  return /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : "";
+}
+
+function createEmptyForm(): LeaseCreate {
+  const start = new Date();
+  const end = new Date(start.getTime() + 365 * 24 * 3600 * 1000);
+  return {
+    unitId: 0,
+    tenantId: 0,
+    startDateUtc: start.toISOString().slice(0, 10),
+    endDateUtc: end.toISOString().slice(0, 10),
+    monthlyRent: 1200,
+    securityDeposit: 1200,
+  };
+}
 
 type LeaseFilterFields = { unitId?: number; tenantId?: number; active?: boolean };
 type LeaseDraft = LeaseFilterFields & {
@@ -80,7 +89,11 @@ const sortOptions = [
 
 const defaultSort = { sortBy: "createdAtUtc", sortDir: "desc" } as const;
 const pageSize = 20;
-const defaultEntityFilters: LeaseFilterFields = {};
+const defaultEntityFilters: LeaseFilterFields = {
+  unitId: undefined,
+  tenantId: undefined,
+  active: undefined,
+};
 const defaultDraft: LeaseDraft = { search: "", ...defaultSort };
 
 function LeaseFields({
@@ -138,26 +151,28 @@ function LeaseFields({
       <div className="grid grid-cols-2 gap-3">
         <div className="field">
           <label htmlFor="lease-start" className="field-label">
-            Start (ISO)
+            Start Date
           </label>
           <input
             id="lease-start"
             className="field-input"
-            placeholder="YYYY-MM-DDTHH:mm:ssZ"
+            type="date"
             value={form.startDateUtc}
             onChange={(e) => update("startDateUtc", e.target.value)}
+            required
           />
         </div>
         <div className="field">
           <label htmlFor="lease-end" className="field-label">
-            End (ISO)
+            End Date
           </label>
           <input
             id="lease-end"
             className="field-input"
-            placeholder="YYYY-MM-DDTHH:mm:ssZ"
+            type="date"
             value={form.endDateUtc}
             onChange={(e) => update("endDateUtc", e.target.value)}
+            required
           />
         </div>
         <div className="field">
@@ -195,10 +210,9 @@ function LeaseFields({
 
 export default function LeasesPage() {
   const dispatch = useAppDispatch();
-  const canDelete = useAppSelector((state) => state.auth.user?.role === "Admin");
-  const canToggle = useAppSelector((state) =>
-    ["Admin", "Manager"].includes(state.auth.user?.role ?? ""),
-  );
+  const role = useAppSelector((state) => state.auth.user?.role);
+  const canDelete = role === "Admin";
+  const canManage = role === "Admin" || role === "Manager";
   const {
     page,
     search,
@@ -220,22 +234,26 @@ export default function LeasesPage() {
     active: filters.active,
   });
   const [filterOpen, setFilterOpen] = useState(false);
-  const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<
+    { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
+  >(null);
   const [editing, setEditing] = useState<Lease | "new" | null>(null);
-  const [form, setForm] = useState<LeaseCreate>(emptyForm);
+  const [form, setForm] = useState<LeaseCreate>(createEmptyForm);
   const [error, setError] = useState("");
 
   const { data, isLoading, isError } = useListLeasesQuery(listParams);
   const { data: unitsData } = useListUnitsQuery({ pageSize: 200 });
   const { data: tenantsData } = useListTenantsQuery({ pageSize: 200 });
   const { editId, clearEditParam } = useEditParam();
-  const { data: deepLinkLease } = useGetLeaseQuery(editId ?? 0, { skip: editId === null });
+  const { data: deepLinkLease } = useGetLeaseQuery(editId ?? 0, {
+    skip: editId === null || !canManage,
+  });
   const [createLease, { isLoading: creating }] = useCreateLeaseMutation();
   const [updateLease, { isLoading: updating }] = useUpdateLeaseMutation();
   const [toggleLeaseActive] = useToggleLeaseActiveMutation();
   const [deleteLease] = useDeleteLeaseMutation();
   const { dismiss, isDismissed } = useDismissedIds();
-  const { selected, toggle, selectAll, clear } = useSelection();
+  const { selected, toggle, selectAll, clear } = useSelection(JSON.stringify(listParams));
   const downloadCsv = useDownloadCsv();
 
   const units = unitsData?.items ?? [];
@@ -274,17 +292,18 @@ export default function LeasesPage() {
   };
 
   const openCreate = () => {
-    setForm({ ...emptyForm, unitId: units[0]?.id ?? 0, tenantId: tenants[0]?.id ?? 0 });
+    setForm({ ...createEmptyForm(), unitId: units[0]?.id ?? 0, tenantId: tenants[0]?.id ?? 0 });
     setError("");
     setEditing("new");
   };
 
   const openEdit = (lease: Lease) => {
+    if (!canManage) return;
     setForm({
       unitId: lease.unitId,
       tenantId: lease.tenantId,
-      startDateUtc: lease.startDateUtc,
-      endDateUtc: lease.endDateUtc,
+      startDateUtc: toDateInput(lease.startDateUtc),
+      endDateUtc: toDateInput(lease.endDateUtc),
       monthlyRent: lease.monthlyRent,
       securityDeposit: lease.securityDeposit,
     });
@@ -302,8 +321,16 @@ export default function LeasesPage() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!form.startDateUtc || !form.endDateUtc) {
+      setError("Start and end dates are required.");
+      return;
+    }
     const body = {
       ...form,
+      startDateUtc: form.startDateUtc.includes("T")
+        ? form.startDateUtc
+        : `${form.startDateUtc}T00:00:00Z`,
+      endDateUtc: form.endDateUtc.includes("T") ? form.endDateUtc : `${form.endDateUtc}T00:00:00Z`,
       unitId: form.unitId || units[0]?.id || 0,
       tenantId: form.tenantId || tenants[0]?.id || 0,
     };
@@ -349,7 +376,7 @@ export default function LeasesPage() {
     try {
       const updated = await toggleLeaseActive(lease.id).unwrap();
       dispatch(
-        toastAdded(updated.storedIsActive ? "lease activated" : "lease deactivated", "success"),
+        toastAdded(updated.storedIsActive ? "Lease activated" : "Lease deactivated", "success"),
       );
     } catch (err) {
       patches.forEach((patch) => patch.undo());
@@ -358,30 +385,36 @@ export default function LeasesPage() {
   };
 
   const confirmDelete = async () => {
-    const id = confirmId;
-    setConfirmId(null);
-    if (id === null) return;
+    const target = pendingDelete;
+    setPendingDelete(null);
+    if (!target) return;
     try {
-      await deleteLease(id).unwrap();
-      dismiss(id);
-      dispatch(toastAdded("Lease deleted", "success"));
-    } catch (err) {
-      dispatch(toastAdded(getErrorMessage(err, "Failed to delete lease."), "error"));
-    }
-  };
+      if (target.kind === "single") {
+        await deleteLease(target.id).unwrap();
+        dismiss(target.id);
+        dispatch(toastAdded("Lease deleted", "success"));
+        return;
+      }
 
-  const deleteSelected = async () => {
-    const ids = Array.from(selected);
-    if (ids.length === 0) return;
-    clear();
-    try {
-      await Promise.all(ids.map((id) => deleteLease(id).unwrap()));
-      ids.forEach(dismiss);
-      dispatch(
-        toastAdded(`${ids.length} ${ids.length === 1 ? "lease" : "leases"} deleted`, "success"),
+      const outcome = await runBulkDelete(
+        target.ids,
+        (id) => deleteLease(id).unwrap(),
+        "lease",
+        "leases",
       );
+      outcome.succeeded.forEach(dismiss);
+      clear();
+      dispatch(toastAdded(outcome.message, outcome.severity));
     } catch (err) {
-      dispatch(toastAdded(getErrorMessage(err, "Failed to delete leases."), "error"));
+      dispatch(
+        toastAdded(
+          getErrorMessage(
+            err,
+            target.kind === "single" ? "Failed to delete lease." : "Failed to delete leases.",
+          ),
+          "error",
+        ),
+      );
     }
   };
 
@@ -397,6 +430,9 @@ export default function LeasesPage() {
   };
 
   const allSelected = leases.length > 0 && leases.every((lease) => selected.has(lease.id));
+  const pendingCount =
+    pendingDelete?.kind === "bulk" ? pendingDelete.ids.length : pendingDelete ? 1 : 0;
+  const pendingLabel = pendingCount === 1 ? "lease" : "leases";
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
@@ -404,8 +440,8 @@ export default function LeasesPage() {
         title="Leases"
         filterLabel="Filter leases"
         onFilter={openFilter}
-        addLabel="Lease"
-        onAdd={openCreate}
+        addLabel={canManage ? "Lease" : undefined}
+        onAdd={canManage ? openCreate : undefined}
         actions={
           <Button
             type="button"
@@ -418,19 +454,21 @@ export default function LeasesPage() {
         }
       />
 
-      <BulkActionBar
-        selectedCount={selected.size}
-        allSelected={allSelected}
-        onToggleAll={() => (allSelected ? clear() : selectAll(leases.map((lease) => lease.id)))}
-        onClear={clear}
-        onDelete={canDelete ? deleteSelected : undefined}
-      />
+      {canDelete ? (
+        <BulkActionBar
+          selectedCount={selected.size}
+          allSelected={allSelected}
+          onToggleAll={() => (allSelected ? clear() : selectAll(leases.map((lease) => lease.id)))}
+          onClear={clear}
+          onDelete={() => setPendingDelete({ kind: "bulk", ids: Array.from(selected) })}
+        />
+      ) : null}
 
       <div className="panel">
         <h2 className="panel-title">
           <span>Leases List</span>
           <span aria-hidden="true" className="sort-hint text-muted">
-            Newest first
+            {sortBy === "createdAtUtc" && sortDir === "desc" ? "Newest first" : "Custom order"}
           </span>
         </h2>
         {isLoading ? (
@@ -441,28 +479,40 @@ export default function LeasesPage() {
           <ul className="list">
             {leases.map((lease) => {
               const status = leaseStatusBadge(lease);
+              const rowContent = (
+                <>
+                  <span className="row-title block">
+                    Lease #{lease.id} — Unit #{lease.unitId} • Tenant {tenantName(lease.tenantId)}
+                  </span>
+                  <span className="row-meta block">
+                    {new Date(lease.startDateUtc).toLocaleDateString()} →{" "}
+                    {new Date(lease.endDateUtc).toLocaleDateString()} •{" "}
+                    {formatCurrency(lease.monthlyRent)} rent •{" "}
+                    {formatCurrency(lease.securityDeposit)} deposit •{" "}
+                    <span className={`status-badge ${status.className}`}>{status.label}</span>
+                  </span>
+                </>
+              );
+
               return (
                 <li key={lease.id} className="list-row">
-                  <input
-                    type="checkbox"
-                    aria-label={`Select lease ${lease.id}`}
-                    checked={selected.has(lease.id)}
-                    onChange={() => toggle(lease.id)}
-                    className="shrink-0"
-                  />
-                  <RowEditButton label={`Edit lease ${lease.id}`} onClick={() => openEdit(lease)}>
-                    <span className="row-title block">
-                      Lease #{lease.id} — Unit #{lease.unitId} • Tenant {tenantName(lease.tenantId)}
-                    </span>
-                    <span className="row-meta block">
-                      {new Date(lease.startDateUtc).toLocaleDateString()} →{" "}
-                      {new Date(lease.endDateUtc).toLocaleDateString()} •{" "}
-                      {formatCurrency(lease.monthlyRent)} rent •{" "}
-                      {formatCurrency(lease.securityDeposit)} deposit •{" "}
-                      <span className={`status-badge ${status.className}`}>{status.label}</span>
-                    </span>
-                  </RowEditButton>
-                  {canToggle && (
+                  {canDelete ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select lease ${lease.id}`}
+                      checked={selected.has(lease.id)}
+                      onChange={() => toggle(lease.id)}
+                      className="shrink-0"
+                    />
+                  ) : null}
+                  {canManage ? (
+                    <RowEditButton label={`Edit lease ${lease.id}`} onClick={() => openEdit(lease)}>
+                      {rowContent}
+                    </RowEditButton>
+                  ) : (
+                    <div className="list-row-content">{rowContent}</div>
+                  )}
+                  {canManage && (
                     <button
                       type="button"
                       aria-label={`${lease.storedIsActive ? "Deactivate" : "Activate"} lease ${lease.id}`}
@@ -475,7 +525,7 @@ export default function LeasesPage() {
                   <RoleGate allow={["Admin"]}>
                     <button
                       aria-label={`Delete lease ${lease.id}`}
-                      onClick={() => setConfirmId(lease.id)}
+                      onClick={() => setPendingDelete({ kind: "single", id: lease.id })}
                       className="row-action"
                     >
                       Delete
@@ -590,11 +640,11 @@ export default function LeasesPage() {
       </Modal>
 
       <ConfirmDialog
-        open={confirmId !== null}
-        title="Delete lease"
-        message="This lease will be permanently removed. This action cannot be undone."
+        open={pendingDelete !== null}
+        title={`Delete ${pendingLabel}`}
+        message={`${pendingCount} ${pendingLabel} will be permanently removed. This action cannot be undone.`}
         onConfirm={confirmDelete}
-        onCancel={() => setConfirmId(null)}
+        onCancel={() => setPendingDelete(null)}
       />
 
       <RoleGate allow={["Admin", "Manager"]}>

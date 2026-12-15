@@ -176,4 +176,27 @@ describe("DocumentsPage", () => {
     expect(screen.getByLabelText("Terms")).toHaveValue("Default terms.");
     expect(screen.getByLabelText("Manager signature (typed name)")).toHaveValue("admin");
   });
+
+  it("shows a validation error instead of throwing when draft dates are cleared", async () => {
+    stubDocumentsApi([draftAgreement]);
+    const { user } = renderWithProviders(<DocumentsPage />, { auth: authState("Admin") });
+
+    await user.click(await screen.findByRole("button", { name: "Edit agreement 9" }));
+    const startInput = await screen.findByLabelText("Lease start");
+    await user.clear(startInput);
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+
+    expect(await screen.findByText("Lease start and end dates are required.")).toBeInTheDocument();
+  });
+
+  it("renders draft agreements read-only for Staff", async () => {
+    stubDocumentsApi([draftAgreement]);
+    const { user } = renderWithProviders(<DocumentsPage />, { auth: authState("Staff") });
+
+    await user.click(await screen.findByRole("button", { name: "Edit agreement 9" }));
+
+    expect(await screen.findByText("Term")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Lease start")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save draft" })).not.toBeInTheDocument();
+  });
 });

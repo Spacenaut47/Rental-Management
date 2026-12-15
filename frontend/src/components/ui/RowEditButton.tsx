@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 type RowEditButtonProps = {
   label: string;
@@ -7,10 +7,18 @@ type RowEditButtonProps = {
 };
 
 export default function RowEditButton({ label, onClick, children }: RowEditButtonProps) {
+  const contentId = useId();
+
   return (
     <>
-      <button type="button" aria-label={label} onClick={onClick} className="list-row-edit" />
-      <div aria-hidden="true" className="list-row-content">
+      <button
+        type="button"
+        aria-label={label}
+        aria-describedby={contentId}
+        onClick={onClick}
+        className="list-row-edit"
+      />
+      <div id={contentId} className="list-row-content">
         {children}
       </div>
     </>

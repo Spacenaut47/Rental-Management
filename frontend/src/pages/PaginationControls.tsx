@@ -18,6 +18,7 @@ export default function PaginationControls({
   return (
     <div className="mt-4 flex items-center justify-between gap-3">
       <Button
+        type="button"
         variant="secondary"
         aria-label="Previous page"
         disabled={page <= 1}
@@ -29,6 +30,7 @@ export default function PaginationControls({
         Page {page} of {totalPages} · {total} total
       </span>
       <Button
+        type="button"
         variant="secondary"
         aria-label="Next page"
         disabled={page >= totalPages}

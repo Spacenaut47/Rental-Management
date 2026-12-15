@@ -71,13 +71,17 @@ export const documentsApi = baseApi.injectEndpoints({
     }),
     createDocument: build.mutation<LeaseAgreement, LeaseAgreementCreate>({
       query: (body) => ({ url: "/documents", method: "POST", body }),
-      invalidatesTags: [{ type: "Document" as const, id: "LIST" }],
+      invalidatesTags: [
+        { type: "Document" as const, id: "LIST" },
+        { type: "Audit" as const, id: "LIST" },
+      ],
     }),
     updateDocument: build.mutation<LeaseAgreement, { id: number; body: LeaseAgreementUpdate }>({
       query: ({ id, body }) => ({ url: `/documents/${id}`, method: "PUT", body }),
       invalidatesTags: (_result, _error, arg) => [
         { type: "Document" as const, id: arg.id },
         { type: "Document" as const, id: "LIST" },
+        { type: "Audit" as const, id: "LIST" },
       ],
     }),
     issueDocument: build.mutation<LeaseAgreement, { id: number; managerSignerName?: string }>({
@@ -90,6 +94,7 @@ export const documentsApi = baseApi.injectEndpoints({
         { type: "Document" as const, id: arg.id },
         { type: "Document" as const, id: "LIST" },
         { type: "Document" as const, id: "PORTAL" },
+        { type: "Audit" as const, id: "LIST" },
       ],
     }),
     voidDocument: build.mutation<LeaseAgreement, { id: number; reason: string }>({
@@ -102,11 +107,17 @@ export const documentsApi = baseApi.injectEndpoints({
         { type: "Document" as const, id: arg.id },
         { type: "Document" as const, id: "LIST" },
         { type: "Document" as const, id: "PORTAL" },
+        { type: "Audit" as const, id: "LIST" },
       ],
     }),
     renewDocument: build.mutation<LeaseAgreement, number>({
       query: (id) => ({ url: `/documents/${id}/renew`, method: "POST", body: {} }),
-      invalidatesTags: [{ type: "Document" as const, id: "LIST" }],
+      invalidatesTags: (_result, _error, id) => [
+        { type: "Document" as const, id },
+        { type: "Document" as const, id: "LIST" },
+        { type: "Document" as const, id: "PORTAL" },
+        { type: "Audit" as const, id: "LIST" },
+      ],
     }),
   }),
 });

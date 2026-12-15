@@ -43,4 +43,18 @@ describe("Navbar", () => {
     expect(localStorage.getItem("rm_token")).toBeNull();
     expect(screen.getByRole("link", { name: "Login" })).toBeInTheDocument();
   });
+
+  it("opens the mobile navigation drawer for signed-in users", async () => {
+    const { user } = renderWithProviders(<Navbar />, { auth: authState("Admin") });
+
+    await user.click(screen.getByRole("button", { name: "Open navigation menu" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Navigation" });
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Units" })).toHaveAttribute("href", "/units");
+    expect(screen.getByRole("link", { name: "Audit" })).toHaveAttribute("href", "/admin/audit");
+
+    await user.click(screen.getByRole("link", { name: "Units" }));
+    expect(screen.queryByRole("dialog", { name: "Navigation" })).not.toBeInTheDocument();
+  });
 });

@@ -33,18 +33,24 @@ export const tenantsApi = baseApi.injectEndpoints({
     }),
     createTenant: b.mutation<Tenant, TenantCreate>({
       query: (body) => ({ url: "/tenants", method: "POST", body }),
-      invalidatesTags: [{ type: "Tenant", id: "LIST" }],
+      invalidatesTags: [{ type: "Tenant", id: "LIST" }, "Dashboard", { type: "Audit", id: "LIST" }],
     }),
     updateTenant: b.mutation<Tenant, { id: number; body: TenantCreate }>({
       query: ({ id, body }) => ({ url: `/tenants/${id}`, method: "PUT", body }),
       invalidatesTags: (_res, _err, arg) => [
         { type: "Tenant", id: arg.id },
         { type: "Tenant", id: "LIST" },
+        { type: "Audit", id: "LIST" },
       ],
     }),
     deleteTenant: b.mutation<void, number>({
       query: (id) => ({ url: `/tenants/${id}`, method: "DELETE" }),
-      invalidatesTags: [{ type: "Tenant", id: "LIST" }],
+      invalidatesTags: (_res, _err, id) => [
+        { type: "Tenant", id },
+        { type: "Tenant", id: "LIST" },
+        "Dashboard",
+        { type: "Audit", id: "LIST" },
+      ],
     }),
   }),
 });

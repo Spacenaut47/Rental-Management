@@ -36,7 +36,7 @@ test.describe("Maintenance", () => {
     await page.goto("/maintenance");
     const row = page.locator("li", { hasText: requestItem.title });
     await row.getByRole("button", { name: `Mark request ${requestItem.id} resolved` }).click();
-    await expect(page.locator("li", { hasText: requestItem.title })).toContainText("Status 4");
+    await expect(page.locator("li", { hasText: requestItem.title })).toContainText("Resolved");
   });
 
   test("edits a maintenance request from the UI", async ({ page, request }) => {

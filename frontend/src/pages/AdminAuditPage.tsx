@@ -1,6 +1,5 @@
 import { useState } from "react";
 import Button from "../components/ui/Button";
-import BulkActionBar from "../components/ui/BulkActionBar";
 import Modal from "../components/ui/Modal";
 import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
@@ -12,7 +11,6 @@ import { toastAdded } from "../features/toasts/toastSlice";
 import { getErrorMessage } from "../lib/errors";
 import useDownloadCsv from "../hooks/useDownloadCsv";
 import useListState from "../hooks/useListState";
-import { useSelection } from "../hooks/useSelection";
 
 const sortOptions = [
   { value: "atUtc", label: "Created" },
@@ -25,7 +23,7 @@ const defaultSort: SortValue = { sortBy: "atUtc", sortDir: "desc" };
 const pageSize = 20;
 
 type AuditFilters = { entity?: string };
-const defaultFilters: AuditFilters = {};
+const defaultFilters: AuditFilters = { entity: undefined };
 
 export default function AdminAuditPage() {
   const dispatch = useAppDispatch();
@@ -36,11 +34,9 @@ export default function AdminAuditPage() {
   const [draftSort, setDraftSort] = useState<SortValue>({ sortBy, sortDir });
   const [filterOpen, setFilterOpen] = useState(false);
   const { data, isLoading, isError } = useListAuditQuery(listParams);
-  const { selected, toggle, selectAll, clear } = useSelection();
   const downloadCsv = useDownloadCsv();
 
   const entries = data?.items ?? [];
-  const allSelected = entries.length > 0 && entries.every((entry) => selected.has(entry.id));
 
   const openFilter = () => {
     setDraftEntity(filters.entity ?? "");
@@ -92,15 +88,8 @@ export default function AdminAuditPage() {
           }
         />
 
-        <BulkActionBar
-          selectedCount={selected.size}
-          allSelected={allSelected}
-          onToggleAll={() => (allSelected ? clear() : selectAll(entries.map((entry) => entry.id)))}
-          onClear={clear}
-        />
-
         {!data ? (
-          <p className={isError ? "state-error" : "state-loading"}>
+          <p className={isError ? "state-error" : isLoading ? "state-loading" : "state-empty"}>
             {isLoading ? "Loading…" : isError ? "Failed to load audit." : "No audit entries."}
           </p>
         ) : (
@@ -109,7 +98,7 @@ export default function AdminAuditPage() {
               <div className="panel-title">
                 <span>Audit entries</span>
                 <span aria-hidden="true" className="sort-hint text-muted">
-                  Newest first
+                  {sortBy === "atUtc" && sortDir === "desc" ? "Newest first" : "Custom order"}
                 </span>
               </div>
               <div className="border-b border-line px-5 py-3 text-sm text-muted">
@@ -121,13 +110,6 @@ export default function AdminAuditPage() {
                 ) : (
                   entries.map((entry) => (
                     <li key={entry.id} className="list-row">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select audit entry ${entry.id}`}
-                        checked={selected.has(entry.id)}
-                        onChange={() => toggle(entry.id)}
-                        className="shrink-0"
-                      />
                       <div className="min-w-0 flex-1">
                         <div className="row-title">
                           {entry.action} • {entry.entityName}

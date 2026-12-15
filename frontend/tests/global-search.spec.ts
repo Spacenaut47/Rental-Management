@@ -21,7 +21,7 @@ test.describe("Global search", () => {
     await openCommandPalette(page);
 
     const palette = page.getByRole("dialog", { name: "Command palette" });
-    await palette.getByRole("textbox", { name: "Search commands" }).fill(name);
+    await palette.getByRole("combobox", { name: "Search commands" }).fill(name);
     const option = palette.getByRole("option", { name: new RegExp(name) });
     await expect(option).toBeVisible();
     await option.click();

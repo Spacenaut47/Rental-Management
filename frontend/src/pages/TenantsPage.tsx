@@ -11,6 +11,7 @@ import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import RoleGate from "../features/auth/RoleGate";
 import { getErrorMessage } from "../lib/errors";
+import { runBulkDelete } from "../lib/bulk";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 import useDownloadCsv from "../hooks/useDownloadCsv";
 import { useEditParam } from "../hooks/useEditParam";
@@ -103,7 +104,9 @@ function TenantFields({
 
 export default function TenantsPage() {
   const dispatch = useAppDispatch();
-  const canDelete = useAppSelector((state) => state.auth.user?.role === "Admin");
+  const role = useAppSelector((state) => state.auth.user?.role);
+  const canManage = role === "Admin" || role === "Manager";
+  const canDelete = role === "Admin";
   const { page, search, sortBy, sortDir, setPage, applyFilters, clearFilters, listParams } =
     useListState({
       pageSize,
@@ -112,19 +115,23 @@ export default function TenantsPage() {
   const [draftSearch, setDraftSearch] = useState(search);
   const [draftSort, setDraftSort] = useState<SortValue>({ sortBy, sortDir });
   const [filterOpen, setFilterOpen] = useState(false);
-  const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<
+    { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
+  >(null);
   const [editing, setEditing] = useState<Tenant | "new" | null>(null);
   const [form, setForm] = useState<TenantCreate>(emptyForm);
   const [error, setError] = useState("");
 
   const { data, isLoading, isError } = useListTenantsQuery(listParams);
   const { editId, clearEditParam } = useEditParam();
-  const { data: deepLinkTenant } = useGetTenantQuery(editId ?? 0, { skip: editId === null });
+  const { data: deepLinkTenant } = useGetTenantQuery(editId ?? 0, {
+    skip: editId === null || !canManage,
+  });
   const [createTenant, { isLoading: creating }] = useCreateTenantMutation();
   const [updateTenant, { isLoading: updating }] = useUpdateTenantMutation();
   const [deleteTenant] = useDeleteTenantMutation();
   const { dismiss, isDismissed } = useDismissedIds();
-  const { selected, toggle, selectAll, clear } = useSelection();
+  const { selected, toggle, selectAll, clear } = useSelection(JSON.stringify(listParams));
   const downloadCsv = useDownloadCsv();
 
   const tenants = (data?.items ?? []).filter((tenant) => !isDismissed(tenant.id));
@@ -158,6 +165,7 @@ export default function TenantsPage() {
   };
 
   const openEdit = (tenant: Tenant) => {
+    if (!canManage) return;
     const { firstName, lastName, email, phone } = tenant;
     setForm({ firstName, lastName, email, phone: phone ?? "" });
     setError("");
@@ -190,30 +198,36 @@ export default function TenantsPage() {
   };
 
   const confirmDelete = async () => {
-    const id = confirmId;
-    setConfirmId(null);
-    if (id === null) return;
+    const target = pendingDelete;
+    setPendingDelete(null);
+    if (!target) return;
     try {
-      await deleteTenant(id).unwrap();
-      dismiss(id);
-      dispatch(toastAdded("Tenant deleted", "success"));
-    } catch (err) {
-      dispatch(toastAdded(getErrorMessage(err, "Failed to delete tenant."), "error"));
-    }
-  };
+      if (target.kind === "single") {
+        await deleteTenant(target.id).unwrap();
+        dismiss(target.id);
+        dispatch(toastAdded("Tenant deleted", "success"));
+        return;
+      }
 
-  const deleteSelected = async () => {
-    const ids = Array.from(selected);
-    if (ids.length === 0) return;
-    clear();
-    try {
-      await Promise.all(ids.map((id) => deleteTenant(id).unwrap()));
-      ids.forEach(dismiss);
-      dispatch(
-        toastAdded(`${ids.length} ${ids.length === 1 ? "tenant" : "tenants"} deleted`, "success"),
+      const outcome = await runBulkDelete(
+        target.ids,
+        (id) => deleteTenant(id).unwrap(),
+        "tenant",
+        "tenants",
       );
+      outcome.succeeded.forEach(dismiss);
+      clear();
+      dispatch(toastAdded(outcome.message, outcome.severity));
     } catch (err) {
-      dispatch(toastAdded(getErrorMessage(err, "Failed to delete tenants."), "error"));
+      dispatch(
+        toastAdded(
+          getErrorMessage(
+            err,
+            target.kind === "single" ? "Failed to delete tenant." : "Failed to delete tenants.",
+          ),
+          "error",
+        ),
+      );
     }
   };
 
@@ -224,6 +238,9 @@ export default function TenantsPage() {
   };
 
   const allSelected = tenants.length > 0 && tenants.every((tenant) => selected.has(tenant.id));
+  const pendingCount =
+    pendingDelete?.kind === "bulk" ? pendingDelete.ids.length : pendingDelete ? 1 : 0;
+  const pendingLabel = pendingCount === 1 ? "tenant" : "tenants";
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
@@ -231,8 +248,8 @@ export default function TenantsPage() {
         title="Tenants"
         filterLabel="Filter tenants"
         onFilter={openFilter}
-        addLabel="Tenant"
-        onAdd={openCreate}
+        addLabel={canManage ? "Tenant" : undefined}
+        onAdd={canManage ? openCreate : undefined}
         actions={
           <Button
             type="button"
@@ -245,13 +262,17 @@ export default function TenantsPage() {
         }
       />
 
-      <BulkActionBar
-        selectedCount={selected.size}
-        allSelected={allSelected}
-        onToggleAll={() => (allSelected ? clear() : selectAll(tenants.map((tenant) => tenant.id)))}
-        onClear={clear}
-        onDelete={canDelete ? deleteSelected : undefined}
-      />
+      {canDelete ? (
+        <BulkActionBar
+          selectedCount={selected.size}
+          allSelected={allSelected}
+          onToggleAll={() =>
+            allSelected ? clear() : selectAll(tenants.map((tenant) => tenant.id))
+          }
+          onClear={clear}
+          onDelete={() => setPendingDelete({ kind: "bulk", ids: Array.from(selected) })}
+        />
+      ) : null}
 
       <div className="panel">
         <h2 className="panel-title">
@@ -266,37 +287,51 @@ export default function TenantsPage() {
           <p className="state-error">Failed to load tenants.</p>
         ) : (
           <ul className="list">
-            {tenants.map((tenant) => (
-              <li key={tenant.id} className="list-row">
-                <input
-                  type="checkbox"
-                  aria-label={`Select tenant ${tenant.firstName} ${tenant.lastName}`}
-                  checked={selected.has(tenant.id)}
-                  onChange={() => toggle(tenant.id)}
-                  className="shrink-0"
-                />
-                <RowEditButton
-                  label={`Edit tenant ${tenant.firstName} ${tenant.lastName}`}
-                  onClick={() => openEdit(tenant)}
-                >
+            {tenants.map((tenant) => {
+              const rowContent = (
+                <>
                   <span className="row-title block">
                     Tenant #{tenant.id} — {tenant.firstName} {tenant.lastName}
                   </span>
                   <span className="row-meta block">
                     {tenant.email} {tenant.phone ? `• ${tenant.phone}` : ""}
                   </span>
-                </RowEditButton>
-                <RoleGate allow={["Admin"]}>
-                  <button
-                    aria-label={`Delete tenant ${tenant.firstName} ${tenant.lastName}`}
-                    onClick={() => setConfirmId(tenant.id)}
-                    className="row-action"
-                  >
-                    Delete
-                  </button>
-                </RoleGate>
-              </li>
-            ))}
+                </>
+              );
+
+              return (
+                <li key={tenant.id} className="list-row">
+                  {canDelete ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select tenant ${tenant.firstName} ${tenant.lastName}`}
+                      checked={selected.has(tenant.id)}
+                      onChange={() => toggle(tenant.id)}
+                      className="shrink-0"
+                    />
+                  ) : null}
+                  {canManage ? (
+                    <RowEditButton
+                      label={`Edit tenant ${tenant.firstName} ${tenant.lastName}`}
+                      onClick={() => openEdit(tenant)}
+                    >
+                      {rowContent}
+                    </RowEditButton>
+                  ) : (
+                    <div className="list-row-content">{rowContent}</div>
+                  )}
+                  <RoleGate allow={["Admin"]}>
+                    <button
+                      aria-label={`Delete tenant ${tenant.firstName} ${tenant.lastName}`}
+                      onClick={() => setPendingDelete({ kind: "single", id: tenant.id })}
+                      className="row-action"
+                    >
+                      Delete
+                    </button>
+                  </RoleGate>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -342,11 +377,11 @@ export default function TenantsPage() {
       </Modal>
 
       <ConfirmDialog
-        open={confirmId !== null}
-        title="Delete tenant"
-        message="This tenant will be permanently removed. This action cannot be undone."
+        open={pendingDelete !== null}
+        title={`Delete ${pendingLabel}`}
+        message={`${pendingCount} ${pendingLabel} will be permanently removed. This action cannot be undone.`}
         onConfirm={confirmDelete}
-        onCancel={() => setConfirmId(null)}
+        onCancel={() => setPendingDelete(null)}
       />
 
       <RoleGate allow={["Admin", "Manager"]}>

@@ -149,8 +149,12 @@ test.describe("Accessibility", () => {
       1,
     );
     await dialog.locator("#lease-tenant-select").selectOption(String(tenant.id));
-    await dialog.locator("#lease-start").fill(new Date(Date.now() + 7 * 86_400_000).toISOString());
-    await dialog.locator("#lease-end").fill(new Date(Date.now() - 7 * 86_400_000).toISOString());
+    await dialog
+      .locator("#lease-start")
+      .fill(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
+    await dialog
+      .locator("#lease-end")
+      .fill(new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10));
     await dialog.getByRole("button", { name: "Create Lease" }).click();
     await expect(dialog.getByRole("alert")).toContainText("Start must be before End.");
     await expectNoSeriousViolations(page, "Create lease dialog with a validation error");
@@ -272,7 +276,7 @@ test.describe("Accessibility", () => {
     await uiLogin(page);
     await openCommandPalette(page);
 
-    const search = page.getByRole("textbox", { name: "Search commands" });
+    const search = page.getByRole("combobox", { name: "Search commands" });
     await expect(search).toBeFocused();
     await search.fill("audit");
     await expect(page.getByRole("option", { name: /Audit/ })).toBeVisible();

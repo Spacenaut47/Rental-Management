@@ -17,41 +17,45 @@ const isAuthUser = (value: unknown): value is AuthUser => {
 
 export const saveAuth = (token: string, user: unknown) => {
   try {
-    if (user && typeof user === "object") {
-      const stored = user as Record<string, unknown>;
-      const normalized = { ...stored, role: normalizeRole(stored.role) };
-      localStorage.setItem(TOKEN_KEY, token);
-      localStorage.setItem(USER_KEY, JSON.stringify(normalized));
-      return;
-    }
+    const stored =
+      user && typeof user === "object"
+        ? { ...(user as Record<string, unknown>), role: normalizeRole((user as AuthUser).role) }
+        : user;
+    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(USER_KEY, JSON.stringify(stored));
   } catch (err) {
-    // fallthrough to raw storage
-    console.warn("saveAuth: failed to normalize user role", err);
-  }
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
-};
-
-export const loadAuth = (): { token: string | null; user: AuthUser | null } => {
-  const token = localStorage.getItem(TOKEN_KEY);
-  const raw = localStorage.getItem(USER_KEY);
-  try {
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    if (isAuthUser(parsed)) {
-      return {
-        token,
-        user: { ...parsed, role: normalizeRole(parsed.role) },
-      };
-    }
-    return { token, user: null };
-  } catch (err) {
-    console.warn("loadAuth: corrupted user JSON in localStorage — clearing it", err);
-    localStorage.removeItem(USER_KEY);
-    return { token, user: null };
+    // Storage can be unavailable or full; the session simply will not persist.
+    console.warn("saveAuth: failed to persist credentials", err);
   }
 };
 
 export const clearAuth = () => {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+  } catch (err) {
+    console.warn("clearAuth: failed to clear stored credentials", err);
+  }
+};
+
+/**
+ * Restores the persisted session. A token without a valid user (or the other
+ * way round) is treated as signed out so the UI never ends up half
+ * authenticated, and the unusable leftovers are cleared.
+ */
+export const loadAuth = (): { token: string | null; user: AuthUser | null } => {
+  try {
+    const token = localStorage.getItem(TOKEN_KEY);
+    const raw = localStorage.getItem(USER_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (token && isAuthUser(parsed)) {
+      return { token, user: { ...parsed, role: normalizeRole(parsed.role) } };
+    }
+    if (token || raw) clearAuth();
+    return { token: null, user: null };
+  } catch (err) {
+    console.warn("loadAuth: unreadable stored session — clearing it", err);
+    clearAuth();
+    return { token: null, user: null };
+  }
 };

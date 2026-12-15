@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import AuthShell from "../../components/layout/AuthShell";
 import Button from "../../components/ui/Button";
 import { getErrorMessage } from "../../lib/errors";
+import { PASSWORD_REQUIREMENTS_HINT, validatePassword } from "../../lib/password";
 import { useResetPasswordMutation } from "../../services/endpoints/authApi";
 
 export default function ResetPasswordPage() {
@@ -11,21 +12,17 @@ export default function ResetPasswordPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [resetPassword, { isLoading, error }] = useResetPasswordMutation();
 
-  const clientIssues = useMemo(() => {
-    const issues: string[] = [];
-    if (newPassword.length < 8) issues.push("Password must be at least 8 characters.");
-    if (!/[A-Z]/.test(newPassword)) issues.push("Password needs an uppercase letter.");
-    if (!/[a-z]/.test(newPassword)) issues.push("Password needs a lowercase letter.");
-    if (!/[0-9]/.test(newPassword)) issues.push("Password needs a digit.");
-    if (!/[^a-zA-Z0-9]/.test(newPassword)) issues.push("Password needs a special character.");
-    if (confirmPassword !== newPassword) issues.push("Passwords do not match.");
-    return issues;
-  }, [confirmPassword, newPassword]);
+  const clientIssues = useMemo(
+    () => validatePassword(newPassword, confirmPassword),
+    [confirmPassword, newPassword],
+  );
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    setAttemptedSubmit(true);
     if (!token || clientIssues.length) return;
 
     try {
@@ -113,11 +110,9 @@ export default function ResetPasswordPage() {
           />
         </div>
 
-        <p className="text-xs text-muted">
-          Use at least 8 characters with uppercase, lowercase, a digit, and a special character.
-        </p>
+        <p className="text-xs text-muted">{PASSWORD_REQUIREMENTS_HINT}</p>
 
-        {clientIssues.length > 0 && (newPassword || confirmPassword) ? (
+        {clientIssues.length > 0 && (attemptedSubmit || newPassword || confirmPassword) ? (
           <div className="rounded-lg border border-warning-line bg-warning-soft px-3 py-2 text-sm text-warning-dark">
             {clientIssues.map((message) => (
               <div key={message}>{message}</div>
