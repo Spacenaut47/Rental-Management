@@ -1,12 +1,10 @@
 node_modules
 dist
 coverage
-storybook-static
 test-results
 playwright-report
 TestResults
 .netlify
-.storybook-out
 *.log
 *.tsbuildinfo
 .env

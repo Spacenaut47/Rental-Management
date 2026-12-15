@@ -74,8 +74,6 @@ pnpm-lock.yaml
 *.tgz
 .npm
 .node_repl_history
-storybook-static/
-.storybook-out
 playwright-report/
 blob-report/
 test-results/

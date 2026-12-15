@@ -13,7 +13,6 @@ paths-ignore:
   - "**/bin/**"
   - "**/obj/**"
   - "frontend/dist/**"
-  - "frontend/storybook-static/**"
   - "frontend/coverage/**"
   - "frontend/test-results/**"
   - "frontend/playwright-report/**"

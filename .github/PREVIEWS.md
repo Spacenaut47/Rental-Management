@@ -1,29 +1,26 @@
 # Pull-request previews
 
-The Preview workflow builds the frontend and Storybook for same-repository pull
-requests and deploys them to dedicated Netlify preview sites. It posts one
-sticky comment on the pull request with both URLs and updates that comment on
+The Preview workflow builds the frontend for same-repository pull
+requests and deploys it to a dedicated Netlify preview site. It posts one
+sticky comment on the pull request with the preview URL and updates that comment on
 each preview run.
 
 ## What is deployed
 
-| Surface   | Source                      | Preview URL pattern                                 |
-| --------- | --------------------------- | --------------------------------------------------- |
-| Frontend  | `frontend/dist`             | `https://pr-<number>--<frontend-site>.netlify.app`  |
-| Storybook | `frontend/storybook-static` | `https://pr-<number>--<storybook-site>.netlify.app` |
+| Surface  | Source          | Preview URL pattern                                |
+| -------- | --------------- | -------------------------------------------------- |
+| Frontend | `frontend/dist` | `https://pr-<number>--<frontend-site>.netlify.app` |
 
 The frontend preview is a static build using the default same-origin `/api`
-base, and the preview sites do not proxy `/api` to the Railway API. API-backed
+base, and the preview site does not proxy `/api` to the Railway API. API-backed
 flows such as sign-in and data management are therefore unavailable in the
-preview. Use the Storybook preview for component review and interaction checks.
-The workflow verifies both preview URLs return a successful HTTP response before
+preview. The workflow verifies the preview URL returns a successful HTTP response before
 it updates the pull-request comment.
 
-Both preview sites use the root `netlify.toml`, so its SPA fallback, cache
+The preview site uses the root `netlify.toml`, so its SPA fallback, cache
 headers, and baseline security headers apply to previews as well. A full
-resource-loading CSP and cross-origin frame blocking remain Docker-only because
-Storybook needs inline scripts and same-origin framing. The shared configuration
-still blocks external framing.
+resource-loading CSP and cross-origin frame blocking remain Docker-only, while
+the shared configuration still blocks external framing.
 
 ## Triggers and scope
 
@@ -40,24 +37,22 @@ still blocks external framing.
 
 ## Configuration
 
-Create two Netlify sites that are separate from the production sites. They do
+Create a Netlify preview site separate from the production site. It does
 not need a Git connection; the workflow deploys static output with the Netlify
 CLI.
 
-Add these repository Actions variables:
+Add this repository Actions variable:
 
 - `NETLIFY_PREVIEW_SITE_ID` — frontend preview site ID.
-- `NETLIFY_STORYBOOK_PREVIEW_SITE_ID` — Storybook preview site ID.
 
 Netlify personal access tokens inherit access to every team the account can
 access, so a preview token is only isolated when it belongs to a separate
-Netlify account that can access only the preview sites. Add that token as
+Netlify account that can access only the preview site. Add that token as
 `NETLIFY_PREVIEW_AUTH_TOKEN`. If it is not set, the workflow falls back to the
-existing `NETLIFY_AUTH_TOKEN`. Never point the preview variables at
-`NETLIFY_SITE_ID` or `NETLIFY_STORYBOOK_SITE_ID`; release deployments own those
-production sites.
+existing `NETLIFY_AUTH_TOKEN`. Never point the preview variable at
+`NETLIFY_SITE_ID`; release deployments own that production site.
 
-If either preview variable is missing, the Preview workflow records a notice
+If the preview variable is missing, the Preview workflow records a notice
 and skips the deployment instead of failing the pull request.
 
 ## Security

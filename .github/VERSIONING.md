@@ -32,9 +32,9 @@ on every merge.
 
 1. A merge to `main` starts **CI**. CI runs the full validation suite, builds
    the production frontend with `VITE_API_BASE` derived from the
-   `RAILWAY_API_URL` repository variable, builds Storybook, publishes API and
+   `RAILWAY_API_URL` repository variable, publishes API and
    frontend images tagged `sha-<commit>`, scans those published image digests,
-   and uploads the `frontend-dist`, `storybook-static`, `backend-publish`, and
+   and uploads the `frontend-dist`, `backend-publish`, and
    `release-metadata` artifacts.
 2. Artifacts from main CI runs are retained for 30 days. Create the release tag
    while the matching CI artifacts are available.
@@ -43,7 +43,7 @@ on every merge.
    for the tagged commit, waiting if CI is still running, and downloads that
    run's artifacts.
 4. Release promotes the exact CI image digests to `vX.Y.Z` and, for stable
-   releases, `latest`. It deploys the frontend and Storybook to Netlify and,
+   releases, `latest`. It deploys the frontend to Netlify and,
    for stable releases, redeploys the API to Railway from public GHCR
    `latest`. Finally it creates the GitHub Release with categorized notes.
 5. If no successful CI push run exists for the tagged commit, or the CI
@@ -66,7 +66,7 @@ on every merge.
 5. Confirm the GitHub Release points to the intended commit and is marked
    stable or pre-release as appropriate. Pre-releases publish only the
    versioned image tag; they do not move `latest` or redeploy the Railway API.
-   The Netlify frontend and Storybook deployment is part of the release
+   The Netlify frontend deployment is part of the release
    workflow for both stable and pre-release tags.
 
 Example:
@@ -84,13 +84,12 @@ Replace `X.Y.Z` with the next version selected using the policy above.
 
 The release workflow requires these repository Actions secrets:
 
-- `NETLIFY_AUTH_TOKEN` - deploys the production frontend and Storybook sites.
+- `NETLIFY_AUTH_TOKEN` - deploys the production frontend site.
 - `RAILWAY_TOKEN` - project token used to redeploy the API service.
 
 These repository Actions variables are required:
 
 - `NETLIFY_SITE_ID`
-- `NETLIFY_STORYBOOK_SITE_ID`
 - `RAILWAY_API_URL` - API origin, without an `/api` suffix. CI bakes
   `<origin>/api` into the production frontend.
 - `RAILWAY_SERVICE` - Railway service name, currently `Rental-Management`.
@@ -111,8 +110,8 @@ tag. If the previous digest is not recorded, inspect the previous `vX.Y.Z` image
 in GHCR and use its digest.
 
 Pull-request previews are separate from release deployments. They use the
-`NETLIFY_PREVIEW_SITE_ID` and `NETLIFY_STORYBOOK_PREVIEW_SITE_ID` repository
-variables and never target the production site IDs. See
+`NETLIFY_PREVIEW_SITE_ID` repository
+variable and never target the production site ID. See
 [PREVIEWS.md](PREVIEWS.md) for setup, security, and cleanup.
 
 GitHub generates the release notes using `.github/release.yml`, grouping merged

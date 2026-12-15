@@ -91,14 +91,13 @@ jobs:
         id: check
         env:
           FRONTEND_SITE_ID: ${{ vars.NETLIFY_PREVIEW_SITE_ID }}
-          STORYBOOK_SITE_ID: ${{ vars.NETLIFY_STORYBOOK_PREVIEW_SITE_ID }}
         run: |
-          if [[ -n "$FRONTEND_SITE_ID" && -n "$STORYBOOK_SITE_ID" ]]; then
+          if [[ -n "$FRONTEND_SITE_ID" ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            message="Preview deployments are not configured. Add NETLIFY_PREVIEW_SITE_ID and "
-            message+="NETLIFY_STORYBOOK_PREVIEW_SITE_ID repository variables; see .github/PREVIEWS.md."
+            message="Preview deployments are not configured. Add the NETLIFY_PREVIEW_SITE_ID "
+            message+="repository variable; see .github/PREVIEWS.md."
             echo "::notice::${message}"
           fi
 
@@ -145,9 +144,6 @@ jobs:
             Permissions-Policy: camera=(), microphone=(), geolocation=()
           EOF
 
-      - name: Build Storybook
-        run: npm --prefix frontend run build:storybook
-
       - name: Deploy frontend preview
         id: frontend
         uses: ./.github/actions/deploy-netlify
@@ -159,24 +155,12 @@ jobs:
           prod: "false"
           alias: pr-${{ needs.configuration.outputs.pr_number }}
 
-      - name: Deploy Storybook preview
-        id: storybook
-        uses: ./.github/actions/deploy-netlify
-        with:
-          auth_token: ${{ secrets.NETLIFY_PREVIEW_AUTH_TOKEN || secrets.NETLIFY_AUTH_TOKEN }}
-          site_id: ${{ vars.NETLIFY_STORYBOOK_PREVIEW_SITE_ID }}
-          directory: frontend/storybook-static
-          message: "PR #${{ needs.configuration.outputs.pr_number }} Storybook preview (${{ needs.configuration.outputs.short_sha }})"
-          prod: "false"
-          alias: pr-${{ needs.configuration.outputs.pr_number }}
-
       - name: Verify preview URLs
         env:
           FRONTEND_PREVIEW_URL: ${{ steps.frontend.outputs.url }}
-          STORYBOOK_PREVIEW_URL: ${{ steps.storybook.outputs.url }}
         run: |
           set -euo pipefail
-          for url in "$FRONTEND_PREVIEW_URL" "$STORYBOOK_PREVIEW_URL"; do
+          for url in "$FRONTEND_PREVIEW_URL"; do
             echo "Checking ${url}"
             if ! status="$(curl --fail --silent --show-error --location \
               --retry 5 --retry-delay 5 --retry-all-errors \
@@ -194,7 +178,6 @@ jobs:
         uses: actions/github-script@v9
         env:
           FRONTEND_PREVIEW_URL: ${{ steps.frontend.outputs.url }}
-          STORYBOOK_PREVIEW_URL: ${{ steps.storybook.outputs.url }}
           HEAD_SHA: ${{ needs.configuration.outputs.head_sha }}
           PR_NUMBER: ${{ needs.configuration.outputs.pr_number }}
         with:
@@ -207,10 +190,9 @@ jobs:
               '| Surface | Preview |',
               '| --- | --- |',
               `| Frontend | [Open frontend preview](${process.env.FRONTEND_PREVIEW_URL}) |`,
-              `| Storybook | [Open Storybook preview](${process.env.STORYBOOK_PREVIEW_URL}) |`,
               '',
               `Built from \`${process.env.HEAD_SHA.slice(0, 7)}\`. The frontend preview is a static production build; ` +
-                'API-backed flows are unavailable. Storybook is the interactive review surface.',
+                'API-backed flows are unavailable.',
               '',
               'Previews are replaced on each run and removed when the pull request closes. ' +
                 'They are public; do not include sensitive data.',

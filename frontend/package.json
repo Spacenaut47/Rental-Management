@@ -27,10 +27,8 @@
     "test:headed": "playwright test --headed",
     "check:api": "node scripts/check-api.mjs",
     "generate:api": "node -e \"const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{execSync}=require('node:child_process');const out=fs.mkdtempSync(path.join(os.tmpdir(),'hey-api-'));try{execSync('npx openapi-ts --input http://127.0.0.1:5180/openapi/v1.json --output '+JSON.stringify(out)+' --silent',{stdio:'inherit'});fs.copyFileSync(path.join(out,'types.gen.ts'),'src/types/api.generated.ts')}finally{fs.rmSync(out,{recursive:true,force:true})}\"",
-    "storybook": "storybook dev -p 6006",
-    "build:storybook": "storybook build",
     "test:coverage": "vitest run --coverage",
-    "check": "npm run format:check && npm run format:dotnet:check && npm run lint && npm run build && npm run test:unit && npm run build:storybook"
+    "check": "npm run format:check && npm run format:dotnet:check && npm run lint && npm run build && npm run test:unit"
   },
   "description": "Modern React + TypeScript + Vite frontend for the Rental Management app",
   "keywords": [
@@ -58,8 +56,6 @@
     "@eslint/js": "^10.0.1",
     "@hey-api/openapi-ts": "^0.99.0",
     "@playwright/test": "^1.66.0",
-    "@storybook/addon-a11y": "^11.0.3",
-    "@storybook/react-vite": "^11.0.3",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
@@ -77,7 +73,6 @@
     "globals": "^17.15.0",
     "jsdom": "^31.2.0",
     "prettier": "^3.10.2",
-    "storybook": "^11.0.2",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0",

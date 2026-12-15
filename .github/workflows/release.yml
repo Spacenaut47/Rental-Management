@@ -150,7 +150,7 @@ jobs:
           artifacts="$(gh api --paginate \
             "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts" \
             --jq '.artifacts[] | select(.expired == false) | .name')"
-          for required in frontend-dist storybook-static release-metadata; do
+          for required in frontend-dist release-metadata; do
             if ! grep -qx "$required" <<< "$artifacts"; then
               echo "::error::CI run ${run_id} is missing the ${required} artifact."
               exit 1
@@ -271,7 +271,7 @@ jobs:
       RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
 
   deploy-frontend:
-    name: Deploy frontend and Storybook to Netlify
+    name: Deploy frontend to Netlify
     needs: [verify-release-tag, resolve-ci]
     if: ${{ needs.verify-release-tag.outputs.prerelease != 'true' }}
     environment: production
@@ -297,18 +297,9 @@ jobs:
           run-id: ${{ needs.resolve-ci.outputs.run_id }}
           github-token: ${{ github.token }}
 
-      - name: Download Storybook build from CI
-        uses: actions/download-artifact@v8
-        with:
-          name: storybook-static
-          path: frontend/storybook-static
-          run-id: ${{ needs.resolve-ci.outputs.run_id }}
-          github-token: ${{ github.token }}
-
       - name: Verify downloaded builds
         run: |
           test -f frontend/dist/index.html
-          test -f frontend/storybook-static/index.html
 
       - name: Deploy frontend
         id: frontend
@@ -320,23 +311,12 @@ jobs:
           message: Release ${{ github.ref_name }}
           prod: "true"
 
-      - name: Deploy Storybook
-        id: storybook
-        uses: ./.github/actions/deploy-netlify
-        with:
-          auth_token: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          site_id: ${{ vars.NETLIFY_STORYBOOK_SITE_ID }}
-          directory: frontend/storybook-static
-          message: Release ${{ github.ref_name }}
-          prod: "true"
-
       - name: Verify production deployments
         env:
           FRONTEND_URL: ${{ steps.frontend.outputs.url }}
-          STORYBOOK_URL: ${{ steps.storybook.outputs.url }}
         run: |
           set -euo pipefail
-          for url in "$FRONTEND_URL" "$STORYBOOK_URL"; do
+          for url in "$FRONTEND_URL"; do
             echo "Checking ${url}"
             if ! status="$(curl --fail --silent --show-error --location \
               --retry 5 --retry-delay 5 --retry-all-errors \

@@ -236,23 +236,11 @@ jobs:
         working-directory: frontend
         run: npm run test:coverage
 
-      - name: Storybook
-        working-directory: frontend
-        run: npm run build:storybook
-
       - name: Upload frontend artifact
         uses: actions/upload-artifact@v7
         with:
           name: frontend-dist
           path: frontend/dist
-          retention-days: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 30 || 7 }}
-          if-no-files-found: error
-
-      - name: Upload Storybook artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: storybook-static
-          path: frontend/storybook-static
           retention-days: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 30 || 7 }}
           if-no-files-found: error
 

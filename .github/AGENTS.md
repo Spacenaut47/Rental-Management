@@ -21,8 +21,6 @@ user's request first, preserve unrelated work, and keep each change focused.
   components, and utilities.
 - `frontend/src/types/api.generated.ts` — generated client types from the API
   OpenAPI document.
-- `frontend/src/stories` — Storybook stories; `frontend/.storybook` contains
-  Storybook configuration.
 - `frontend/tests` — Playwright end-to-end, accessibility, and visual specs.
 - `frontend/src/**/*.test.*` — Vitest unit tests.
 - `docs/tenant-portal.md` — tenant invitation operations, email and
@@ -46,7 +44,7 @@ user's request first, preserve unrelated work, and keep each change focused.
   GHCR `latest`; called by the release workflow for stable tags and runnable
   manually.
 - `.github/workflows/preview.yml` and `preview-cleanup.yml` — per-pull-request
-  frontend and Storybook previews on dedicated Netlify sites, plus cleanup
+  frontend previews on a dedicated Netlify site, plus cleanup
   when a pull request closes.
 - `.github/SECURITY.md`, `CONTRIBUTING.md`, `ACCESSIBILITY.md`, `PREVIEWS.md`,
   `RAILWAY.md`, and `VERSIONING.md` — repository policies, deployment setup,
@@ -95,7 +93,7 @@ user's request first, preserve unrelated work, and keep each change focused.
 - Keep CORS origins, JWT signing keys, forwarded-header trust, database
   permissions, and transport security explicit for production deployments.
 - The release workflow is build-once: CI on `main` builds the production
-  frontend and Storybook, publishes `sha-<commit>` API/frontend images to public
+  frontend, publishes `sha-<commit>` API/frontend images to public
   GHCR, scans the digests, and stores release metadata. Release tags reuse that
   CI run, promote the same image digests to `v*`/`latest`, deploy the CI-built
   Netlify artifacts, redeploy stable releases to Railway from public GHCR
@@ -107,8 +105,8 @@ user's request first, preserve unrelated work, and keep each change focused.
   otherwise falls back to a same-origin `/api` proxy. Main CI requires
   `RAILWAY_API_URL` so the uploaded release artifact is production-ready.
 - Pull-request previews run only for same-repository pull requests, use the
-  dedicated `NETLIFY_PREVIEW_SITE_ID` and `NETLIFY_STORYBOOK_PREVIEW_SITE_ID`
-  variables, and never target the production Netlify sites. Preview sites are
+  dedicated `NETLIFY_PREVIEW_SITE_ID`
+  variable, and never target the production Netlify site. Preview sites are
   public; do not expose secrets, production data, or personal information.
   See `PREVIEWS.md`.
 - The API Dockerfile uses the repository root as its build context. If shared
@@ -134,8 +132,8 @@ npm run test:coverage
 npm run check:api
 ```
 
-`npm run check` covers formatting, .NET formatting, lint, frontend build, unit
-tests, and the Storybook build. Coverage and API drift are separate checks.
+`npm run check` covers formatting, .NET formatting, lint, frontend build, and unit
+tests. Coverage and API drift are separate checks.
 `npm run check:api` starts the local backend when it is not already reachable.
 Use the narrowest checks that cover the change, then run broader checks when
 the change or a failure warrants them.

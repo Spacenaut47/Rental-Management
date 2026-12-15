@@ -12,7 +12,6 @@ npm run vite       # Vite only
 npm run build      # type-check and production build
 npm run lint
 npm run test:unit  # Vitest + Testing Library
-npm run build:storybook
 ```
 
 Vite listens on `http://127.0.0.1:5173` and proxies `/api` to `http://127.0.0.1:5180`.
@@ -36,14 +35,9 @@ pull requests. Do not run Playwright locally; review the pull request checks
 and uploaded artifacts instead.
 
 Same-repository pull requests that change frontend files get a sticky comment
-with frontend and Storybook preview URLs. The frontend preview is a static
+with the frontend preview URL. The frontend preview is a static
 build, so API-backed flows are unavailable. See `../.github/PREVIEWS.md` for
 setup, security, and cleanup.
-
-To run Storybook locally, use `npm run storybook` and open
-`http://127.0.0.1:6006`. The Release workflow deploys the CI-built Storybook
-artifact to a separate Netlify site, and pull requests get Storybook previews on
-a separate preview site.
 
 ## Layout
 
