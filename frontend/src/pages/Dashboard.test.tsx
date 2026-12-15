@@ -125,4 +125,40 @@ describe("Dashboard", () => {
       await screen.findByText("$14,459.75 collected · New revenue vs previous period"),
     ).toBeInTheDocument();
   });
+
+  it("formats the payments received tile as currency", async () => {
+    stubDashboard();
+    renderWithProviders(<Dashboard />);
+
+    expect(await screen.findByText("$4,500.00")).toBeInTheDocument();
+  });
+
+  it("shows an error with a retry button when the workspace summary fails", async () => {
+    // No summary fixture: the stub answers 404 for that endpoint.
+    stubApi({ "/api/dashboard/analytics": analytics });
+    renderWithProviders(<Dashboard />);
+
+    expect(
+      await screen.findByText("The workspace summary could not be loaded."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry loading summary" })).toBeInTheDocument();
+    expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
+  });
+
+  it("shows a retry for revenue analytics instead of loading forever when they fail", async () => {
+    stubDashboard(null);
+    renderWithProviders(<Dashboard />);
+
+    expect(
+      await screen.findByRole("button", { name: "Retry revenue analytics" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Loading revenue trend…")).not.toBeInTheDocument();
+  });
+
+  it("shows an empty state when there is no revenue in the period", async () => {
+    stubDashboard({ ...analytics, revenueTrend: [] });
+    renderWithProviders(<Dashboard />);
+
+    expect(await screen.findByText("No revenue data for this period.")).toBeInTheDocument();
+  });
 });

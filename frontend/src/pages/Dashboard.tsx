@@ -86,7 +86,11 @@ function RevenueChart({ points }: { points: number[] }) {
 
 export default function Dashboard() {
   const [days, setDays] = useState(30);
-  const { data: summary } = useGetDashboardSummaryQuery();
+  const {
+    data: summary,
+    isError: summaryError,
+    refetch: refetchSummary,
+  } = useGetDashboardSummaryQuery();
   const {
     data: analytics,
     isLoading: analyticsLoading,
@@ -94,44 +98,46 @@ export default function Dashboard() {
     refetch: refetchAnalytics,
   } = useGetDashboardAnalyticsQuery(days);
 
+  const pendingHint = (loaded: string) =>
+    summary ? loaded : summaryError ? "Unavailable" : "Loading…";
+
   const stats = [
     {
       label: "Properties",
       value: summary?.properties,
-      hint: summary ? "Managed locations" : "Loading…",
+      hint: pendingHint("Managed locations"),
       icon: Building2,
     },
     {
       label: "Tenants",
       value: summary?.tenants,
-      hint: summary ? "Registered people" : "Loading…",
+      hint: pendingHint("Registered people"),
       icon: Users,
     },
     {
       label: "Occupied units",
       value: summary?.occupiedUnits,
-      hint: summary ? `${summary.units} total units` : "Loading…",
+      hint: pendingHint(`${summary?.units} total units`),
       icon: DoorOpen,
     },
     {
       label: "Active leases",
       value: summary?.activeLeases,
-      hint: summary ? "Current agreements" : "Loading…",
+      hint: pendingHint("Current agreements"),
       icon: FileText,
     },
     {
       label: "Open maintenance",
       value: summary?.openMaintenance,
-      hint: summary ? "Requests still open" : "Loading…",
+      hint: pendingHint("Requests still open"),
       icon: Wrench,
     },
     {
       label: "Payments received",
       value: summary ? Number(summary.totalPayments) : undefined,
-      hint: summary
-        ? `${formatWholeCurrency(Number(summary.monthlyRent))} monthly rent`
-        : "Loading…",
+      hint: pendingHint(`${formatWholeCurrency(Number(summary?.monthlyRent))} monthly rent`),
       icon: CircleDollarSign,
+      format: formatCurrency,
     },
   ];
 
@@ -158,6 +164,20 @@ export default function Dashboard() {
         </span>
       </div>
 
+      {summaryError ? (
+        <div role="alert" className="panel mb-4 flex flex-wrap items-center gap-3 p-4">
+          <p className="text-sm text-danger-dark">The workspace summary could not be loaded.</p>
+          <Button
+            type="button"
+            variant="secondary"
+            aria-label="Retry loading summary"
+            onClick={() => void refetchSummary()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : null}
+
       <section
         aria-label="Workspace summary"
         className="grid animate-rise gap-4 sm:grid-cols-2 xl:grid-cols-4"
@@ -179,7 +199,9 @@ export default function Dashboard() {
             <p className="mt-1 text-sm text-muted">
               {analytics
                 ? `${formatCurrency(analytics.collected)} collected · ${revenueChange}`
-                : "Loading analytics…"}
+                : analyticsError
+                  ? "Revenue analytics could not be loaded."
+                  : "Loading analytics…"}
             </p>
           </div>
           <div className="field">
@@ -225,6 +247,23 @@ export default function Dashboard() {
               <RevenueChart points={analytics.revenueTrend.map((point) => Number(point.amount))} />
             </div>
           </>
+        ) : analyticsError ? (
+          <div className="p-5">
+            <p role="alert" className="text-sm text-danger-dark">
+              Revenue analytics could not be loaded.
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              className="mt-3"
+              aria-label="Retry revenue analytics"
+              onClick={() => void refetchAnalytics()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : analytics ? (
+          <p className="state-empty">No revenue data for this period.</p>
         ) : (
           <p className="state-loading">Loading revenue trend…</p>
         )}
@@ -270,7 +309,7 @@ export default function Dashboard() {
             ))}
           </ul>
         ) : (
-          <p className="state-loading">No maintenance requests yet</p>
+          <p className="state-empty">No maintenance requests yet</p>
         )}
       </section>
 
