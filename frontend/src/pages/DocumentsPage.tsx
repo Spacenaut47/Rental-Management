@@ -2,9 +2,11 @@ import { useState } from "react";
 import Button from "../components/ui/Button";
 import RoleGate from "../features/auth/RoleGate";
 import { useAppSelector } from "../app/hooks";
+import useAuthHttp from "../hooks/useAuthHttp";
 import { getErrorMessage } from "../lib/errors";
-import { API_BASE } from "../lib/constants";
 import { formatCurrency } from "../lib/currency";
+import { formatUtcDate } from "../lib/dates";
+import { agreementStatusLabel } from "../lib/labels";
 import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
 import { useListLeasesQuery } from "../services/endpoints/leasesApi";
 import {
@@ -18,18 +20,6 @@ import {
   type LeaseAgreement,
 } from "../services/endpoints/documentsApi";
 import PaginationControls from "./PaginationControls";
-
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : dateFormatter.format(date);
-}
 
 const statusStyles: Record<string, string> = {
   Draft: "bg-surface-muted text-muted",
@@ -63,8 +53,10 @@ function toLocalInput(iso: string) {
   );
 }
 
-function fromLocalInput(value: string) {
-  return new Date(value).toISOString();
+function fromLocalInput(value: string): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 function formFromAgreement(agreement: LeaseAgreement): DraftForm {
@@ -79,8 +71,10 @@ function formFromAgreement(agreement: LeaseAgreement): DraftForm {
 }
 
 export default function DocumentsPage() {
-  const token = useAppSelector((state) => state.auth.token);
+  const role = useAppSelector((state) => state.auth.user?.role);
+  const canManage = role === "Admin" || role === "Manager";
   const currentUsername = useAppSelector((state) => state.auth.user?.username ?? "");
+  const http = useAuthHttp();
 
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -95,6 +89,7 @@ export default function DocumentsPage() {
   const [voidReason, setVoidReason] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [form, setForm] = useState<DraftForm | null>(null);
 
   const documents = useListDocumentsQuery({
@@ -116,7 +111,8 @@ export default function DocumentsPage() {
 
   const openAgreement = (agreement: LeaseAgreement) => {
     setSelectedId(agreement.id);
-    setForm(agreement.status === "Draft" ? formFromAgreement(agreement) : null);
+    setFormError(null);
+    setForm(canManage && agreement.status === "Draft" ? formFromAgreement(agreement) : null);
   };
 
   const mutationError =
@@ -130,14 +126,11 @@ export default function DocumentsPage() {
   const openPdf = async (id: number, mode: "download" | "preview") => {
     setPdfError(null);
     try {
-      const response = await fetch(`${API_BASE}/documents/${id}/pdf`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      if (!response.ok) throw new Error("The PDF could not be loaded.");
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
+      const response = await http<Blob>({ url: `/documents/${id}/pdf`, responseType: "blob" });
+      const url = URL.createObjectURL(response.data);
       if (mode === "preview") {
-        window.open(url, "_blank");
+        window.open(url, "_blank", "noopener,noreferrer");
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
       } else {
         const link = document.createElement("a");
         link.href = url;
@@ -145,7 +138,7 @@ export default function DocumentsPage() {
         document.body.append(link);
         link.click();
         link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 0);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
     } catch {
       setPdfError("The PDF could not be loaded. Please try again.");
@@ -170,12 +163,19 @@ export default function DocumentsPage() {
   const saveDraft = async () => {
     if (!selected.data || !form) return;
     setNotice(null);
+    setFormError(null);
+    const startDateUtc = fromLocalInput(form.startDateUtc);
+    const endDateUtc = fromLocalInput(form.endDateUtc);
+    if (!startDateUtc || !endDateUtc) {
+      setFormError("Lease start and end dates are required.");
+      return;
+    }
     try {
       const updated = await updateDocument({
         id: selected.data.id,
         body: {
-          startDateUtc: fromLocalInput(form.startDateUtc),
-          endDateUtc: fromLocalInput(form.endDateUtc),
+          startDateUtc,
+          endDateUtc,
           monthlyRent: Number(form.monthlyRent),
           securityDeposit: Number(form.securityDeposit),
           paymentDueDay: Number(form.paymentDueDay),
@@ -441,7 +441,7 @@ export default function DocumentsPage() {
                         </span>
                       </td>
                       <td className="py-2 pr-4">{formatCurrency(agreement.monthlyRent)}</td>
-                      <td className="py-2 pr-4">{formatDate(agreement.createdAtUtc)}</td>
+                      <td className="py-2 pr-4">{formatUtcDate(agreement.createdAtUtc)}</td>
                       <td className="py-2">
                         <div className="flex flex-wrap gap-2">
                           <Button
@@ -549,17 +549,22 @@ export default function DocumentsPage() {
         <section className="panel mt-6" aria-labelledby="document-editor-title">
           <h2 id="document-editor-title" className="panel-title">
             Agreement #{selected.data.id} — version {selected.data.version} (
-            {selected.data.status === "PendingSignature"
-              ? "Pending signature"
-              : selected.data.status}
-            )
+            {agreementStatusLabel(selected.data.status)})
           </h2>
           <div className="space-y-4 p-5">
+            {formError ? (
+              <p
+                role="alert"
+                className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-dark"
+              >
+                {formError}
+              </p>
+            ) : null}
             <p className="text-sm text-muted">
               {selected.data.propertyName} · Unit {selected.data.unitNumber} ·{" "}
               {selected.data.tenantName} ({selected.data.tenantEmail})
             </p>
-            {selected.data.status === "Draft" && form ? (
+            {canManage && selected.data.status === "Draft" && form ? (
               <>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="field">
@@ -673,8 +678,8 @@ export default function DocumentsPage() {
                 <div>
                   <dt className="text-muted">Term</dt>
                   <dd>
-                    {formatDate(selected.data.startDateUtc)} to{" "}
-                    {formatDate(selected.data.endDateUtc)}
+                    {formatUtcDate(selected.data.startDateUtc)} to{" "}
+                    {formatUtcDate(selected.data.endDateUtc)}
                   </dd>
                 </div>
                 <div>
@@ -693,7 +698,7 @@ export default function DocumentsPage() {
                   <dt className="text-muted">Manager signature</dt>
                   <dd>
                     {selected.data.managerSignerName
-                      ? `${selected.data.managerSignerName} · ${formatDate(selected.data.managerSignedAtUtc ?? "")}`
+                      ? `${selected.data.managerSignerName} · ${formatUtcDate(selected.data.managerSignedAtUtc)}`
                       : "Pending"}
                   </dd>
                 </div>
@@ -701,7 +706,7 @@ export default function DocumentsPage() {
                   <dt className="text-muted">Tenant signature</dt>
                   <dd>
                     {selected.data.tenantSignerName
-                      ? `${selected.data.tenantSignerName} · ${formatDate(selected.data.tenantSignedAtUtc ?? "")}`
+                      ? `${selected.data.tenantSignerName} · ${formatUtcDate(selected.data.tenantSignedAtUtc)}`
                       : "Pending"}
                   </dd>
                 </div>
@@ -709,7 +714,7 @@ export default function DocumentsPage() {
             )}
             <p className="text-xs text-muted">
               Content SHA-256: {selected.data.contentSha256} · Created by {selected.data.createdBy}{" "}
-              on {formatDate(selected.data.createdAtUtc)}
+              on {formatUtcDate(selected.data.createdAtUtc)}
             </p>
           </div>
         </section>

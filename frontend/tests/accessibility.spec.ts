@@ -149,8 +149,12 @@ test.describe("Accessibility", () => {
       1,
     );
     await dialog.locator("#lease-tenant-select").selectOption(String(tenant.id));
-    await dialog.locator("#lease-start").fill(new Date(Date.now() + 7 * 86_400_000).toISOString());
-    await dialog.locator("#lease-end").fill(new Date(Date.now() - 7 * 86_400_000).toISOString());
+    await dialog
+      .locator("#lease-start")
+      .fill(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
+    await dialog
+      .locator("#lease-end")
+      .fill(new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10));
     await dialog.getByRole("button", { name: "Create Lease" }).click();
     await expect(dialog.getByRole("alert")).toContainText("Start must be before End.");
     await expectNoSeriousViolations(page, "Create lease dialog with a validation error");

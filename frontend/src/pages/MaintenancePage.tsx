@@ -25,6 +25,13 @@ import PaginationControls from "./PaginationControls";
 import SortFields from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
 import { getErrorMessage } from "../lib/errors";
+import { runBulkDelete } from "../lib/bulk";
+import {
+  maintenancePriorityLabel,
+  maintenancePriorityLabels,
+  maintenanceStatusLabel,
+  maintenanceStatusLabels,
+} from "../lib/labels";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 import useDownloadCsv from "../hooks/useDownloadCsv";
 import { useEditParam } from "../hooks/useEditParam";
@@ -51,7 +58,7 @@ const sortOptions = [
 
 const defaultSort = { sortBy: "createdAtUtc", sortDir: "desc" } as const;
 const pageSize = 20;
-const defaultEntityFilters: MaintenanceFilters = {};
+const defaultEntityFilters: MaintenanceFilters = { propertyId: undefined, unitId: undefined };
 
 function MaintenanceFields({
   form,
@@ -141,10 +148,11 @@ function MaintenanceFields({
             value={form.priority}
             onChange={(event) => update("priority", Number(event.target.value))}
           >
-            <option value={1}>Low</option>
-            <option value={2}>Medium</option>
-            <option value={3}>High</option>
-            <option value={4}>Urgent</option>
+            {Object.entries(maintenancePriorityLabels).map(([value, label]) => (
+              <option key={value} value={Number(value)}>
+                {label}
+              </option>
+            ))}
           </select>
         </div>
         {editing && (
@@ -158,10 +166,11 @@ function MaintenanceFields({
               value={form.status ?? 1}
               onChange={(event) => update("status", Number(event.target.value))}
             >
-              <option value={1}>Open</option>
-              <option value={2}>In Progress</option>
-              <option value={3}>On Hold</option>
-              <option value={4}>Resolved</option>
+              {Object.entries(maintenanceStatusLabels).map(([value, label]) => (
+                <option key={value} value={Number(value)}>
+                  {label}
+                </option>
+              ))}
             </select>
           </div>
         )}
@@ -200,13 +209,16 @@ export default function MaintenancePage() {
     listParams,
   } = useListState<MaintenanceFilters>({ pageSize, ...defaultSort, filters: defaultEntityFilters });
   const [draft, setDraft] = useState<MaintenanceDraft>({
-    ...defaultSort,
+    sortBy,
+    sortDir,
     search,
     propertyId: filters.propertyId,
     unitId: filters.unitId,
   });
   const [filterOpen, setFilterOpen] = useState(false);
-  const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<
+    { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
+  >(null);
   const [editing, setEditing] = useState<MaintenanceItem | "new" | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [error, setError] = useState("");
@@ -215,12 +227,14 @@ export default function MaintenancePage() {
   const { data: propsData } = useListPropertiesQuery({ pageSize: 200 });
   const { data: unitsData } = useListUnitsQuery({ pageSize: 200 });
   const { editId, clearEditParam } = useEditParam();
-  const { data: deepLinkItem } = useGetMaintenanceQuery(editId ?? 0, { skip: editId === null });
+  const { data: deepLinkItem } = useGetMaintenanceQuery(editId ?? 0, {
+    skip: editId === null || !canUpdate,
+  });
   const [createItem, { isLoading: creating }] = useCreateMaintenanceMutation();
   const [updateItem, { isLoading: updating }] = useUpdateMaintenanceMutation();
   const [deleteItem] = useDeleteMaintenanceMutation();
   const { dismiss, isDismissed } = useDismissedIds();
-  const { selected, toggle, selectAll, clear } = useSelection();
+  const { selected, toggle, selectAll, clear } = useSelection(JSON.stringify(listParams));
   const downloadCsv = useDownloadCsv();
 
   const properties = propsData?.items ?? [];
@@ -231,7 +245,7 @@ export default function MaintenancePage() {
     setDraft((current) => ({ ...current, ...patch }));
 
   const openFilter = () => {
-    setDraft({ ...defaultSort, search, propertyId: filters.propertyId, unitId: filters.unitId });
+    setDraft({ sortBy, sortDir, search, propertyId: filters.propertyId, unitId: filters.unitId });
     setFilterOpen(true);
   };
 
@@ -258,6 +272,7 @@ export default function MaintenancePage() {
   };
 
   const openEdit = (item: MaintenanceItem) => {
+    if (!canUpdate) return;
     setForm({
       propertyId: item.propertyId,
       unitId: item.unitId ?? undefined,
@@ -326,15 +341,15 @@ export default function MaintenancePage() {
   };
 
   const markSelected = async (status: number) => {
-    const ids = Array.from(selected);
-    if (ids.length === 0) return;
-    clear();
-    const updates = ids.flatMap((id) => {
-      const item = items.find((entry) => entry.id === id);
-      if (!item) return [];
-      return [
+    const targets = Array.from(selected)
+      .map((id) => items.find((entry) => entry.id === id))
+      .filter((item): item is MaintenanceItem => item !== undefined);
+    if (targets.length === 0) return;
+
+    const results = await Promise.allSettled(
+      targets.map((item) =>
         updateItem({
-          id,
+          id: item.id,
           body: {
             title: item.title,
             description: item.description ?? "",
@@ -342,44 +357,62 @@ export default function MaintenancePage() {
             status,
           },
         }).unwrap(),
-      ];
-    });
+      ),
+    );
+    clear();
+    const succeeded = results.filter((result) => result.status === "fulfilled").length;
+    const failed = targets.length - succeeded;
     const verb = status === 2 ? "marked in progress" : status === 4 ? "marked resolved" : "updated";
-    try {
-      await Promise.all(updates);
+    if (failed === 0) {
       dispatch(
-        toastAdded(`${ids.length} ${ids.length === 1 ? "request" : "requests"} ${verb}`, "success"),
+        toastAdded(`${succeeded} ${succeeded === 1 ? "request" : "requests"} ${verb}`, "success"),
       );
-    } catch (err) {
-      dispatch(toastAdded(getErrorMessage(err, "Failed to update requests."), "error"));
+    } else if (succeeded === 0) {
+      const firstError = results.find(
+        (result): result is PromiseRejectedResult => result.status === "rejected",
+      )?.reason;
+      dispatch(toastAdded(getErrorMessage(firstError, "Failed to update requests."), "error"));
+    } else {
+      dispatch(
+        toastAdded(
+          `Updated ${succeeded} of ${targets.length} requests; ${failed} failed.`,
+          "error",
+        ),
+      );
     }
   };
 
   const confirmDelete = async () => {
-    const id = confirmId;
-    setConfirmId(null);
-    if (id === null) return;
+    const target = pendingDelete;
+    setPendingDelete(null);
+    if (!target) return;
     try {
-      await deleteItem(id).unwrap();
-      dismiss(id);
-      dispatch(toastAdded("Maintenance request deleted", "success"));
-    } catch (err) {
-      dispatch(toastAdded(getErrorMessage(err, "Failed to delete request."), "error"));
-    }
-  };
+      if (target.kind === "single") {
+        await deleteItem(target.id).unwrap();
+        dismiss(target.id);
+        dispatch(toastAdded("Maintenance request deleted", "success"));
+        return;
+      }
 
-  const deleteSelected = async () => {
-    const ids = Array.from(selected);
-    if (ids.length === 0) return;
-    clear();
-    try {
-      await Promise.all(ids.map((id) => deleteItem(id).unwrap()));
-      ids.forEach(dismiss);
-      dispatch(
-        toastAdded(`${ids.length} ${ids.length === 1 ? "request" : "requests"} deleted`, "success"),
+      const outcome = await runBulkDelete(
+        target.ids,
+        (id) => deleteItem(id).unwrap(),
+        "request",
+        "requests",
       );
+      outcome.succeeded.forEach(dismiss);
+      clear();
+      dispatch(toastAdded(outcome.message, outcome.severity));
     } catch (err) {
-      dispatch(toastAdded(getErrorMessage(err, "Failed to delete requests."), "error"));
+      dispatch(
+        toastAdded(
+          getErrorMessage(
+            err,
+            target.kind === "single" ? "Failed to delete request." : "Failed to delete requests.",
+          ),
+          "error",
+        ),
+      );
     }
   };
 
@@ -390,6 +423,10 @@ export default function MaintenancePage() {
   };
 
   const allSelected = items.length > 0 && items.every((item) => selected.has(item.id));
+  const showBulkBar = canUpdate || canDelete;
+  const pendingCount =
+    pendingDelete?.kind === "bulk" ? pendingDelete.ids.length : pendingDelete ? 1 : 0;
+  const pendingLabel = pendingCount === 1 ? "maintenance request" : "maintenance requests";
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
@@ -411,15 +448,21 @@ export default function MaintenancePage() {
         }
       />
 
-      <BulkActionBar
-        selectedCount={selected.size}
-        allSelected={allSelected}
-        onToggleAll={() => (allSelected ? clear() : selectAll(items.map((item) => item.id)))}
-        onClear={clear}
-        onDelete={canDelete ? deleteSelected : undefined}
-        onMarkInProgress={canUpdate ? () => void markSelected(2) : undefined}
-        onMarkResolved={canUpdate ? () => void markSelected(4) : undefined}
-      />
+      {showBulkBar ? (
+        <BulkActionBar
+          selectedCount={selected.size}
+          allSelected={allSelected}
+          onToggleAll={() => (allSelected ? clear() : selectAll(items.map((item) => item.id)))}
+          onClear={clear}
+          onDelete={
+            canDelete
+              ? () => setPendingDelete({ kind: "bulk", ids: Array.from(selected) })
+              : undefined
+          }
+          onMarkInProgress={canUpdate ? () => void markSelected(2) : undefined}
+          onMarkResolved={canUpdate ? () => void markSelected(4) : undefined}
+        />
+      ) : null}
 
       <div className="panel">
         <h2 className="panel-title">
@@ -434,23 +477,18 @@ export default function MaintenancePage() {
           <p className="state-error">Failed to load requests.</p>
         ) : (
           <ul className="list">
-            {items.map((item) => (
-              <li key={item.id} className="list-row">
-                <input
-                  type="checkbox"
-                  aria-label={`Select request ${item.id}`}
-                  checked={selected.has(item.id)}
-                  onChange={() => toggle(item.id)}
-                  className="shrink-0"
-                />
-                <RowEditButton label={`Edit request ${item.id}`} onClick={() => openEdit(item)}>
+            {items.map((item) => {
+              const rowContent = (
+                <>
                   <span className="row-title block">
                     #{item.id} — {item.title || "(no title)"}{" "}
-                    <span className="text-sm text-muted">• Priority {item.priority} • </span>
+                    <span className="text-sm text-muted">
+                      • {maintenancePriorityLabel(item.priority)} •{" "}
+                    </span>
                     <span
                       className={`status-badge ${item.status >= 4 ? "status-active" : "status-inactive"}`}
                     >
-                      Status {item.status}
+                      {maintenanceStatusLabel(item.status)}
                     </span>
                   </span>
                   <span className="row-meta block">
@@ -460,38 +498,59 @@ export default function MaintenancePage() {
                       ? new Date(item.createdAtUtc).toLocaleString()
                       : "unknown date"}
                   </span>
-                </RowEditButton>
-                <RoleGate allow={["Admin", "Manager"]}>
-                  <div className="relative z-20 flex gap-2">
+                </>
+              );
+
+              return (
+                <li key={item.id} className="list-row">
+                  {showBulkBar ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select request ${item.id}`}
+                      checked={selected.has(item.id)}
+                      onChange={() => toggle(item.id)}
+                      className="shrink-0"
+                    />
+                  ) : null}
+                  {canUpdate ? (
+                    <RowEditButton label={`Edit request ${item.id}`} onClick={() => openEdit(item)}>
+                      {rowContent}
+                    </RowEditButton>
+                  ) : (
+                    <div className="list-row-content">{rowContent}</div>
+                  )}
+                  <RoleGate allow={["Admin", "Manager"]}>
+                    <div className="relative z-20 flex gap-2">
+                      <button
+                        type="button"
+                        aria-label={`Mark request ${item.id} in progress`}
+                        onClick={() => handleMark(item, 2)}
+                        className="row-action-brand"
+                      >
+                        Mark request {item.id} in progress
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Mark request ${item.id} resolved`}
+                        onClick={() => handleMark(item, 4)}
+                        className="row-action-success"
+                      >
+                        Mark request {item.id} resolved
+                      </button>
+                    </div>
+                  </RoleGate>
+                  <RoleGate allow={["Admin"]}>
                     <button
-                      type="button"
-                      aria-label={`Mark request ${item.id} in progress`}
-                      onClick={() => handleMark(item, 2)}
-                      className="row-action-brand"
+                      aria-label={`Delete request ${item.id}`}
+                      onClick={() => setPendingDelete({ kind: "single", id: item.id })}
+                      className="row-action"
                     >
-                      Mark request {item.id} in progress
+                      Delete
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Mark request ${item.id} resolved`}
-                      onClick={() => handleMark(item, 4)}
-                      className="row-action-success"
-                    >
-                      Mark request {item.id} resolved
-                    </button>
-                  </div>
-                </RoleGate>
-                <RoleGate allow={["Admin"]}>
-                  <button
-                    aria-label={`Delete request ${item.id}`}
-                    onClick={() => setConfirmId(item.id)}
-                    className="row-action"
-                  >
-                    Delete
-                  </button>
-                </RoleGate>
-              </li>
-            ))}
+                  </RoleGate>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -583,14 +642,14 @@ export default function MaintenancePage() {
       </Modal>
 
       <ConfirmDialog
-        open={confirmId !== null}
-        title="Delete maintenance request"
-        message="This request will be permanently removed. This action cannot be undone."
+        open={pendingDelete !== null}
+        title={`Delete ${pendingLabel}`}
+        message={`${pendingCount} ${pendingLabel} will be permanently removed. This action cannot be undone.`}
         onConfirm={confirmDelete}
-        onCancel={() => setConfirmId(null)}
+        onCancel={() => setPendingDelete(null)}
       />
 
-      <RoleGate allow={["Admin", "Manager", "Staff"]}>
+      <RoleGate allow={editing === "new" ? ["Admin", "Manager", "Staff"] : ["Admin", "Manager"]}>
         <Modal
           open={editing !== null}
           title={editing === "new" ? "Create maintenance request" : "Edit maintenance request"}
