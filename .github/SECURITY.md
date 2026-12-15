@@ -56,10 +56,10 @@ Before deploying:
   request/trace identifiers over raw request data.
 - The release workflow publishes the API image to GHCR and redeploys the
   production Railway API on stable releases. Netlify hosts the static frontend
-  and Storybook builds. Keep `Cors:AllowedOrigins` and `VITE_API_BASE` aligned
+  build. Keep `Cors:AllowedOrigins` and `VITE_API_BASE` aligned
   when deploying your own instances.
-- Pull-request previews deploy only same-repository frontend and Storybook
-  builds to dedicated Netlify preview sites. Fork pull requests are skipped and
+- Pull-request previews deploy only same-repository frontend
+  builds to a dedicated Netlify preview site. Fork pull requests are skipped and
   never receive the Netlify token. Preview URLs are public; do not include
   secrets, production data, or personal information in preview builds. Use a
   Netlify token that can access only the preview sites where possible, and

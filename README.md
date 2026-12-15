@@ -5,7 +5,6 @@
 [![Release](https://img.shields.io/github/v/release/Spacenaut47/Rental-Management?sort=semver)](https://github.com/Spacenaut47/Rental-Management/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Netlify](https://img.shields.io/badge/deployed-Netlify-00C7B7?logo=netlify&logoColor=white)](https://rental-management-frontend.netlify.app)
-[![Storybook](https://img.shields.io/badge/Storybook-live-FF4785?logo=storybook&logoColor=white)](https://rental-management-storybook.netlify.app)
 [![API image](https://img.shields.io/badge/GHCR-API-2496ED?logo=github&logoColor=white)](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-api)
 [![Frontend image](https://img.shields.io/badge/GHCR-Frontend-2496ED?logo=github&logoColor=white)](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-frontend)
 
@@ -89,7 +88,7 @@ Audit logging is included for important actions, and data is validated both on t
 | Workflow                                                                                                                | Trigger                                     | What it does                                                                                                                                                                                         |
 | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [CI](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/ci.yml)                               | Push to `main`, PRs to `main`, weekly, manual | Runs path-filtered validation (`backend`, `frontend`, `api-drift`, 3-shard Playwright E2E, `yaml`, `containers` + Trivy) behind a `CI gate` check. On `main` pushes it scans and publishes `sha-<commit>` API/frontend images to GHCR and uploads release metadata. |
-| [Preview](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/preview.yml)                     | Pull requests to `main` (same-repo)           | Builds and deploys per-pull-request frontend and Storybook previews to dedicated Netlify sites and comments the URLs on the pull request.                                                                                                                         |
+| [Preview](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/preview.yml)                     | Pull requests to `main` (same-repo)           | Builds and deploys per-pull-request frontend previews to a dedicated Netlify site and comments the URL on the pull request.                                                                                                                         |
 | [Preview cleanup](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/preview-cleanup.yml)     | Pull request closed                           | Removes the closed pull request's preview deploys from the preview sites.                                                                                                                                                                                       |
 | [CodeQL](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/codeql.yml)                       | Push and pull requests to `main`, weekly      | Static analysis for GitHub Actions, C#, and JavaScript/TypeScript.                                                                                                                                                                                              |
 | [Dependency review](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/dependency-review.yml) | Pull requests to `main`                       | Fails on high-severity dependency changes and comments on failures.                                                                                                                                                                                             |
@@ -99,19 +98,17 @@ Audit logging is included for important actions, and data is validated both on t
 | [Deploy API](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/deploy-api.yml)               | Called by Release or manual                   | Redeploys the Railway API from public GHCR `latest`, then smoke-tests its `/health` endpoint.                                                                                                                                                                   |
 
 - **Frontend deployment:** [rental-management-frontend.netlify.app](https://rental-management-frontend.netlify.app)
-- **Storybook:** [rental-management-storybook.netlify.app](https://rental-management-storybook.netlify.app)
-- **Pull-request previews:** same-repository pull requests that change frontend files get a sticky comment with frontend and Storybook preview URLs. Previews are static; API-backed flows are unavailable. See [PREVIEWS.md](.github/PREVIEWS.md) for setup, security, and cleanup.
+- **Pull-request previews:** same-repository pull requests that change frontend files get a sticky comment with the frontend preview URL. Previews are static; API-backed flows are unavailable. See [PREVIEWS.md](.github/PREVIEWS.md) for setup, security, and cleanup.
 - **API hosting:** deployed to Railway by GitHub Actions. See [RAILWAY.md](.github/RAILWAY.md) for setup, free-plan limits, environment variables, and troubleshooting.
 - **API image:** [`ghcr.io/spacenaut47/rental-management-api`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-api) (published for each `main` commit)
 - **Frontend image:** [`ghcr.io/spacenaut47/rental-management-frontend`](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-frontend) (published for parity; the Netlify frontend deploys the CI-built static artifact, not this image)
 - **Releases:** [github.com/Spacenaut47/Rental-Management/releases](https://github.com/Spacenaut47/Rental-Management/releases)
 
-CI on `main` validates the commit, builds the production frontend and
-Storybook, publishes `sha-<commit>` API/frontend images, scans the digests, and
+CI on `main` validates the commit, builds the production frontend, publishes `sha-<commit>` API/frontend images, scans the digests, and
 stores release metadata. A `v*` tag release reuses that CI run instead of
 revalidating or rebuilding. It promotes the same image digests to
 `vMAJOR.MINOR.PATCH` and, for stable releases, `latest`, deploys the CI-built
-frontend and Storybook to Netlify, and redeploys the API to Railway from public
+frontend to Netlify, and redeploys the API to Railway from public
 GHCR `latest`.
 
 When the `RAILWAY_API_URL` repository variable is set, CI builds the production
@@ -248,7 +245,6 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 - Features include login, invitation acceptance, password recovery, protected routes, dashboards, the tenant portal, document management with digital signing, and CRUD pages for all main entities.
 - Role-based UI components hide or show features based on the logged-in user’s role.
 - Styled with **TailwindCSS**, ensuring clean and accessible UI.
-- Component stories live in `frontend/src/stories/`; run `npm run storybook` to open them locally, or browse the [hosted Storybook](https://rental-management-storybook.netlify.app).
 
 ## Validation
 

@@ -96,7 +96,7 @@ The current repo does **not** run CI + Release side by side on every merge to `m
 4. Trigger release according to chosen versioned policy.
 5. Keep versioned + `latest` image tags.
 6. Deploy stable releases to Railway API + Netlify.
-7. Preserve Storybook production + per-PR previews.
+7. Preserve legacy preview production + per-PR previews.
 8. Preserve SemVer + immutable tag rules.
 9. Preserve release-note categories.
 10. Keep production secrets protected.
@@ -163,10 +163,10 @@ The current repo does **not** run CI + Release side by side on every merge to `m
    - `/health/logging`.
    - calls `deploy-api.yml`.
 5. `deploy-frontend`
-   - Netlify production frontend + Storybook.
+   - Netlify production frontend.
    - `VITE_API_BASE` derived from `RAILWAY_API_URL`.
    - `npx netlify-cli@27.22.0`.
-   - output checks + deploy checks repeated for frontend + Storybook.
+   - output checks + deploy checks repeated for frontend.
 6. `publish`
    - repeated `verify-release-tag`.
    - `gh release create`, generated notes, prerelease flag.
@@ -177,7 +177,7 @@ The current repo does **not** run CI + Release side by side on every merge to `m
   - same-repo PR only
   - dedicated Netlify preview sites
   - per-PR `pr-N` alias
-  - frontend + Storybook
+  - frontend
   - shared production `VITE_API_BASE` not currently injected
   - sticky comment
 - `.github/workflows/preview-cleanup.yml`
@@ -205,11 +205,11 @@ artifact: `backend-artifact`, `backend-publish`, 7-day retention.
 
 ```text
 npm ci → format → dotnet format → lint → build → unit/coverage
-→ Storybook → API drift → Playwright → artifact
+→ legacy preview → API drift → Playwright → artifact
 ```
 artifact: `frontend-artifact`, `frontend/dist`, 7-day retention.
-Storybook output currently **not** uploaded from `validate`.
-Frontend + Storybook are built again in Release + Preview.
+legacy preview output currently **not** uploaded from `validate`.
+Frontend are built again in Release + Preview.
 
 #### YAML + Shell
 
@@ -295,7 +295,7 @@ No immutable `/assets/*` cache.
 frontend/node_modules
 frontend/dist
 frontend/coverage
-frontend/storybook-static
+frontend/legacy-preview-static
 frontend/test-results
 frontend/playwright-report
 **/*.db
@@ -304,7 +304,7 @@ frontend/playwright-report
 .env
 .env.*
 ```
-Incomplete for nested `.env`, root `node_modules`, `artifacts`, `backend-publish`, `TestResults`, `.railway`, `.agents`, Storybook caches, logs, SQLite WAL etc.
+Incomplete for nested `.env`, root `node_modules`, `artifacts`, `backend-publish`, `TestResults`, `.railway`, `.agents` caches, logs, SQLite WAL etc.
 **Patterns must be tested inside a container `COPY` / build context, not assumed.**
 
 #### Frontend
@@ -313,13 +313,13 @@ Incomplete for nested `.env`, root `node_modules`, `artifacts`, `backend-publish
 node_modules
 dist
 coverage
-storybook-static
+legacy-preview-static
 test-results
 playwright-report
 .env
 .env.*
 ```
-Incomplete for `.git`, `.github`, `.vscode`, `.idea`, `.storybook-out`, `.netlify`, `.railway`, `*.tsbuildinfo`, OS files.
+Incomplete for `.git`, `.github`, `.vscode`, `.idea`, `.legacy-preview-out`, `.netlify`, `.railway`, `*.tsbuildinfo`, OS files.
 `.env.*` can exclude `.env.example`, which Docker does not need.
 
 ### `compose.yaml`
@@ -384,7 +384,7 @@ depends_on: api
 - HTML cache revalidation
 - `CSP frame-ancestors`, `nosniff`, `X-Frame-Options`, `Referrer-Policy`
 - no full `connect-src`; external API is allowed by Netlify policy
-- production Netlify site + separate Storybook + dedicated preview sites
+- production Netlify site + separate legacy preview + dedicated preview sites
 
 ### Railway
 
@@ -417,9 +417,9 @@ Free-plan production restrictions remain.
 1. CI + PR + Release share `validate`, but Release re-runs it after `main` CI.
 2. Release `verify-release-tag` + `publish` repeat checks.
 3. SemVer regex + tag logic repeated.
-4. Frontend + Storybook builds repeated across `validate`, Release, Preview, `frontend/Dockerfile`.
+4. Frontend builds repeated across `validate`, Release, Preview, `frontend/Dockerfile`.
 5. Frontend `dist` already exists in `validate`, but Release rebuilds it.
-6. `Storybook` output from `validate` is not saved.
+6. `legacy preview` output from `validate` is not saved.
 7. `backend-publish` exists, but release image uses independent Dockerfile build.
 8. Release API + frontend image blocks are nearly identical.
 9. Netlify CLI invocation repeated in Release + Preview; output + checks repeated.
@@ -463,7 +463,7 @@ Use explicit names + retention:
 ```text
 backend-publish
 frontend-dist
-storybook-static
+legacy-preview-static
 release-metadata
 api-image-metadata
 frontend-image-metadata
@@ -480,7 +480,7 @@ frontend-image-scan-report
   "ci_run_id": "...",
   "repository": "Spacenaut47/Rental-Management",
   "frontend_dist_artifact": "frontend-dist",
-  "storybook_artifact": "storybook-static",
+  "legacy-preview_artifact": "legacy-preview-static",
   "backend_artifact": "backend-publish",
   "api_image": "ghcr.io/spacenaut47/rental-management-api",
   "api_digest": "sha256:...",
@@ -634,7 +634,7 @@ Do not have `validate` both produce + not produce outputs depending on caller un
 Possible outputs:
 ```text
 frontend-dist-artifact
-storybook-artifact
+legacy-preview-artifact
 backend-artifact
 ```
 
@@ -642,7 +642,7 @@ backend-artifact
 
 One run:
 ```text
-checkout → npm ci → build → build Storybook → upload both + package artifacts
+checkout → npm ci → build → build legacy preview → upload both + package artifacts
 ```
 Called by `validate`, `release`, `preview` only after checking shared reuse.
 Because `validate` also runs full tests + lint + format + API drift, carefully avoid duplicate `npm ci`.
@@ -689,7 +689,7 @@ message
 prod
 alias             # optional preview
 url_output_name
-storybook?        # separate call
+legacy-preview?        # separate call
 ```
 
 Outputs:
@@ -837,7 +837,7 @@ Release version supplied + version policy still required.
 3. Record current required secrets + variables + permissions.
 4. Run `actionlint`, `yamllint`, `shellcheck`, `docker compose config`, PR + Release + Preview + manual Deploy API checks.
 5. Capture image digests + artifacts from one known good `main` CI run.
-6. Confirm Netlify production + Storybook + per-PR previews + Railway health + GHCR `latest`.
+6. Confirm Netlify production + per-PR previews + Railway health + GHCR `latest`.
 7. Confirm public GHCR `rental-management-api`, `rental-management-frontend`.
 8. Confirm Free-plan service slots + Railway source + CORS.
 9. Confirm release notes + version policy.
@@ -850,13 +850,13 @@ Release version supplied + version policy still required.
 4. Run Preview + Release tests.
 5. Extract repeated GHCR `metadata` + `build-push` into `publish-images`.
 6. Preserve current **rebuild** initially; don’t change trigger in same PR.
-7. Share `frontend` + `storybook` build reusable **only** after proving identical `VITE_API_BASE`, environment, cache, `npm`, artifacts, output dirs.
+7. Share `frontend` + `legacy-preview` build reusable **only** after proving identical `VITE_API_BASE`, environment, cache, `npm`, artifacts, output dirs.
 8. Merge CI + PR only after event/concurrency verification.
 9. Update docs, no runtime change.
 
 ### Phase 2 — **CI creates artifacts + SHA images**
 
-1. CI `main` uploads `frontend-dist`, `storybook-static`, `backend-publish`.
+1. CI `main` uploads `frontend-dist`, `legacy-preview-static`, `backend-publish`.
 2. CI `main`, not PR, publishes `sha-*` images.
 3. Save `release-metadata`.
 4. Scan actual `sha-*` image digests.
@@ -870,13 +870,13 @@ Release version supplied + version policy still required.
 2. Find matching successful CI run + artifacts + digests.
 3. `imagetools create` `vX.Y.Z` + `latest` from digest.
 4. Deploy `latest` for Railway stable (current) or digest if upgrading.
-5. Deploy reused `frontend-dist` + `storybook-static`.
+5. Deploy reused `frontend-dist` + `legacy-preview-static`.
 6. `VITE_API_BASE` must match what was embedded at CI time!
    **Critical:** Frontend `VITE_API_BASE` is baked at build time.
    CI `main` cannot reuse `frontend-dist` for versioned Release if Release would need different `VITE_API_BASE`, version, API URL, CORS, feature flags, or `PUBLIC_*`.
    Confirm values identical. If they differ, reuse only applies when `VITE_API_BASE` is stable.
    In current repo Release builds `VITE_API_BASE` from `RAILWAY_API_URL`, so **CI would need build `frontend-dist` with production `VITE_API_BASE`**, not default `/api`.
-   Storybook output can reuse independently.
+   legacy preview output can reuse independently.
 7. Same concern for backend `ASPNETCORE`, `VITE`, `PUBLIC`, source maps, `SENTRY`, version injection.
 8. Keep **Docker `frontend`** output separate; currently it rebuilds `dist` inside image.
 
@@ -947,7 +947,7 @@ permissions:
   pull-requests: write   # preview comments only, not production
 ```
 Release production: **no `pull-requests`.**
-Production + preview tokens/site ids separated; `NETLIFY_PREVIEW_AUTH_TOKEN` only if isolation; `NETLIFY_PREVIEW_SITE_ID`, `NETLIFY_STORYBOOK_PREVIEW_SITE_ID`.
+Production + preview tokens/site ids separated; `NETLIFY_PREVIEW_AUTH_TOKEN` only if isolation; `NETLIFY_PREVIEW_SITE_ID`.
 Never target production site ids.
 No `NETLIFY_AUTH_TOKEN` fallback to production accidentally; current preview intentionally uses `NETLIFY_PREVIEW_AUTH_TOKEN || NETLIFY_AUTH_TOKEN`; preserve only if accepted.
 
@@ -1055,8 +1055,8 @@ Add explicit patterns:
 **/*.db-wal
 **/*.sqlite*
 **/*.tsbuildinfo
-**/storybook-static
-**/.storybook-out
+**/legacy-preview-static
+**/.legacy-preview-out
 **/test-results
 **/playwright-report
 **/.railway
@@ -1191,7 +1191,7 @@ docker compose config
 
 ```text
 frontend npm ci
-frontend format + lint + test + build + Storybook
+frontend format + lint + test + build
 frontend test external + same-origin + profile
 backend restore + format + build + test + publish
 API image build + scan + run + health
@@ -1210,13 +1210,13 @@ No local secrets in examples; generated secrets only for CI/test.
 - Tag commit has successful matching `main` CI.
 - CI run id + repo + SHA + event + branch + conclusion filters.
 - Artifact names + contents + retention + `if-no-files-found`.
-- `frontend-dist`, `storybook-static`, `backend`, `release-metadata`.
+- `frontend-dist`, `legacy-preview-static`, `backend`, `release-metadata`.
 - `VITE_API_BASE`, `PUBLIC`, `SENTRY`, `VITE`, feature flags, `VITE_API`, version + environment equality.
 - API + frontend digests + scans + `vX` + `latest`.
 - Stable vs prerelease.
 - `latest` only stable.
 - `deploy-api` stable only.
-- Netlify production + Storybook + per-PR previews + cleanup.
+- Netlify production + per-PR previews + cleanup.
 - Preview no secrets + same repo + dedicated sites + pagination + correct alias + PR comment.
 - `RAILWAY_TOKEN`, `RAILWAY_SERVICE`, `RAILWAY_API_URL`, Netlify secrets + vars.
 - CORS exact production origins + optional Docker frontend origin.
@@ -1252,7 +1252,7 @@ If CI-triggered versioning is added, reconcile existing tags + releases + `lates
 2. Choose SemVer increment policy + automation tool if **Variant C**.
 3. What counts as “release”: artifacts + images, stable production + `latest`, GitHub Release, or all.
 4. Whether Release can rely on CI run on tagged commit; add tagging automation accordingly.
-5. `VITE_API_BASE`, Storybook, `VITE`, feature, version, API origin values stable between CI build + release; reuse `frontend-dist` only if yes.
+5. `VITE_API_BASE`, `VITE`, feature, version, API origin values stable between CI build + release; reuse `frontend-dist` only if yes.
 6. Keep Netlify + add Docker, or migrate.
 7. `latest`, immutable digest, `vX.Y.Z`, `main`, `sha`.
 8. `Railway project token` vs `account token` + digest pinning.

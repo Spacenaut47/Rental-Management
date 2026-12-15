@@ -24,7 +24,6 @@ jobs:
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_PREVIEW_AUTH_TOKEN || secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_PREVIEW_SITE_ID: ${{ vars.NETLIFY_PREVIEW_SITE_ID }}
-          NETLIFY_STORYBOOK_PREVIEW_SITE_ID: ${{ vars.NETLIFY_STORYBOOK_PREVIEW_SITE_ID }}
           PR_ALIAS: pr-${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
@@ -81,4 +80,3 @@ jobs:
           }
 
           delete_alias_deploys "$NETLIFY_PREVIEW_SITE_ID" "frontend"
-          delete_alias_deploys "$NETLIFY_STORYBOOK_PREVIEW_SITE_ID" "Storybook"

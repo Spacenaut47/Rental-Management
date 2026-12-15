@@ -12,10 +12,6 @@ updates:
           - "eslint*"
           - "@eslint/*"
           - "typescript-eslint"
-      storybook:
-        patterns:
-          - "storybook"
-          - "@storybook/*"
       playwright:
         patterns:
           - "@playwright/*"

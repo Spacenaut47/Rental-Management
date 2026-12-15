@@ -35,14 +35,6 @@
       "problemMatcher": []
     },
     {
-      "label": "storybook",
-      "type": "npm",
-      "script": "storybook",
-      "path": "frontend",
-      "isBackground": true,
-      "problemMatcher": []
-    },
-    {
       "label": "compose up",
       "type": "shell",
       "command": "docker compose up --build",

@@ -34,9 +34,7 @@ first field, that Escape dismisses them, and that the command palette supports
 focus, arrow-key selection, Enter, and Escape.
 
 This is a limited automated sample, not proof that every page, state, or
-workflow is accessible. Visual snapshots are checked separately. Storybook's
-accessibility addon is available for component review, but its presence does
-not mean every story is automatically audited in CI.
+workflow is accessible. Visual snapshots are checked separately.
 
 ## Manual review
 

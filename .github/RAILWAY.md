@@ -1,7 +1,7 @@
 # Railway API deployment
 
 The API runs on [Railway](https://railway.com) and is deployed by GitHub
-Actions. Netlify continues to host the frontend and Storybook only; Railway is
+Actions. Netlify continues to host the frontend only; Railway is
 not used for pull-request previews.
 
 ## How it works
@@ -19,7 +19,7 @@ not used for pull-request previews.
   `railway redeploy --from-source`, which pulls the service's configured public
   GHCR `latest` image, then smoke-tests `/health`. Railway does not
   rebuild the repository.
-- The Release workflow deploys the CI-built frontend and Storybook artifacts to
+- The Release workflow deploys the CI-built frontend artifact to
   Netlify. The production frontend was built with `VITE_API_BASE` derived from
   the `RAILWAY_API_URL` repository variable.
 - The SQLite business database and Serilog database share the single free-plan
