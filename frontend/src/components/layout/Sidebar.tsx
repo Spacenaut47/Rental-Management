@@ -5,34 +5,33 @@ import { useAppSelector } from "../../app/hooks";
 
 function NavItems({ items }: { items: NavItem[] }) {
   return (
-    <ul className="space-y-1 p-3">
+    <div className="space-y-1 p-3">
       {items.map(({ to, label, icon: Icon, preload }) => (
-        <li key={to}>
-          <NavLink
-            to={to}
-            onMouseEnter={() => void preload?.().catch(() => undefined)}
-            onFocus={() => void preload?.().catch(() => undefined)}
-            className={({ isActive }) =>
-              `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                isActive
-                  ? "bg-brand-soft font-semibold text-brand-dark"
-                  : "text-muted hover:bg-surface-muted hover:text-ink"
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <Icon
-                  className={`h-4 w-4 shrink-0 ${isActive ? "text-brand" : "text-muted"}`}
-                  aria-hidden="true"
-                />
-                <span>{label}</span>
-              </>
-            )}
-          </NavLink>
-        </li>
+        <NavLink
+          key={to}
+          to={to}
+          onMouseEnter={() => void preload?.().catch(() => undefined)}
+          onFocus={() => void preload?.().catch(() => undefined)}
+          className={({ isActive }) =>
+            `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              isActive
+                ? "bg-brand-soft font-semibold text-brand-dark"
+                : "text-muted hover:bg-surface-muted hover:text-ink"
+            }`
+          }
+        >
+          {({ isActive }) => (
+            <>
+              <Icon
+                className={`h-4 w-4 shrink-0 ${isActive ? "text-brand" : "text-muted"}`}
+                aria-hidden="true"
+              />
+              <span>{label}</span>
+            </>
+          )}
+        </NavLink>
       ))}
-    </ul>
+    </div>
   );
 }
 
