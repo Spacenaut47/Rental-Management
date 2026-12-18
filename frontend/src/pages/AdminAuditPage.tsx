@@ -2,6 +2,7 @@ import { useState } from "react";
 import Button from "../components/ui/Button";
 import Modal from "../components/ui/Modal";
 import PageToolbar from "../components/ui/PageToolbar";
+import UserAvatar from "../components/ui/UserAvatar";
 import PaginationControls from "./PaginationControls";
 import SortFields, { type SortValue } from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
@@ -115,9 +116,13 @@ export default function AdminAuditPage() {
                           {entry.action} • {entry.entityName}
                           {entry.entityId ? ` #${entry.entityId}` : ""}
                         </div>
-                        <div className="row-meta">
-                          {new Date(entry.atUtc).toLocaleString()} • by {entry.actor}
-                          {entry.details ? ` • ${entry.details}` : ""}
+                        <div className="row-meta flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                          <span>{new Date(entry.atUtc).toLocaleString()} • by</span>
+                          <span className="inline-flex min-w-0 items-center gap-1.5">
+                            <UserAvatar name={entry.actor} seed={entry.actor} size="sm" />
+                            <span className="font-medium text-ink-soft">{entry.actor}</span>
+                          </span>
+                          {entry.details ? <span>• {entry.details}</span> : null}
                         </div>
                       </div>
                     </li>

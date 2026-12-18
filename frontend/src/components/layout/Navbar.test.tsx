@@ -35,6 +35,19 @@ describe("Navbar", () => {
     expect(screen.getByRole("timer")).toHaveTextContent(/IST/);
   });
 
+  it("switches avatar style from the user menu and persists it", async () => {
+    const { user } = renderWithProviders(<Navbar />, { auth: authState("Admin") });
+
+    await user.click(screen.getByRole("button", { name: /Hi, admin/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Glass" }));
+
+    expect(localStorage.getItem("rm_avatar_style")).toBe("glass");
+    expect(screen.getByRole("menuitemradio", { name: "Glass" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
   it("signs the user out when logout is clicked", async () => {
     const { store, user } = renderWithProviders(<Navbar />, { auth: authState("Manager") });
 
