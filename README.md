@@ -1,7 +1,7 @@
 # Rental Management — Fullstack
 
-[![CI](https://github.com/Spacenaut47/Rental-Management/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Spacenaut47/Rental-Management/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/Spacenaut47/Rental-Management/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/Spacenaut47/Rental-Management/actions/workflows/codeql.yml)
+[![CI](https://github.com/Spacenaut47/Rental-Management/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Spacenaut47/Rental-Management/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+[![CodeQL](https://github.com/Spacenaut47/Rental-Management/actions/workflows/codeql.yml/badge.svg?branch=main&event=push)](https://github.com/Spacenaut47/Rental-Management/actions/workflows/codeql.yml?query=branch%3Amain+event%3Apush)
 [![Release](https://img.shields.io/github/v/release/Spacenaut47/Rental-Management?sort=semver)](https://github.com/Spacenaut47/Rental-Management/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Netlify](https://img.shields.io/badge/deployed-Netlify-00C7B7?logo=netlify&logoColor=white)](https://rental-management-frontend.netlify.app)
