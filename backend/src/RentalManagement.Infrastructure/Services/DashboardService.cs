@@ -26,6 +26,64 @@ public sealed class DashboardService : IDashboardService
             .AsNoTracking()
             .Where(l => l.IsActive && l.StartDateUtc <= now && now < l.EndDateUtc);
 
+        var expiringLeases = await _db.Leases
+            .AsNoTracking()
+            .Where(l => l.IsActive && l.EndDateUtc > now)
+            .OrderBy(l => l.EndDateUtc)
+            .Take(10)
+            .Select(l => new DashboardLeaseActionDto
+            {
+                Id = l.Id,
+                UnitId = l.UnitId,
+                TenantId = l.TenantId,
+                StartDateUtc = l.StartDateUtc,
+                EndDateUtc = l.EndDateUtc,
+                MonthlyRent = l.MonthlyRent,
+                IsActive = l.IsActive && l.StartDateUtc <= now && now < l.EndDateUtc,
+                StoredIsActive = l.IsActive
+            })
+            .ToListAsync(cancellationToken);
+
+        var upcomingStarts = await _db.Leases
+            .AsNoTracking()
+            .Where(l => l.IsActive && l.StartDateUtc > now)
+            .OrderBy(l => l.StartDateUtc)
+            .Take(10)
+            .Select(l => new DashboardLeaseActionDto
+            {
+                Id = l.Id,
+                UnitId = l.UnitId,
+                TenantId = l.TenantId,
+                StartDateUtc = l.StartDateUtc,
+                EndDateUtc = l.EndDateUtc,
+                MonthlyRent = l.MonthlyRent,
+                IsActive = l.IsActive && l.StartDateUtc <= now && now < l.EndDateUtc,
+                StoredIsActive = l.IsActive
+            })
+            .ToListAsync(cancellationToken);
+
+        var actionLeases = expiringLeases
+            .Concat(upcomingStarts)
+            .GroupBy(l => l.Id)
+            .Select(g => g.First())
+            .ToList();
+
+        var actionMaintenance = await _db.MaintenanceRequests
+            .AsNoTracking()
+            .Where(m => m.Status != MaintenanceStatus.Resolved && m.Status != MaintenanceStatus.Closed)
+            .OrderByDescending(m => m.Priority)
+            .ThenByDescending(m => m.CreatedAtUtc)
+            .Take(10)
+            .Select(m => new DashboardMaintenanceActionDto
+            {
+                Id = m.Id,
+                Title = m.Title,
+                Priority = (int)m.Priority,
+                Status = (int)m.Status,
+                CreatedAtUtc = m.CreatedAtUtc
+            })
+            .ToListAsync(cancellationToken);
+
         return new DashboardSummaryDto
         {
             Properties = await _db.Properties.AsNoTracking().CountAsync(cancellationToken),
@@ -43,7 +101,9 @@ public sealed class DashboardService : IDashboardService
                 .AsNoTracking()
                 .SumAsync(p => (decimal?)p.Amount, cancellationToken) ?? 0m,
             MonthlyRent = await activeLeases
-                .SumAsync(l => (decimal?)l.MonthlyRent, cancellationToken) ?? 0m
+                .SumAsync(l => (decimal?)l.MonthlyRent, cancellationToken) ?? 0m,
+            ActionLeases = actionLeases,
+            ActionMaintenance = actionMaintenance
         };
     }
 

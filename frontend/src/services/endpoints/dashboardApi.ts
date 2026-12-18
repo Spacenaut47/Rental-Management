@@ -1,5 +1,24 @@
 import { baseApi } from "../baseApi";
 
+export interface DashboardLeaseAction {
+  id: number;
+  unitId: number;
+  tenantId: number;
+  startDateUtc: string;
+  endDateUtc: string;
+  monthlyRent: number;
+  isActive: boolean;
+  storedIsActive: boolean;
+}
+
+export interface DashboardMaintenanceAction {
+  id: number;
+  title: string;
+  priority: number;
+  status: number;
+  createdAtUtc: string;
+}
+
 export interface DashboardSummary {
   properties: number;
   tenants: number;
@@ -9,6 +28,8 @@ export interface DashboardSummary {
   openMaintenance: number;
   totalPayments: number;
   monthlyRent: number;
+  actionLeases?: DashboardLeaseAction[];
+  actionMaintenance?: DashboardMaintenanceAction[];
 }
 
 export interface RevenuePoint {

@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import Dashboard from "./Dashboard";
-import { paged, stubApi } from "../test/apiStub";
+import { stubApi } from "../test/apiStub";
 import { authState, renderWithProviders } from "../test/utils";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -16,6 +16,63 @@ function utcFirstOfMonth(): string {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
 }
 
+const leases = [
+  {
+    id: 1,
+    unitId: 1,
+    tenantId: 1,
+    startDateUtc: isoDaysFromNow(-100),
+    endDateUtc: isoDaysFromNow(10),
+    monthlyRent: 1200,
+    isActive: true,
+    storedIsActive: true,
+  },
+  {
+    id: 2,
+    unitId: 2,
+    tenantId: 2,
+    startDateUtc: isoDaysFromNow(-30),
+    endDateUtc: isoDaysFromNow(200),
+    monthlyRent: 1400,
+    isActive: true,
+    storedIsActive: true,
+  },
+  {
+    id: 3,
+    unitId: 3,
+    tenantId: 3,
+    startDateUtc: isoDaysFromNow(20),
+    endDateUtc: isoDaysFromNow(400),
+    monthlyRent: 1500,
+    isActive: false,
+    storedIsActive: true,
+  },
+];
+
+const maintenance = [
+  {
+    id: 4,
+    title: "Burst pipe",
+    priority: 4,
+    status: 1,
+    createdAtUtc: isoDaysFromNow(-2),
+  },
+  {
+    id: 5,
+    title: "Leaky faucet",
+    priority: 2,
+    status: 2,
+    createdAtUtc: isoDaysFromNow(-1),
+  },
+  {
+    id: 6,
+    title: "Resolved leak",
+    priority: 4,
+    status: 4,
+    createdAtUtc: isoDaysFromNow(-5),
+  },
+];
+
 const summary = {
   properties: 3,
   tenants: 8,
@@ -25,6 +82,8 @@ const summary = {
   openMaintenance: 2,
   totalPayments: 4500,
   monthlyRent: 1200,
+  actionLeases: leases,
+  actionMaintenance: maintenance,
 };
 
 const analytics = {
@@ -44,80 +103,9 @@ const analytics = {
   ],
 };
 
-const leases = [
-  {
-    id: 1,
-    unitId: 1,
-    tenantId: 1,
-    startDateUtc: isoDaysFromNow(-100),
-    endDateUtc: isoDaysFromNow(10),
-    monthlyRent: 1200,
-    securityDeposit: 1200,
-    isActive: true,
-    storedIsActive: true,
-    createdAtUtc: isoDaysFromNow(-100),
-  },
-  {
-    id: 2,
-    unitId: 2,
-    tenantId: 2,
-    startDateUtc: isoDaysFromNow(-30),
-    endDateUtc: isoDaysFromNow(200),
-    monthlyRent: 1400,
-    securityDeposit: 1400,
-    isActive: true,
-    storedIsActive: true,
-    createdAtUtc: isoDaysFromNow(-30),
-  },
-  {
-    id: 3,
-    unitId: 3,
-    tenantId: 3,
-    startDateUtc: isoDaysFromNow(20),
-    endDateUtc: isoDaysFromNow(400),
-    monthlyRent: 1500,
-    securityDeposit: 1500,
-    isActive: false,
-    storedIsActive: true,
-    createdAtUtc: isoDaysFromNow(-1),
-  },
-];
-
-const maintenance = [
-  {
-    id: 4,
-    propertyId: 1,
-    unitId: 1,
-    title: "Burst pipe",
-    priority: 4,
-    status: 1,
-    createdAtUtc: isoDaysFromNow(-2),
-  },
-  {
-    id: 5,
-    propertyId: 1,
-    unitId: 2,
-    title: "Leaky faucet",
-    priority: 2,
-    status: 2,
-    createdAtUtc: isoDaysFromNow(-1),
-  },
-  {
-    id: 6,
-    propertyId: 1,
-    unitId: 1,
-    title: "Resolved leak",
-    priority: 4,
-    status: 4,
-    createdAtUtc: isoDaysFromNow(-5),
-  },
-];
-
 type StubOptions = {
   summary?: typeof summary | null;
   analytics?: typeof analytics | null;
-  leases?: typeof leases | null;
-  maintenance?: typeof maintenance | null;
 };
 
 function stubDashboard(options: StubOptions = {}) {
@@ -125,10 +113,6 @@ function stubDashboard(options: StubOptions = {}) {
   if (options.summary !== null) fixtures["/api/dashboard/summary"] = options.summary ?? summary;
   if (options.analytics !== null) {
     fixtures["/api/dashboard/analytics"] = options.analytics ?? analytics;
-  }
-  if (options.leases !== null) fixtures["/api/leases"] = paged(options.leases ?? leases);
-  if (options.maintenance !== null) {
-    fixtures["/api/maintenance"] = paged(options.maintenance ?? maintenance);
   }
   return stubApi(fixtures);
 }
@@ -191,6 +175,16 @@ describe("Dashboard", () => {
     expect(
       screen.getByRole("img", {
         name: "Occupancy donut chart: 9 occupied and 3 vacant of 12 units",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: "Area chart of daily rent payments for the last 6M",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: "Horizontal bar chart of maintenance requests by status",
       }),
     ).toBeInTheDocument();
     expect(screen.getByText("Occupancy")).toBeInTheDocument();
@@ -257,6 +251,39 @@ describe("Dashboard", () => {
     expect(analyticsCalls()).toBeGreaterThan(beforeOccupancyRetry);
   });
 
+  it("clears stale collected values when switching to a failing timeframe", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const ok = (body: unknown) =>
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      if (url.includes("/api/dashboard/summary")) return ok(summary);
+      if (url.includes("/api/dashboard/analytics?days=365")) {
+        return new Response(JSON.stringify({ message: "Unsupported days" }), { status: 400 });
+      }
+      if (url.includes("/api/dashboard/analytics")) return ok(analytics);
+      if (url.includes("/api/leases")) return ok({ items: [], total: 0, page: 1, pageSize: 200 });
+      if (url.includes("/api/maintenance"))
+        return ok({ items: [], total: 0, page: 1, pageSize: 200 });
+      return new Response(JSON.stringify({ message: "Not found" }), { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { user } = renderWithProviders(<Dashboard />);
+    const summaryRegion = screen.getByRole("region", { name: "Workspace summary" });
+    expect(await within(summaryRegion).findByText("$4,500.00")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "12M" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Retry revenue analytics" }),
+    ).toBeInTheDocument();
+    expect(within(summaryRegion).queryByText("$4,500.00")).not.toBeInTheDocument();
+    expect(screen.queryByText(/\$4,500\.00 collected/)).not.toBeInTheDocument();
+  });
+
   it("reports new revenue instead of zero growth when the previous period is empty", async () => {
     stubDashboard({
       analytics: { ...analytics, collected: 14459.75, previousCollected: 0, changePercent: 0 },
@@ -295,8 +322,8 @@ describe("Dashboard", () => {
     expect(await screen.findByText("No revenue data for this period.")).toBeInTheDocument();
   });
 
-  it("lists pending rent, expiring leases, and urgent maintenance in Action Needed", async () => {
-    stubDashboard();
+  it("lists pending rent, expiring leases, and urgent maintenance in Action Needed without extra list fetches", async () => {
+    const fetchMock = stubDashboard();
     renderWithProviders(<Dashboard />);
 
     const inbox = screen.getByRole("region", { name: "Action needed" });
@@ -319,10 +346,18 @@ describe("Dashboard", () => {
     expect(within(inbox).getByRole("link", { name: /#5 Leaky faucet/ })).toBeInTheDocument();
     expect(within(inbox).queryByText(/Resolved leak/)).not.toBeInTheDocument();
     expect(within(inbox).getByText("4 open")).toBeInTheDocument();
+
+    const urls = fetchMock.mock.calls.map(([input]) =>
+      input instanceof Request ? input.url : String(input),
+    );
+    expect(urls.some((u) => u.includes("/api/leases") || u.includes("/api/maintenance"))).toBe(
+      false,
+    );
   });
 
   it("shows an all-clear state when there are no action items", async () => {
     stubDashboard({
+      summary: { ...summary, actionLeases: [], actionMaintenance: [] },
       analytics: {
         ...analytics,
         collected: 1200,
@@ -330,8 +365,6 @@ describe("Dashboard", () => {
         changePercent: 0,
         revenueTrend: [{ date: utcFirstOfMonth(), amount: 1200 }],
       },
-      leases: [],
-      maintenance: [],
     });
     renderWithProviders(<Dashboard />);
 
@@ -340,23 +373,23 @@ describe("Dashboard", () => {
   });
 
   it("shows retry controls when action item and timeline requests fail", async () => {
-    const fetchMock = stubDashboard({ leases: null });
+    const fetchMock = stubDashboard({ summary: null });
     const { user } = renderWithProviders(<Dashboard />);
 
     expect(await screen.findByText("Some action items could not be loaded.")).toBeInTheDocument();
     expect(screen.getByText("Upcoming lease milestones could not be loaded.")).toBeInTheDocument();
 
-    const leaseCalls = () =>
+    const summaryCalls = () =>
       fetchMock.mock.calls.filter(([input]) =>
-        (input instanceof Request ? input.url : String(input)).includes("/api/leases"),
+        (input instanceof Request ? input.url : String(input)).includes("/api/dashboard/summary"),
       ).length;
-    const before = leaseCalls();
+    const before = summaryCalls();
     await user.click(screen.getByRole("button", { name: "Retry action items" }));
-    expect(leaseCalls()).toBeGreaterThan(before);
+    expect(summaryCalls()).toBeGreaterThan(before);
 
-    const beforeTimeline = leaseCalls();
+    const beforeTimeline = summaryCalls();
     await user.click(screen.getByRole("button", { name: "Retry upcoming timeline" }));
-    expect(leaseCalls()).toBeGreaterThan(beforeTimeline);
+    expect(summaryCalls()).toBeGreaterThan(beforeTimeline);
   });
 
   it("renders upcoming lease milestones in chronological order", async () => {
@@ -391,6 +424,8 @@ describe("Dashboard", () => {
         openMaintenance: 0,
         totalPayments: 0,
         monthlyRent: 0,
+        actionLeases: [],
+        actionMaintenance: [],
       },
       analytics: {
         ...analytics,
@@ -402,8 +437,6 @@ describe("Dashboard", () => {
         maintenanceByStatus: [],
         revenueTrend: [{ date: utcFirstOfMonth(), amount: 0 }],
       },
-      leases: [],
-      maintenance: [],
     });
     renderWithProviders(<Dashboard />);
 

@@ -135,6 +135,9 @@ logs/
 *.pid.lock
 *.seed
 
+# Generated agent skills (e.g., FluentAssertions NuGet package)
+.agents/
+
 # Secrets and certificates
 *.pfx
 *.publishsettings

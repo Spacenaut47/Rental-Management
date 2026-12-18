@@ -229,4 +229,37 @@ public class DashboardServiceUnitTests
 
         await act.Should().ThrowAsync<ArgumentException>();
     }
+
+    [Fact]
+    public async Task GetSummaryAsync_IncludesActionLeasesAndOpenMaintenance()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var db = database.Db;
+
+        var property = new Property { Name = "Oak", AddressLine1 = "1 Oak", City = "Austin", State = "TX", Zip = "78701", Country = "USA" };
+        var tenant = new Tenant { FirstName = "Ada", LastName = "Lovelace", Email = "ada@test.local" };
+        db.AddRange(property, tenant);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var unit1 = new Unit { PropertyId = property.Id, UnitNumber = "1A", Bedrooms = 1, Bathrooms = 1, Rent = 1000, SizeSqFt = 500 };
+        var unit2 = new Unit { PropertyId = property.Id, UnitNumber = "2A", Bedrooms = 1, Bathrooms = 1, Rent = 1200, SizeSqFt = 600 };
+        db.AddRange(unit1, unit2);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var nowUtc = Now.UtcDateTime;
+        db.Leases.AddRange(
+            new Lease { UnitId = unit1.Id, TenantId = tenant.Id, StartDateUtc = nowUtc.AddDays(-20), EndDateUtc = nowUtc.AddDays(10), MonthlyRent = 1000, SecurityDeposit = 500, IsActive = true },
+            new Lease { UnitId = unit2.Id, TenantId = tenant.Id, StartDateUtc = nowUtc.AddDays(5), EndDateUtc = nowUtc.AddDays(100), MonthlyRent = 1200, SecurityDeposit = 500, IsActive = true });
+
+        db.MaintenanceRequests.AddRange(
+            new MaintenanceRequest { PropertyId = property.Id, Title = "Urgent", Description = "d", Priority = MaintenancePriority.Urgent, Status = MaintenanceStatus.Open, CreatedAtUtc = nowUtc.AddDays(-1) },
+            new MaintenanceRequest { PropertyId = property.Id, Title = "Done", Description = "d", Priority = MaintenancePriority.High, Status = MaintenanceStatus.Resolved, CreatedAtUtc = nowUtc.AddDays(-1) });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var summary = await new DashboardService(db, new FixedTimeProvider(Now))
+            .GetSummaryAsync(TestContext.Current.CancellationToken);
+
+        summary.ActionLeases.Should().HaveCount(2);
+        summary.ActionMaintenance.Should().ContainSingle(m => m.Title == "Urgent");
+    }
 }

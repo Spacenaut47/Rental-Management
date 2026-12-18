@@ -15,7 +15,18 @@ import {
   Wrench,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis } from "recharts";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { Badge } from "../components/ui/badge";
 import Button from "../components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
@@ -39,8 +50,6 @@ import {
   useGetDashboardSummaryQuery,
 } from "../services/endpoints/dashboardApi";
 import type { DashboardAnalytics, RevenuePoint } from "../services/endpoints/dashboardApi";
-import { useListLeasesQuery } from "../services/endpoints/leasesApi";
-import { useListMaintenanceQuery } from "../services/endpoints/maintenanceApi";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXPIRING_WINDOW_DAYS = 30;
@@ -72,9 +81,35 @@ const collectionConfig = {
   },
   pending: {
     label: "Pending",
-    color: "var(--chart-3)",
+    color: "var(--chart-4)",
   },
 } satisfies ChartConfig;
+
+const velocityConfig = {
+  amount: {
+    label: "Daily revenue",
+    color: "var(--chart-1)",
+  },
+} satisfies ChartConfig;
+
+const maintenanceConfig = {
+  count: {
+    label: "Requests",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig;
+
+const dayFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+function formatAxisCurrency(value: number): string {
+  if (Math.abs(value) >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(value) >= 1_000) return `$${Math.round(value / 1_000)}k`;
+  return `$${Math.round(value)}`;
+}
 
 const occupancyConfig = {
   occupied: {
@@ -331,17 +366,6 @@ export default function Dashboard() {
     refetch: refetchAnalytics,
   } = useGetDashboardAnalyticsQuery(days);
 
-  const leasesQuery = useListLeasesQuery({
-    pageSize: 100,
-    sortBy: "endDateUtc",
-    sortDir: "asc",
-  });
-  const maintenanceQuery = useListMaintenanceQuery({
-    pageSize: 100,
-    sortBy: "priority",
-    sortDir: "desc",
-  });
-
   const expectedMonthly = summary ? Number(summary.monthlyRent) || 0 : 0;
   const monthlySeries = useMemo(
     () =>
@@ -354,10 +378,10 @@ export default function Dashboard() {
   );
 
   const [nowMs] = useState(() => Date.now());
-  const leases = useMemo(() => leasesQuery.data?.items ?? [], [leasesQuery.data?.items]);
+  const leases = useMemo(() => summary?.actionLeases ?? [], [summary?.actionLeases]);
   const maintenanceItems = useMemo(
-    () => maintenanceQuery.data?.items ?? [],
-    [maintenanceQuery.data?.items],
+    () => summary?.actionMaintenance ?? [],
+    [summary?.actionMaintenance],
   );
 
   const actionItems = useMemo(
@@ -375,8 +399,32 @@ export default function Dashboard() {
 
   const timelineEvents = useMemo(() => buildTimelineEvents(leases, nowMs), [leases, nowMs]);
 
-  const statuses = analytics?.maintenanceByStatus ?? [];
-  const maxStatus = statuses.reduce((highest, item) => Math.max(highest, item.count), 0) || 1;
+  const maintenanceChartData = useMemo(() => {
+    const statuses = analytics?.maintenanceByStatus ?? [];
+    return statuses.map((status, index) => ({
+      status: status.status,
+      label: displayStatus(status.status),
+      count: status.count,
+      fill: maintenanceStatusTone[index % maintenanceStatusTone.length],
+    }));
+  }, [analytics?.maintenanceByStatus]);
+  const dailyVelocityData = useMemo(() => {
+    const trend = analytics?.revenueTrend ?? [];
+    return trend.slice(-30).map((point) => {
+      const parsed = new Date(`${point.date}T00:00:00Z`);
+      const label = Number.isNaN(parsed.getTime()) ? point.date : dayFormatter.format(parsed);
+      const amount = Number(point.amount);
+      return {
+        date: point.date,
+        label,
+        amount: Number.isFinite(amount) ? amount : 0,
+      };
+    });
+  }, [analytics?.revenueTrend]);
+  const peakDailyRevenue = dailyVelocityData.reduce(
+    (highest, point) => Math.max(highest, point.amount),
+    0,
+  );
 
   const vacancy =
     summary && summary.units > 0 ? Math.max(0, summary.units - summary.occupiedUnits) : 0;
@@ -398,16 +446,13 @@ export default function Dashboard() {
   const isEmptyPortfolio = Boolean(
     summary && summary.properties === 0 && summary.units === 0 && summary.tenants === 0,
   );
-  const actionItemsLoading =
-    (leasesQuery.isLoading && !leasesQuery.data) ||
-    (maintenanceQuery.isLoading && !maintenanceQuery.data) ||
-    (analyticsLoading && !analytics);
-  const actionItemsError = leasesQuery.isError || maintenanceQuery.isError;
+  const actionItemsLoading = summaryLoading || (analyticsLoading && !analytics);
+  const actionItemsError = summaryError;
 
   const statCards = [
     {
       label: "Monthly collected",
-      value: analytics?.collected,
+      value: analyticsError ? undefined : analytics?.collected,
       loading: analyticsLoading,
       hint: analyticsError
         ? "Unavailable"
@@ -420,15 +465,16 @@ export default function Dashboard() {
       format: formatCurrency,
       to: "/payments",
       delta:
-        analytics && analytics.previousCollected > 0
+        !analyticsError && analytics && analytics.previousCollected > 0
           ? { value: analytics.changePercent, label: "vs previous period" }
           : undefined,
-      trend: analytics ? monthlySeries.map((point) => point.collected) : undefined,
+      trend:
+        !analyticsError && analytics ? monthlySeries.map((point) => point.collected) : undefined,
       trendLabel: "Monthly collected trend",
     },
     {
       label: "Occupancy rate",
-      value: analytics?.occupancyRate,
+      value: analyticsError ? undefined : analytics?.occupancyRate,
       loading: analyticsLoading || summaryLoading,
       hint: summaryError
         ? "Unavailable"
@@ -585,10 +631,10 @@ export default function Dashboard() {
                   Rent collection
                 </CardTitle>
                 <CardDescription>
-                  {analytics
-                    ? `${formatCurrency(analytics.collected)} collected · ${revenueChange}`
-                    : analyticsError
-                      ? "Revenue analytics could not be loaded."
+                  {analyticsError
+                    ? "Revenue analytics could not be loaded."
+                    : analytics
+                      ? `${formatCurrency(analytics.collected)} collected · ${revenueChange}`
                       : "Loading analytics…"}
                 </CardDescription>
               </div>
@@ -625,19 +671,29 @@ export default function Dashboard() {
                   role="img"
                   aria-label={`Bar chart of monthly rent collected versus expected rent for the last ${timeframe}`}
                 >
-                  <ChartContainer config={collectionConfig} className="h-[240px] w-full">
+                  <ChartContainer
+                    config={collectionConfig}
+                    className="aspect-auto h-[280px] w-full"
+                  >
                     <BarChart
                       accessibilityLayer
                       data={monthlySeries}
+                      barGap={6}
                       margin={{ left: 4, right: 4 }}
                     >
-                      <CartesianGrid vertical={false} />
+                      <CartesianGrid vertical={false} strokeDasharray="3 3" />
                       <XAxis
                         dataKey="label"
                         tickLine={false}
                         tickMargin={10}
                         axisLine={false}
                         tickFormatter={(value) => String(value).split(" ")[0]}
+                      />
+                      <YAxis
+                        tickLine={false}
+                        axisLine={false}
+                        width={52}
+                        tickFormatter={(value: number) => formatAxisCurrency(value)}
                       />
                       <ChartTooltip
                         cursor={false}
@@ -650,15 +706,15 @@ export default function Dashboard() {
                       <ChartLegend content={<ChartLegendContent />} />
                       <Bar
                         dataKey="collected"
-                        stackId="rent"
                         fill="var(--color-collected)"
-                        radius={[4, 4, 0, 0]}
+                        maxBarSize={28}
+                        radius={[6, 6, 0, 0]}
                       />
                       <Bar
                         dataKey="pending"
-                        stackId="rent"
                         fill="var(--color-pending)"
-                        radius={[4, 4, 0, 0]}
+                        maxBarSize={28}
+                        radius={[6, 6, 0, 0]}
                       />
                     </BarChart>
                   </ChartContainer>
@@ -810,41 +866,212 @@ export default function Dashboard() {
                   </div>
                 )}
 
-                <div>
-                  <h3 className="text-sm font-medium text-ink-soft">Maintenance breakdown</h3>
-                  {statuses.length > 0 ? (
-                    <ul className="mt-3 space-y-3">
-                      {statuses.map((status, index) => (
-                        <li key={status.status}>
-                          <div className="flex items-center justify-between text-sm">
-                            <span className="text-muted-foreground">
-                              {displayStatus(status.status)}
-                            </span>
-                            <span className="font-medium tabular-nums text-ink">
-                              {status.count}
-                            </span>
-                          </div>
-                          <div className="mt-1 h-1.5 rounded-full bg-surface-muted">
-                            <div
-                              className="h-1.5 rounded-full"
-                              style={{
-                                width: `${(status.count / maxStatus) * 100}%`,
-                                backgroundColor:
-                                  maintenanceStatusTone[index % maintenanceStatusTone.length],
-                              }}
-                            />
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      No maintenance requests yet
-                    </p>
-                  )}
-                </div>
+                {summary && !summaryError ? (
+                  <div className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/50 px-3 py-2.5 text-sm">
+                    <span className="text-muted-foreground">Expected monthly rent</span>
+                    <span className="font-semibold tabular-nums text-ink">
+                      {formatCurrency(expectedMonthly)}
+                    </span>
+                  </div>
+                ) : null}
               </CardContent>
             ) : null}
+          </Card>
+        </section>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-12">
+        <section
+          aria-label="Daily revenue velocity"
+          className="min-w-0 animate-rise lg:col-span-7"
+          style={{ animationDelay: "220ms" }}
+        >
+          <Card className="flex h-full flex-col">
+            <CardHeader className="flex flex-row items-start justify-between gap-3">
+              <div className="space-y-1">
+                <CardTitle as="h2" className="flex items-center gap-2">
+                  <CircleDollarSign className="h-5 w-5 text-brand-dark" aria-hidden="true" />
+                  Daily revenue velocity
+                </CardTitle>
+                <CardDescription>Last 30 days of recorded rent payments.</CardDescription>
+              </div>
+              {!analyticsLoading && !analyticsError && peakDailyRevenue > 0 ? (
+                <Badge variant="secondary">Peak: {formatCurrency(peakDailyRevenue)}</Badge>
+              ) : null}
+            </CardHeader>
+            {analyticsLoading ? (
+              <div role="status" className="space-y-3 p-5 pt-0">
+                <span className="sr-only">Loading daily revenue velocity…</span>
+                <Skeleton className="h-[220px] w-full" />
+              </div>
+            ) : analyticsError ? (
+              <CardContent>
+                <div role="alert" className="space-y-3">
+                  <p className="text-sm text-danger-dark">
+                    Daily revenue trend could not be loaded.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-label="Retry daily revenue velocity"
+                    onClick={() => void refetchAnalytics()}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              </CardContent>
+            ) : dailyVelocityData.length > 0 ? (
+              <CardContent className="flex flex-1 flex-col gap-3">
+                <div
+                  role="img"
+                  aria-label={`Area chart of daily rent payments for the last ${timeframe}`}
+                >
+                  <ChartContainer config={velocityConfig} className="aspect-auto h-[230px] w-full">
+                    <AreaChart
+                      accessibilityLayer
+                      data={dailyVelocityData}
+                      margin={{ left: 4, right: 4 }}
+                    >
+                      <defs>
+                        <linearGradient id="revenueVelocityFill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="var(--color-amount)" stopOpacity={0.28} />
+                          <stop offset="95%" stopColor="var(--color-amount)" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                      <XAxis
+                        dataKey="label"
+                        tickLine={false}
+                        axisLine={false}
+                        tickMargin={8}
+                        minTickGap={24}
+                      />
+                      <YAxis
+                        tickLine={false}
+                        axisLine={false}
+                        width={52}
+                        tickFormatter={(value: number) => formatAxisCurrency(value)}
+                      />
+                      <ChartTooltip
+                        content={
+                          <ChartTooltipContent
+                            valueFormatter={(value) => formatCurrency(Number(value))}
+                          />
+                        }
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="amount"
+                        stroke="var(--color-amount)"
+                        strokeWidth={2}
+                        fill="url(#revenueVelocityFill)"
+                      />
+                    </AreaChart>
+                  </ChartContainer>
+                </div>
+                <p className="sr-only">
+                  {dailyVelocityData
+                    .map((point) => `${point.label}: ${formatCurrency(point.amount)}`)
+                    .join("; ")}
+                </p>
+              </CardContent>
+            ) : analytics ? (
+              <CardContent>
+                <p className="state-empty">No daily payments recorded in this period.</p>
+              </CardContent>
+            ) : null}
+          </Card>
+        </section>
+
+        <section
+          aria-label="Maintenance breakdown"
+          className="min-w-0 animate-rise lg:col-span-5"
+          style={{ animationDelay: "240ms" }}
+        >
+          <Card className="flex h-full flex-col">
+            <CardHeader>
+              <CardTitle as="h2" className="flex items-center gap-2">
+                <Wrench className="h-5 w-5 text-brand-dark" aria-hidden="true" />
+                Maintenance breakdown
+              </CardTitle>
+              <CardDescription>Open and historical requests by workflow status.</CardDescription>
+            </CardHeader>
+            {analyticsLoading ? (
+              <div role="status" className="space-y-3 p-5 pt-0">
+                <Skeleton className="h-[180px] w-full" />
+              </div>
+            ) : analyticsError ? (
+              <CardContent>
+                <div role="alert" className="space-y-3">
+                  <p className="text-sm text-danger-dark">
+                    Maintenance status could not be loaded.
+                  </p>
+                </div>
+              </CardContent>
+            ) : maintenanceChartData.length > 0 ? (
+              <CardContent className="flex flex-1 flex-col gap-4">
+                <div role="img" aria-label="Horizontal bar chart of maintenance requests by status">
+                  <ChartContainer
+                    config={maintenanceConfig}
+                    className="aspect-auto h-[170px] w-full"
+                  >
+                    <BarChart
+                      accessibilityLayer
+                      data={maintenanceChartData}
+                      layout="vertical"
+                      margin={{ left: 4, right: 16 }}
+                    >
+                      <CartesianGrid horizontal={false} strokeDasharray="3 3" />
+                      <XAxis type="number" allowDecimals={false} hide />
+                      <YAxis
+                        type="category"
+                        dataKey="label"
+                        tickLine={false}
+                        axisLine={false}
+                        width={88}
+                      />
+                      <ChartTooltip
+                        cursor={false}
+                        content={
+                          <ChartTooltipContent
+                            hideLabel
+                            valueFormatter={(value) => `${Number(value)} requests`}
+                          />
+                        }
+                      />
+                      <Bar dataKey="count" radius={[0, 6, 6, 0]} maxBarSize={22}>
+                        {maintenanceChartData.map((entry) => (
+                          <Cell key={entry.status} fill={entry.fill} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ChartContainer>
+                </div>
+                <ul className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+                  {maintenanceChartData.map((entry) => (
+                    <li
+                      key={entry.status}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-surface-muted px-2.5 py-1.5"
+                    >
+                      <span className="flex items-center gap-1.5 truncate text-muted-foreground">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: entry.fill }}
+                          aria-hidden="true"
+                        />
+                        {entry.label}
+                      </span>
+                      <span className="font-semibold tabular-nums text-ink">{entry.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            ) : (
+              <CardContent>
+                <p className="mt-2 text-sm text-muted-foreground">No maintenance requests yet</p>
+              </CardContent>
+            )}
           </Card>
         </section>
       </div>
@@ -901,10 +1128,7 @@ export default function Dashboard() {
                       variant="secondary"
                       size="sm"
                       aria-label="Retry action items"
-                      onClick={() => {
-                        if (leasesQuery.isError) void leasesQuery.refetch();
-                        if (maintenanceQuery.isError) void maintenanceQuery.refetch();
-                      }}
+                      onClick={() => void refetchSummary()}
                     >
                       Retry
                     </Button>
@@ -981,7 +1205,7 @@ export default function Dashboard() {
               </CardTitle>
               <CardDescription>Next lease starts and expirations.</CardDescription>
             </CardHeader>
-            {leasesQuery.isLoading && !leasesQuery.data ? (
+            {summaryLoading ? (
               <div role="status" className="space-y-4 p-5 pt-0">
                 <span className="sr-only">Loading upcoming timeline…</span>
                 {[0, 1, 2].map((row) => (
@@ -992,7 +1216,7 @@ export default function Dashboard() {
                   </div>
                 ))}
               </div>
-            ) : leasesQuery.isError ? (
+            ) : summaryError ? (
               <CardContent>
                 <div role="alert" className="space-y-3">
                   <p className="text-sm text-danger-dark">
@@ -1003,7 +1227,7 @@ export default function Dashboard() {
                     variant="secondary"
                     size="sm"
                     aria-label="Retry upcoming timeline"
-                    onClick={() => void leasesQuery.refetch()}
+                    onClick={() => void refetchSummary()}
                   >
                     Retry
                   </Button>
