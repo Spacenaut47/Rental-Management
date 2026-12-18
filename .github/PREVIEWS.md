@@ -75,7 +75,7 @@ and skips the deployment instead of failing the pull request.
 - Netlify serves the most recent deploy for the `pr-<number>` alias, so each
   preview run replaces the preview content at the same URL.
 - When a pull request closes, the Preview cleanup workflow deletes all deploys
-  with that alias from both preview sites, paging through results as needed.
+  with that alias from the preview site, paging through results as needed.
   Cleanup is best-effort; a failed cleanup does not fail the closed pull
   request.
 - Netlify may retain deploy history according to the site's plan. If cleanup

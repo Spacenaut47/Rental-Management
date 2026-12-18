@@ -69,8 +69,11 @@ image scans. Playwright runs only in Actions, not on local machines. On `main`
 pushes, CI scans and publishes `sha-<commit>` API/frontend images and release
 metadata so tag releases can promote the tested digests instead of rebuilding.
 Dependency review checks pull requests for high-severity dependency changes,
-and the labeler applies labels from changed-file patterns in
-`.github/labeler.yml`.
+Dependabot checks for updates daily and minor/patch PRs are auto-merged via
+[dependabot-auto-merge.yml](workflows/dependabot-auto-merge.yml) once `CI gate`
+passes, and the labeler applies labels from changed-file patterns in
+`.github/labeler.yml`. Repository line endings are standardized to LF via
+`.gitattributes` and `.editorconfig`.
 
 Same-repository pull requests that change frontend files also run the Preview
 workflow. It deploys the frontend to a dedicated Netlify preview
