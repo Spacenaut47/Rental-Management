@@ -17,11 +17,16 @@ export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElemen
   return <div className={cn("flex flex-col gap-1.5 p-5", className)} {...props} />;
 }
 
-export function CardTitle({ className, children, ...props }: HTMLAttributes<HTMLHeadingElement>) {
+export function CardTitle({
+  className,
+  children,
+  as: Comp = "h3",
+  ...props
+}: HTMLAttributes<HTMLHeadingElement> & { as?: "h2" | "h3" | "h4" }) {
   return (
-    <h3 className={cn("font-display text-lg font-medium tracking-tight", className)} {...props}>
+    <Comp className={cn("font-display text-lg font-medium tracking-tight", className)} {...props}>
       {children}
-    </h3>
+    </Comp>
   );
 }
 

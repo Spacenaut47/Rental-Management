@@ -7,6 +7,7 @@ describe("Navbar", () => {
   it("shows login and registration links when signed out", () => {
     renderWithProviders(<Navbar />, { auth: { token: null, user: null } });
 
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/overview");
     expect(screen.getByRole("link", { name: "Login" }).querySelector("svg")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Accept invitation" }).querySelector("svg"),
@@ -19,7 +20,8 @@ describe("Navbar", () => {
 
     expect(screen.getByText("Hi, admin")).toBeInTheDocument();
     expect(screen.getByText("Admin")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Properties" })).toHaveAttribute("href", "/properties");
+    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("link", { name: "Properties" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Logout" }).querySelector("svg")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Login" })).not.toBeInTheDocument();
   });
@@ -27,7 +29,7 @@ describe("Navbar", () => {
   it("shows the live IST clock for signed-out and signed-in users", () => {
     const signedOut = renderWithProviders(<Navbar />, { auth: { token: null, user: null } });
     expect(screen.getByRole("timer")).toBeInTheDocument();
-    expect(screen.getByRole("timer")).toHaveTextContent(/\d{1,2}:\d{2}\s(AM|PM)/);
+    expect(screen.getByRole("timer")).toHaveTextContent(/\d{1,2}:\d{2}(:\d{2})?\s(AM|PM)/);
     signedOut.unmount();
 
     renderWithProviders(<Navbar />, { auth: authState("Admin") });
@@ -35,17 +37,16 @@ describe("Navbar", () => {
     expect(screen.getByRole("timer")).toHaveTextContent(/IST/);
   });
 
-  it("switches avatar style from the user menu and persists it", async () => {
-    const { user } = renderWithProviders(<Navbar />, { auth: authState("Admin") });
+  it("shows account details and sign out in the user menu", async () => {
+    const { store, user } = renderWithProviders(<Navbar />, { auth: authState("Admin") });
 
     await user.click(screen.getByRole("button", { name: /Hi, admin/ }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Glass" }));
 
-    expect(localStorage.getItem("rm_avatar_style")).toBe("glass");
-    expect(screen.getByRole("menuitemradio", { name: "Glass" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    expect(await screen.findByText("admin@local.test")).toBeInTheDocument();
+    expect(screen.queryByRole("menuitemradio")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    expect(store.getState().auth).toEqual({ token: null, user: null });
   });
 
   it("signs the user out when logout is clicked", async () => {

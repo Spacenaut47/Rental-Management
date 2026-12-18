@@ -4,7 +4,7 @@ import { afterEach, vi } from "vitest";
 
 vi.stubEnv("VITE_API_BASE", "http://localhost/api");
 
-// Radix Select/Popover rely on browser APIs that jsdom does not implement.
+// Recharts and Radix Select/Popover rely on browser APIs that jsdom does not implement.
 if (!("ResizeObserver" in globalThis)) {
   class ResizeObserverMock {
     observe() {}

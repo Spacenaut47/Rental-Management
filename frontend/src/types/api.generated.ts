@@ -44,6 +44,25 @@ export type DashboardAnalyticsDto = {
     maintenanceByStatus?: Array<StatusCountDto>;
 };
 
+export type DashboardLeaseActionDto = {
+    id?: number | string;
+    unitId?: number | string;
+    tenantId?: number | string;
+    startDateUtc?: string;
+    endDateUtc?: string;
+    monthlyRent?: number | string;
+    isActive?: boolean;
+    storedIsActive?: boolean;
+};
+
+export type DashboardMaintenanceActionDto = {
+    id?: number | string;
+    title?: string;
+    priority?: number | string;
+    status?: number | string;
+    createdAtUtc?: string;
+};
+
 export type DashboardSummaryDto = {
     properties?: number | string;
     tenants?: number | string;
@@ -53,6 +72,8 @@ export type DashboardSummaryDto = {
     openMaintenance?: number | string;
     totalPayments?: number | string;
     monthlyRent?: number | string;
+    actionLeases?: Array<DashboardLeaseActionDto>;
+    actionMaintenance?: Array<DashboardMaintenanceActionDto>;
 };
 
 export type ForgotPasswordRequest = {

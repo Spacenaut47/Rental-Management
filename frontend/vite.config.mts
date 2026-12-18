@@ -10,6 +10,40 @@ export default defineConfig({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-react",
+              test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/,
+            },
+            {
+              name: "vendor-redux",
+              test: /node_modules[\\/](@reduxjs|redux|react-redux|immer|axios)[\\/]/,
+            },
+            {
+              name: "vendor-radix",
+              test: /node_modules[\\/]@radix-ui[\\/]/,
+            },
+            {
+              name: "vendor-charts",
+              test: /node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor)[\\/]/,
+            },
+            {
+              name: "vendor-table",
+              test: /node_modules[\\/]@tanstack[\\/]/,
+            },
+            {
+              name: "vendor-icons",
+              test: /node_modules[\\/]lucide-react[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     strictPort: true,
