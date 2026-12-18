@@ -208,6 +208,18 @@ public class DashboardServiceUnitTests
     }
 
     [Fact]
+    public async Task GetAnalyticsAsync_AcceptsOneYearRange()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+
+        var result = await new DashboardService(database.Db, new FixedTimeProvider(Now))
+            .GetAnalyticsAsync(365, TestContext.Current.CancellationToken);
+
+        result.Days.Should().Be(365);
+        result.RevenueTrend.Should().HaveCount(365);
+    }
+
+    [Fact]
     public async Task GetAnalyticsAsync_RejectsUnsupportedDayRanges()
     {
         await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);

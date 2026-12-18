@@ -1,93 +1,326 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  ArrowRight,
   Building2,
+  CheckCircle2,
   CircleDollarSign,
   DoorOpen,
+  FilePlus2,
   FileText,
-  Users,
+  Inbox,
+  TrendingUp,
+  UserPlus,
   Wallet,
   Wrench,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis } from "recharts";
+import { Badge } from "../components/ui/badge";
 import Button from "../components/ui/Button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
+import {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "../components/ui/chart";
+import { Skeleton } from "../components/ui/skeleton";
 import StatCard from "../components/ui/StatCard";
+import { Tabs, TabsList, TabsTrigger } from "../components/ui/tabs";
+import RoleGate from "../features/auth/RoleGate";
 import { formatCurrency, formatWholeCurrency } from "../lib/currency";
+import { formatUtcDate } from "../lib/dates";
+import { maintenancePriorityLabel, maintenanceStatusLabel } from "../lib/labels";
 import {
   useGetDashboardAnalyticsQuery,
   useGetDashboardSummaryQuery,
 } from "../services/endpoints/dashboardApi";
+import type { DashboardAnalytics, RevenuePoint } from "../services/endpoints/dashboardApi";
+import { useListLeasesQuery } from "../services/endpoints/leasesApi";
+import { useListMaintenanceQuery } from "../services/endpoints/maintenanceApi";
 
-type QuickLink = {
-  to: string;
-  label: string;
-  description: string;
-  icon: LucideIcon;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const EXPIRING_WINDOW_DAYS = 30;
+
+type Timeframe = "6M" | "12M";
+
+const timeframeDays: Record<Timeframe, number> = {
+  "6M": 180,
+  "12M": 365,
 };
 
-const quickLinks: QuickLink[] = [
-  {
-    to: "/properties",
-    label: "Properties",
-    description: "Buildings and addresses",
-    icon: Building2,
+const monthFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+type MonthlyRevenuePoint = {
+  key: string;
+  label: string;
+  collected: number;
+  pending: number;
+};
+
+const collectionConfig = {
+  collected: {
+    label: "Collected",
+    color: "var(--chart-1)",
   },
-  { to: "/tenants", label: "Tenants", description: "People and contact details", icon: Users },
-  { to: "/units", label: "Units", description: "Availability and rent", icon: DoorOpen },
-  { to: "/leases", label: "Leases", description: "Tenant and unit agreements", icon: FileText },
-  { to: "/payments", label: "Payments", description: "Rent records and totals", icon: Wallet },
-  {
-    to: "/maintenance",
-    label: "Maintenance",
-    description: "Requests and resolutions",
-    icon: Wrench,
+  pending: {
+    label: "Pending",
+    color: "var(--chart-3)",
   },
+} satisfies ChartConfig;
+
+const occupancyConfig = {
+  occupied: {
+    label: "Occupied",
+    color: "var(--chart-2)",
+  },
+  vacant: {
+    label: "Vacant",
+    color: "var(--chart-4)",
+  },
+} satisfies ChartConfig;
+
+const maintenanceStatusTone = [
+  "var(--chart-1)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+  "var(--chart-2)",
+  "var(--chart-3)",
 ];
 
-function RevenueChart({ points }: { points: number[] }) {
-  const width = 640;
-  const height = 160;
-  const inset = 10;
-  const max = points.reduce((highest, value) => Math.max(highest, value), 0) || 1;
-  const step = (width - inset * 2) / Math.max(points.length - 1, 1);
-  const coordinates = points.map((value, index) => ({
-    x: inset + index * step,
-    y: height - inset - (value / max) * (height - inset * 2),
-  }));
-  const line = coordinates.map(({ x, y }) => `${x},${y}`).join(" ");
-  const area = `${inset},${height - inset} ${line} ${width - inset},${height - inset}`;
+const statusDisplayLabels: Record<string, string> = {
+  Open: "Open",
+  InProgress: "In progress",
+  OnHold: "On hold",
+  Resolved: "Resolved",
+  Closed: "Closed",
+};
 
-  return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      role="img"
-      aria-labelledby="revenue-chart-title"
-      className="mt-4 w-full"
-    >
-      <title id="revenue-chart-title">Daily rent collected</title>
-      <line
-        x1={inset}
-        y1={height - inset}
-        x2={width - inset}
-        y2={height - inset}
-        className="stroke-line"
-      />
-      <polygon points={area} fill="currentColor" className="text-brand-soft" />
-      <polyline
-        points={line}
-        fill="none"
-        className="stroke-brand"
-        strokeWidth={3}
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+function displayStatus(status: string): string {
+  return statusDisplayLabels[status] ?? status;
+}
+
+function formatPercent(value: number): string {
+  return `${value.toFixed(1)}%`;
+}
+
+function buildMonthlySeries(
+  trend: RevenuePoint[],
+  expectedMonthly: number,
+  months: number,
+): MonthlyRevenuePoint[] {
+  const now = new Date();
+  const buckets: MonthlyRevenuePoint[] = [];
+
+  for (let offset = months - 1; offset >= 0; offset -= 1) {
+    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1));
+    const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+    buckets.push({
+      key,
+      label: monthFormatter.format(date),
+      collected: 0,
+      pending: 0,
+    });
+  }
+
+  const byKey = new Map(buckets.map((bucket) => [bucket.key, bucket]));
+  for (const point of trend) {
+    const parsed = new Date(`${point.date}T00:00:00Z`);
+    if (Number.isNaN(parsed.getTime())) continue;
+    const key = `${parsed.getUTCFullYear()}-${String(parsed.getUTCMonth() + 1).padStart(2, "0")}`;
+    const bucket = byKey.get(key);
+    if (!bucket) continue;
+    const amount = Number(point.amount);
+    bucket.collected += Number.isFinite(amount) ? amount : 0;
+  }
+
+  for (const bucket of buckets) {
+    bucket.pending = Math.max(0, expectedMonthly - bucket.collected);
+  }
+
+  return buckets;
+}
+
+function daysBetween(fromMs: number, targetMs: number): number {
+  return Math.max(0, Math.ceil((targetMs - fromMs) / DAY_MS));
+}
+
+type ActionTone = "destructive" | "warning" | "secondary";
+type ActionCategory = "payment" | "lease" | "maintenance";
+
+type ActionItem = {
+  key: string;
+  category: ActionCategory;
+  title: string;
+  detail: string;
+  to: string;
+  badge: string;
+  tone: ActionTone;
+  weight: number;
+};
+
+type TimelineEvent = {
+  key: string;
+  dateMs: number;
+  title: string;
+  detail: string;
+  to: string;
+};
+
+const actionIcons: Record<ActionCategory, LucideIcon> = {
+  payment: CircleDollarSign,
+  lease: FileText,
+  maintenance: Wrench,
+};
+
+function actionIconClass(tone: ActionTone): string {
+  if (tone === "destructive") return "bg-danger-soft text-danger-dark";
+  if (tone === "warning") return "bg-warning-soft text-warning-dark";
+  return "bg-surface-muted text-ink-soft";
+}
+
+function buildActionItems({
+  analytics,
+  monthlySeries,
+  leases,
+  maintenance,
+  nowMs,
+}: {
+  analytics: DashboardAnalytics | undefined;
+  monthlySeries: MonthlyRevenuePoint[];
+  leases: Array<{
+    id: number;
+    unitId: number;
+    tenantId: number;
+    endDateUtc: string;
+    monthlyRent: number;
+    isActive: boolean;
+  }>;
+  maintenance: Array<{
+    id: number;
+    title: string;
+    priority: number;
+    status: number;
+    createdAtUtc: string;
+  }>;
+  nowMs: number;
+}): ActionItem[] {
+  const items: ActionItem[] = [];
+
+  if (analytics) {
+    const currentMonth = monthlySeries[monthlySeries.length - 1];
+    const pending = currentMonth?.pending ?? 0;
+    const collected = currentMonth?.collected ?? 0;
+    const expected = collected + pending;
+    if (pending > 0 && expected > 0) {
+      items.push({
+        key: "payment-current-month",
+        category: "payment",
+        title: `Rent still to collect: ${formatCurrency(pending)}`,
+        detail: `${formatCurrency(collected)} collected toward ${formatCurrency(expected)} expected this month`,
+        to: "/payments",
+        badge: "Pending rent",
+        tone: "warning",
+        weight: 80,
+      });
+    }
+  }
+
+  for (const lease of leases) {
+    const endsAt = new Date(lease.endDateUtc).getTime();
+    if (
+      !lease.isActive ||
+      !Number.isFinite(endsAt) ||
+      endsAt < nowMs ||
+      endsAt > nowMs + EXPIRING_WINDOW_DAYS * DAY_MS
+    ) {
+      continue;
+    }
+    const days = daysBetween(nowMs, endsAt);
+    const urgent = days <= 7;
+    items.push({
+      key: `lease-${lease.id}`,
+      category: "lease",
+      title: `Lease #${lease.id} expires ${days === 0 ? "today" : `in ${days} ${days === 1 ? "day" : "days"}`}`,
+      detail: `Unit #${lease.unitId} · Tenant #${lease.tenantId} · ${formatCurrency(lease.monthlyRent)}/mo · ends ${formatUtcDate(lease.endDateUtc)}`,
+      to: `/leases?edit=${lease.id}`,
+      badge: urgent ? "Expires this week" : "Expiring soon",
+      tone: urgent ? "destructive" : "warning",
+      weight: (urgent ? 90 : 60) + (EXPIRING_WINDOW_DAYS - days),
+    });
+  }
+
+  for (const item of maintenance) {
+    if (item.status === 4 || item.status === 5) continue;
+    const urgent = item.priority === 4;
+    items.push({
+      key: `maintenance-${item.id}`,
+      category: "maintenance",
+      title: `#${item.id} ${item.title || "Maintenance request"}`,
+      detail: `${maintenancePriorityLabel(item.priority)} priority · ${maintenanceStatusLabel(item.status)} · reported ${formatUtcDate(item.createdAtUtc)}`,
+      to: `/maintenance?edit=${item.id}`,
+      badge: urgent ? "Urgent maintenance" : "Open maintenance",
+      tone: urgent ? "destructive" : "warning",
+      weight: (urgent ? 100 : 40) + item.priority,
+    });
+  }
+
+  return items.sort((a, b) => b.weight - a.weight);
+}
+
+function buildTimelineEvents(
+  leases: Array<{
+    id: number;
+    unitId: number;
+    tenantId: number;
+    startDateUtc: string;
+    endDateUtc: string;
+    isActive: boolean;
+    storedIsActive: boolean;
+  }>,
+  nowMs: number,
+): TimelineEvent[] {
+  const events: TimelineEvent[] = [];
+
+  for (const lease of leases) {
+    const startsAt = new Date(lease.startDateUtc).getTime();
+    const endsAt = new Date(lease.endDateUtc).getTime();
+    if (lease.storedIsActive && Number.isFinite(startsAt) && startsAt > nowMs) {
+      events.push({
+        key: `start-${lease.id}`,
+        dateMs: startsAt,
+        title: `Lease #${lease.id} starts`,
+        detail: `Unit #${lease.unitId} · Tenant #${lease.tenantId}`,
+        to: `/leases?edit=${lease.id}`,
+      });
+    }
+    if (lease.isActive && Number.isFinite(endsAt) && endsAt > nowMs) {
+      events.push({
+        key: `end-${lease.id}`,
+        dateMs: endsAt,
+        title: `Lease #${lease.id} ends`,
+        detail: `Unit #${lease.unitId} · Tenant #${lease.tenantId}`,
+        to: `/leases?edit=${lease.id}`,
+      });
+    }
+  }
+
+  return events.sort((a, b) => a.dateMs - b.dateMs).slice(0, 4);
 }
 
 export default function Dashboard() {
-  const [days, setDays] = useState(30);
+  const [timeframe, setTimeframe] = useState<Timeframe>("6M");
+  const days = timeframeDays[timeframe];
   const {
     data: summary,
+    isLoading: summaryLoading,
     isError: summaryError,
     refetch: refetchSummary,
   } = useGetDashboardSummaryQuery();
@@ -98,74 +331,198 @@ export default function Dashboard() {
     refetch: refetchAnalytics,
   } = useGetDashboardAnalyticsQuery(days);
 
-  const pendingHint = (loaded: string) =>
-    summary ? loaded : summaryError ? "Unavailable" : "Loading…";
+  const leasesQuery = useListLeasesQuery({
+    pageSize: 100,
+    sortBy: "endDateUtc",
+    sortDir: "asc",
+  });
+  const maintenanceQuery = useListMaintenanceQuery({
+    pageSize: 100,
+    sortBy: "priority",
+    sortDir: "desc",
+  });
 
-  const stats = [
-    {
-      label: "Properties",
-      value: summary?.properties,
-      hint: pendingHint("Managed locations"),
-      icon: Building2,
-    },
-    {
-      label: "Tenants",
-      value: summary?.tenants,
-      hint: pendingHint("Registered people"),
-      icon: Users,
-    },
-    {
-      label: "Occupied units",
-      value: summary?.occupiedUnits,
-      hint: pendingHint(`${summary?.units} total units`),
-      icon: DoorOpen,
-    },
-    {
-      label: "Active leases",
-      value: summary?.activeLeases,
-      hint: pendingHint("Current agreements"),
-      icon: FileText,
-    },
-    {
-      label: "Open maintenance",
-      value: summary?.openMaintenance,
-      hint: pendingHint("Requests still open"),
-      icon: Wrench,
-    },
-    {
-      label: "Payments received",
-      value: summary ? Number(summary.totalPayments) : undefined,
-      hint: pendingHint(`${formatWholeCurrency(Number(summary?.monthlyRent))} monthly rent`),
-      icon: CircleDollarSign,
-      format: formatCurrency,
-    },
-  ];
+  const expectedMonthly = summary ? Number(summary.monthlyRent) || 0 : 0;
+  const monthlySeries = useMemo(
+    () =>
+      buildMonthlySeries(
+        analytics?.revenueTrend ?? [],
+        expectedMonthly,
+        timeframe === "6M" ? 6 : 12,
+      ),
+    [analytics?.revenueTrend, expectedMonthly, timeframe],
+  );
 
-  const change = analytics?.changePercent ?? 0;
+  const [nowMs] = useState(() => Date.now());
+  const leases = useMemo(() => leasesQuery.data?.items ?? [], [leasesQuery.data?.items]);
+  const maintenanceItems = useMemo(
+    () => maintenanceQuery.data?.items ?? [],
+    [maintenanceQuery.data?.items],
+  );
+
+  const actionItems = useMemo(
+    () =>
+      buildActionItems({
+        analytics,
+        monthlySeries,
+        leases,
+        maintenance: maintenanceItems,
+        nowMs,
+      }),
+    [analytics, monthlySeries, leases, maintenanceItems, nowMs],
+  );
+  const visibleActions = actionItems.slice(0, 5);
+
+  const timelineEvents = useMemo(() => buildTimelineEvents(leases, nowMs), [leases, nowMs]);
+
+  const statuses = analytics?.maintenanceByStatus ?? [];
+  const maxStatus = statuses.reduce((highest, item) => Math.max(highest, item.count), 0) || 1;
+
+  const vacancy =
+    summary && summary.units > 0 ? Math.max(0, summary.units - summary.occupiedUnits) : 0;
+  const occupancyData = summary
+    ? [
+        { key: "occupied", label: "Occupied", value: Math.max(0, summary.occupiedUnits) },
+        { key: "vacant", label: "Vacant", value: vacancy },
+      ]
+    : [];
+
   const revenueChange = analytics
     ? analytics.previousCollected === 0
       ? analytics.collected === 0
         ? "No revenue in either period"
         : "New revenue vs previous period"
-      : `${change >= 0 ? "+" : ""}${change.toFixed(1)}% vs previous period`
+      : `${analytics.changePercent >= 0 ? "+" : ""}${analytics.changePercent.toFixed(1)}% vs previous period`
     : null;
-  const statuses = analytics?.maintenanceByStatus ?? [];
-  const maxStatus = statuses.reduce((highest, item) => Math.max(highest, item.count), 0) || 1;
+
+  const isEmptyPortfolio = Boolean(
+    summary && summary.properties === 0 && summary.units === 0 && summary.tenants === 0,
+  );
+  const actionItemsLoading =
+    (leasesQuery.isLoading && !leasesQuery.data) ||
+    (maintenanceQuery.isLoading && !maintenanceQuery.data) ||
+    (analyticsLoading && !analytics);
+  const actionItemsError = leasesQuery.isError || maintenanceQuery.isError;
+
+  const statCards = [
+    {
+      label: "Monthly collected",
+      value: analytics?.collected,
+      loading: analyticsLoading,
+      hint: analyticsError
+        ? "Unavailable"
+        : summaryError
+          ? "Unavailable"
+          : summary
+            ? `of ${formatWholeCurrency(expectedMonthly)} expected rent`
+            : "Loading expected rent…",
+      icon: CircleDollarSign,
+      format: formatCurrency,
+      to: "/payments",
+      delta:
+        analytics && analytics.previousCollected > 0
+          ? { value: analytics.changePercent, label: "vs previous period" }
+          : undefined,
+      trend: analytics ? monthlySeries.map((point) => point.collected) : undefined,
+      trendLabel: "Monthly collected trend",
+    },
+    {
+      label: "Occupancy rate",
+      value: analytics?.occupancyRate,
+      loading: analyticsLoading || summaryLoading,
+      hint: summaryError
+        ? "Unavailable"
+        : summary
+          ? `${summary.occupiedUnits} of ${summary.units} units occupied`
+          : "Loading occupancy…",
+      icon: DoorOpen,
+      format: formatPercent,
+      to: "/units",
+    },
+    {
+      label: "Active leases",
+      value: summary?.activeLeases,
+      loading: summaryLoading,
+      hint: summaryError
+        ? "Unavailable"
+        : summary
+          ? analytics && !analyticsError
+            ? analytics.leasesExpiringSoon > 0
+              ? `${analytics.leasesExpiringSoon} expiring within ${EXPIRING_WINDOW_DAYS} days`
+              : `None expiring within ${EXPIRING_WINDOW_DAYS} days`
+            : "Current agreements"
+          : "Loading…",
+      icon: FileText,
+      to: "/leases",
+    },
+    {
+      label: "Open maintenance",
+      value: summary?.openMaintenance,
+      loading: summaryLoading,
+      hint: summaryError
+        ? "Unavailable"
+        : summary
+          ? summary.openMaintenance > 0
+            ? "Requests need attention"
+            : "No open requests"
+          : "Loading…",
+      icon: Wrench,
+      to: "/maintenance",
+    },
+  ];
 
   return (
-    <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
-      <div className="animate-rise mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
+    <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <header className="animate-rise flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
         <div>
           <h1 className="page-title">Dashboard</h1>
           <p className="mt-1 text-sm text-muted">Welcome! Use the sidebar to navigate.</p>
         </div>
-        <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-brand-dark">
-          Rental operations
-        </span>
-      </div>
+        <RoleGate allow={["Admin", "Manager", "Staff"]}>
+          <div
+            role="group"
+            aria-label="Quick actions"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <RoleGate allow={["Admin", "Manager"]}>
+              <Button asChild variant="secondary" size="sm">
+                <Link to="/payments">
+                  <Wallet className="h-4 w-4" aria-hidden="true" />
+                  Record Payment
+                </Link>
+              </Button>
+              <Button asChild variant="secondary" size="sm">
+                <Link to="/leases">
+                  <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+                  New Lease
+                </Link>
+              </Button>
+            </RoleGate>
+            <RoleGate allow={["Admin", "Manager", "Staff"]}>
+              <Button asChild variant="secondary" size="sm">
+                <Link to="/maintenance">
+                  <Wrench className="h-4 w-4" aria-hidden="true" />
+                  Log Maintenance
+                </Link>
+              </Button>
+            </RoleGate>
+            <RoleGate allow={["Admin", "Manager"]}>
+              <Button asChild variant="secondary" size="sm">
+                <Link to="/invitations">
+                  <UserPlus className="h-4 w-4" aria-hidden="true" />
+                  Invite Tenant
+                </Link>
+              </Button>
+            </RoleGate>
+          </div>
+        </RoleGate>
+      </header>
 
       {summaryError ? (
-        <div role="alert" className="panel mb-4 flex flex-wrap items-center gap-3 p-4">
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-card border border-danger-line bg-danger-soft p-4"
+        >
           <p className="text-sm text-danger-dark">The workspace summary could not be loaded.</p>
           <Button
             type="button"
@@ -178,165 +535,521 @@ export default function Dashboard() {
         </div>
       ) : null}
 
+      {isEmptyPortfolio ? (
+        <Card className="animate-rise border-brand/30 bg-brand-soft/40">
+          <CardHeader>
+            <CardTitle as="h2" className="flex items-center gap-2">
+              <Building2 className="h-5 w-5 text-brand-dark" aria-hidden="true" />
+              Set up your rental portfolio
+            </CardTitle>
+            <CardDescription>
+              Add your first property, units, and tenants to bring these insights to life.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button asChild size="sm">
+              <Link to="/properties">Add a property</Link>
+            </Button>
+            <Button asChild size="sm" variant="secondary">
+              <Link to="/units">Add units</Link>
+            </Button>
+            <Button asChild size="sm" variant="secondary">
+              <Link to="/tenants">Add tenants</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
       <section
         aria-label="Workspace summary"
+        aria-busy={summaryLoading || analyticsLoading}
         className="grid animate-rise gap-4 sm:grid-cols-2 xl:grid-cols-4"
         style={{ animationDelay: "60ms" }}
       >
-        {stats.map((stat) => (
-          <StatCard key={stat.label} {...stat} />
+        {statCards.map(({ label, ...stat }) => (
+          <StatCard key={label} label={label} {...stat} />
         ))}
       </section>
 
-      <section
-        aria-label="Revenue analytics"
-        className="panel mt-6 animate-rise"
-        style={{ animationDelay: "140ms" }}
-      >
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line p-5">
-          <div>
-            <h2 className="text-sm font-semibold tracking-wide text-ink-soft">Revenue analytics</h2>
-            <p className="mt-1 text-sm text-muted">
-              {analytics
-                ? `${formatCurrency(analytics.collected)} collected · ${revenueChange}`
-                : analyticsError
-                  ? "Revenue analytics could not be loaded."
-                  : "Loading analytics…"}
-            </p>
-          </div>
-          <div className="field">
-            <label htmlFor="dashboard-period" className="field-label">
-              Analytics period
-            </label>
-            <select
-              id="dashboard-period"
-              className="field-input"
-              value={days}
-              onChange={(event) => setDays(Number(event.target.value))}
-            >
-              <option value={7}>Last 7 days</option>
-              <option value={30}>Last 30 days</option>
-              <option value={90}>Last 90 days</option>
-              <option value={180}>Last 180 days</option>
-            </select>
-          </div>
-        </div>
-        {analytics && analytics.revenueTrend.length > 0 ? (
-          <>
-            <dl className="mt-4 grid gap-3 px-5 sm:grid-cols-3">
-              <div>
-                <dt className="text-xs uppercase tracking-widest text-muted">Occupancy</dt>
-                <dd className="text-lg font-semibold text-ink">
-                  {analytics.occupancyRate.toFixed(1)}%
-                </dd>
+      <div className="grid gap-4 lg:grid-cols-12">
+        <section
+          aria-label="Revenue analytics"
+          className="min-w-0 animate-rise lg:col-span-8"
+          style={{ animationDelay: "140ms" }}
+        >
+          <Card className="flex h-full flex-col">
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="space-y-1">
+                <CardTitle as="h2" className="flex items-center gap-2">
+                  <TrendingUp className="h-5 w-5 text-brand-dark" aria-hidden="true" />
+                  Rent collection
+                </CardTitle>
+                <CardDescription>
+                  {analytics
+                    ? `${formatCurrency(analytics.collected)} collected · ${revenueChange}`
+                    : analyticsError
+                      ? "Revenue analytics could not be loaded."
+                      : "Loading analytics…"}
+                </CardDescription>
               </div>
-              <div>
-                <dt className="text-xs uppercase tracking-widest text-muted">
-                  Leases expiring soon
-                </dt>
-                <dd className="text-lg font-semibold text-ink">{analytics.leasesExpiringSoon}</dd>
+              <Tabs value={timeframe} onValueChange={(value) => setTimeframe(value as Timeframe)}>
+                <TabsList aria-label="Revenue timeframe">
+                  <TabsTrigger value="6M">6M</TabsTrigger>
+                  <TabsTrigger value="12M">12M</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </CardHeader>
+            {analyticsLoading ? (
+              <div role="status" className="space-y-3 p-5 pt-0">
+                <span className="sr-only">Loading revenue analytics…</span>
+                <Skeleton className="h-[240px] w-full" />
               </div>
-              <div>
-                <dt className="text-xs uppercase tracking-widest text-muted">Previous period</dt>
-                <dd className="text-lg font-semibold text-ink">
-                  {formatCurrency(analytics.previousCollected)}
-                </dd>
-              </div>
-            </dl>
-            <div className="animate-fade-in px-5 pb-5">
-              <RevenueChart points={analytics.revenueTrend.map((point) => Number(point.amount))} />
-            </div>
-          </>
-        ) : analyticsError ? (
-          <div className="p-5">
-            <p role="alert" className="text-sm text-danger-dark">
-              Revenue analytics could not be loaded.
-            </p>
-            <Button
-              type="button"
-              variant="secondary"
-              className="mt-3"
-              aria-label="Retry revenue analytics"
-              onClick={() => void refetchAnalytics()}
-            >
-              Retry
-            </Button>
-          </div>
-        ) : analytics ? (
-          <p className="state-empty">No revenue data for this period.</p>
-        ) : (
-          <p className="state-loading">Loading revenue trend…</p>
-        )}
-      </section>
-
-      <section
-        aria-label="Maintenance status"
-        className="panel mt-6 animate-rise"
-        style={{ animationDelay: "220ms" }}
-      >
-        <h2 className="panel-title">Maintenance status</h2>
-        {analyticsLoading ? (
-          <p className="state-loading">Loading maintenance status…</p>
-        ) : analyticsError ? (
-          <div className="p-5">
-            <p role="alert" className="text-sm text-danger-dark">
-              Maintenance status could not be loaded.
-            </p>
-            <Button
-              type="button"
-              variant="secondary"
-              className="mt-3"
-              onClick={() => void refetchAnalytics()}
-            >
-              Retry
-            </Button>
-          </div>
-        ) : statuses.length > 0 ? (
-          <ul className="space-y-3 p-5">
-            {statuses.map((status) => (
-              <li key={status.status}>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted">{status.status}</span>
-                  <span className="font-medium text-ink">{status.count}</span>
+            ) : analyticsError ? (
+              <CardContent>
+                <div role="alert" className="space-y-3">
+                  <p className="text-sm text-danger-dark">Revenue analytics could not be loaded.</p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-label="Retry revenue analytics"
+                    onClick={() => void refetchAnalytics()}
+                  >
+                    Retry
+                  </Button>
                 </div>
-                <div className="mt-1 h-2 rounded-full bg-surface-muted">
-                  <div
-                    className="h-2 rounded-full bg-brand"
-                    style={{ width: `${(status.count / maxStatus) * 100}%` }}
-                  />
+              </CardContent>
+            ) : analytics && analytics.revenueTrend.length > 0 ? (
+              <CardContent className="flex flex-1 flex-col gap-3">
+                <div
+                  role="img"
+                  aria-label={`Bar chart of monthly rent collected versus expected rent for the last ${timeframe}`}
+                >
+                  <ChartContainer config={collectionConfig} className="h-[240px] w-full">
+                    <BarChart
+                      accessibilityLayer
+                      data={monthlySeries}
+                      margin={{ left: 4, right: 4 }}
+                    >
+                      <CartesianGrid vertical={false} />
+                      <XAxis
+                        dataKey="label"
+                        tickLine={false}
+                        tickMargin={10}
+                        axisLine={false}
+                        tickFormatter={(value) => String(value).split(" ")[0]}
+                      />
+                      <ChartTooltip
+                        cursor={false}
+                        content={
+                          <ChartTooltipContent
+                            valueFormatter={(value) => formatCurrency(Number(value))}
+                          />
+                        }
+                      />
+                      <ChartLegend content={<ChartLegendContent />} />
+                      <Bar
+                        dataKey="collected"
+                        stackId="rent"
+                        fill="var(--color-collected)"
+                        radius={[4, 4, 0, 0]}
+                      />
+                      <Bar
+                        dataKey="pending"
+                        stackId="rent"
+                        fill="var(--color-pending)"
+                        radius={[4, 4, 0, 0]}
+                      />
+                    </BarChart>
+                  </ChartContainer>
                 </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="state-empty">No maintenance requests yet</p>
-        )}
-      </section>
+                <p className="sr-only">
+                  {monthlySeries
+                    .map(
+                      (point) =>
+                        `${point.label}: ${formatCurrency(point.collected)} collected, ${formatCurrency(point.pending)} pending`,
+                    )
+                    .join("; ")}
+                </p>
+              </CardContent>
+            ) : analytics ? (
+              <p className="state-empty">No revenue data for this period.</p>
+            ) : null}
+          </Card>
+        </section>
 
-      <div className="mb-3 mt-8 flex items-center justify-between">
-        <h2 className="text-sm font-semibold uppercase tracking-widest text-muted">
-          Quick actions
-        </h2>
-        <span className="text-xs text-muted">Open a section</span>
+        <section
+          aria-label="Portfolio occupancy"
+          className="min-w-0 animate-rise lg:col-span-4"
+          style={{ animationDelay: "200ms" }}
+        >
+          <Card className="flex h-full flex-col">
+            <CardHeader>
+              <CardTitle as="h2" className="flex items-center gap-2">
+                <DoorOpen className="h-5 w-5 text-brand-dark" aria-hidden="true" />
+                Portfolio occupancy
+              </CardTitle>
+              <CardDescription>
+                {summaryError
+                  ? "Summary unavailable."
+                  : summary
+                    ? `${summary.occupiedUnits} of ${summary.units} units occupied`
+                    : "Loading occupancy…"}
+              </CardDescription>
+            </CardHeader>
+            {analyticsLoading ? (
+              <div role="status" className="space-y-3 p-5 pt-0">
+                <span className="sr-only">Loading maintenance status…</span>
+                <Skeleton className="mx-auto h-[180px] w-[180px] rounded-full" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-3/4" />
+              </div>
+            ) : analyticsError ? (
+              <CardContent>
+                <div role="alert" className="space-y-3">
+                  <p className="text-sm text-danger-dark">
+                    Occupancy and maintenance status could not be loaded.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-label="Retry occupancy analytics"
+                    onClick={() => void refetchAnalytics()}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              </CardContent>
+            ) : analytics ? (
+              <CardContent className="space-y-5">
+                {summaryError ? (
+                  <p className="text-sm text-muted-foreground">
+                    Unit occupancy is unavailable until the workspace summary loads.
+                  </p>
+                ) : summary && summary.units > 0 ? (
+                  <div className="space-y-3">
+                    <div className="relative">
+                      <div
+                        role="img"
+                        aria-label={`Occupancy donut chart: ${summary.occupiedUnits} occupied and ${vacancy} vacant of ${summary.units} units`}
+                      >
+                        <ChartContainer
+                          config={occupancyConfig}
+                          className="mx-auto aspect-square max-h-[200px] w-full"
+                        >
+                          <PieChart accessibilityLayer>
+                            <ChartTooltip
+                              content={
+                                <ChartTooltipContent
+                                  hideLabel
+                                  nameKey="key"
+                                  valueFormatter={(value) => `${Number(value)} units`}
+                                />
+                              }
+                            />
+                            <Pie
+                              data={occupancyData}
+                              dataKey="value"
+                              nameKey="key"
+                              innerRadius="62%"
+                              outerRadius="88%"
+                              paddingAngle={2}
+                              strokeWidth={0}
+                            >
+                              <Cell fill="var(--color-occupied)" />
+                              <Cell fill="var(--color-vacant)" />
+                            </Pie>
+                          </PieChart>
+                        </ChartContainer>
+                      </div>
+                      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                        <span className="text-2xl font-semibold tabular-nums text-ink">
+                          {formatPercent(analytics.occupancyRate)}
+                        </span>
+                        <span className="text-xs text-muted-foreground">Occupancy</span>
+                      </div>
+                    </div>
+                    <ul className="grid grid-cols-2 gap-2 text-sm">
+                      <li className="flex items-center justify-between gap-2 rounded-lg bg-surface-muted px-3 py-2">
+                        <span className="flex items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: "var(--chart-2)" }}
+                            aria-hidden="true"
+                          />
+                          Occupied
+                        </span>
+                        <span className="font-medium tabular-nums">{summary.occupiedUnits}</span>
+                      </li>
+                      <li className="flex items-center justify-between gap-2 rounded-lg bg-surface-muted px-3 py-2">
+                        <span className="flex items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: "var(--chart-4)" }}
+                            aria-hidden="true"
+                          />
+                          Vacant
+                        </span>
+                        <span className="font-medium tabular-nums">{vacancy}</span>
+                      </li>
+                    </ul>
+                  </div>
+                ) : summary ? (
+                  <div className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+                    No units yet.{" "}
+                    <Link to="/units" className="font-medium text-brand-dark hover:underline">
+                      Add units
+                    </Link>{" "}
+                    to see occupancy.
+                  </div>
+                ) : (
+                  <div role="status" className="space-y-3">
+                    <span className="sr-only">Loading occupancy summary…</span>
+                    <Skeleton className="mx-auto h-[180px] w-[180px] rounded-full" />
+                  </div>
+                )}
+
+                <div>
+                  <h3 className="text-sm font-medium text-ink-soft">Maintenance breakdown</h3>
+                  {statuses.length > 0 ? (
+                    <ul className="mt-3 space-y-3">
+                      {statuses.map((status, index) => (
+                        <li key={status.status}>
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="text-muted-foreground">
+                              {displayStatus(status.status)}
+                            </span>
+                            <span className="font-medium tabular-nums text-ink">
+                              {status.count}
+                            </span>
+                          </div>
+                          <div className="mt-1 h-1.5 rounded-full bg-surface-muted">
+                            <div
+                              className="h-1.5 rounded-full"
+                              style={{
+                                width: `${(status.count / maxStatus) * 100}%`,
+                                backgroundColor:
+                                  maintenanceStatusTone[index % maintenanceStatusTone.length],
+                              }}
+                            />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      No maintenance requests yet
+                    </p>
+                  )}
+                </div>
+              </CardContent>
+            ) : null}
+          </Card>
+        </section>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {quickLinks.map(({ to, label, description, icon: Icon }, index) => (
-          <Link
-            key={to}
-            to={to}
-            className="panel group flex animate-rise items-start gap-3 p-4 transition hover:border-brand/40 hover:shadow-md"
-            style={{ animationDelay: `${280 + index * 50}ms` }}
-          >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-dark transition group-hover:bg-brand group-hover:text-white">
-              <Icon className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <span>
-              <span className="block font-medium text-ink">{label}</span>
-              <span className="block text-sm text-muted">{description}</span>
-            </span>
-          </Link>
-        ))}
+      <div className="grid gap-4 lg:grid-cols-12">
+        <section
+          aria-label="Action needed"
+          className="min-w-0 animate-rise lg:col-span-7"
+          style={{ animationDelay: "260ms" }}
+        >
+          <Card className="flex h-full flex-col">
+            <CardHeader className="flex-row items-start justify-between gap-3">
+              <div className="space-y-1">
+                <CardTitle as="h2" className="flex items-center gap-2">
+                  <Inbox className="h-5 w-5 text-brand-dark" aria-hidden="true" />
+                  Action Needed
+                </CardTitle>
+                <CardDescription>
+                  Rent follow-ups, lease renewals, and urgent maintenance in one queue.
+                </CardDescription>
+              </div>
+              {!actionItemsLoading ? (
+                <Badge variant={actionItems.length > 0 ? "warning" : "success"}>
+                  {actionItems.length > 0 ? `${actionItems.length} open` : "All clear"}
+                </Badge>
+              ) : null}
+            </CardHeader>
+
+            {actionItemsLoading ? (
+              <div role="status" className="space-y-4 p-5 pt-0">
+                <span className="sr-only">Loading action items…</span>
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className="flex items-start gap-3">
+                    <Skeleton className="h-8 w-8 shrink-0 rounded-lg" />
+                    <div className="flex-1 space-y-2">
+                      <Skeleton className="h-4 w-2/3" />
+                      <Skeleton className="h-3 w-1/2" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <CardContent className="flex flex-1 flex-col gap-4">
+                {actionItemsError ? (
+                  <div
+                    role="alert"
+                    className="flex flex-wrap items-center gap-3 rounded-lg border border-danger-line bg-danger-soft p-3"
+                  >
+                    <p className="text-sm text-danger-dark">
+                      Some action items could not be loaded.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      aria-label="Retry action items"
+                      onClick={() => {
+                        if (leasesQuery.isError) void leasesQuery.refetch();
+                        if (maintenanceQuery.isError) void maintenanceQuery.refetch();
+                      }}
+                    >
+                      Retry
+                    </Button>
+                  </div>
+                ) : null}
+
+                {actionItems.length > 0 ? (
+                  <>
+                    <ul className="-mx-5 divide-y divide-border border-y border-border">
+                      {visibleActions.map((action) => {
+                        const Icon = actionIcons[action.category];
+                        return (
+                          <li key={action.key}>
+                            <Link
+                              to={action.to}
+                              className="group flex items-start gap-3 px-5 py-3 transition-colors hover:bg-surface-muted/60"
+                            >
+                              <span
+                                className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg ${actionIconClass(action.tone)}`}
+                              >
+                                <Icon className="h-4 w-4" aria-hidden="true" />
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="flex flex-wrap items-center gap-2">
+                                  <span className="font-medium text-ink group-hover:text-brand-dark">
+                                    {action.title}
+                                  </span>
+                                  <Badge variant={action.tone}>{action.badge}</Badge>
+                                </span>
+                                <span className="mt-1 block text-sm text-muted-foreground">
+                                  {action.detail}
+                                </span>
+                              </span>
+                              <ArrowRight
+                                className="mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand-dark"
+                                aria-hidden="true"
+                              />
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {actionItems.length > visibleActions.length ? (
+                      <p className="text-xs text-muted-foreground">
+                        Showing {visibleActions.length} of {actionItems.length} items. Open the
+                        relevant section to review the rest.
+                      </p>
+                    ) : null}
+                  </>
+                ) : !actionItemsError ? (
+                  <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-4 py-8 text-center">
+                    <CheckCircle2 className="h-8 w-8 text-success" aria-hidden="true" />
+                    <p className="font-medium text-ink">You&apos;re all caught up</p>
+                    <p className="text-sm text-muted-foreground">
+                      No expiring leases, pending rent, or open maintenance need attention.
+                    </p>
+                  </div>
+                ) : null}
+              </CardContent>
+            )}
+          </Card>
+        </section>
+
+        <section
+          aria-label="Upcoming timeline"
+          className="min-w-0 animate-rise lg:col-span-5"
+          style={{ animationDelay: "300ms" }}
+        >
+          <Card className="flex h-full flex-col">
+            <CardHeader>
+              <CardTitle as="h2" className="flex items-center gap-2">
+                <FileText className="h-5 w-5 text-brand-dark" aria-hidden="true" />
+                Upcoming timeline
+              </CardTitle>
+              <CardDescription>Next lease starts and expirations.</CardDescription>
+            </CardHeader>
+            {leasesQuery.isLoading && !leasesQuery.data ? (
+              <div role="status" className="space-y-4 p-5 pt-0">
+                <span className="sr-only">Loading upcoming timeline…</span>
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className="space-y-2">
+                    <Skeleton className="h-3 w-24" />
+                    <Skeleton className="h-4 w-2/3" />
+                    <Skeleton className="h-3 w-1/2" />
+                  </div>
+                ))}
+              </div>
+            ) : leasesQuery.isError ? (
+              <CardContent>
+                <div role="alert" className="space-y-3">
+                  <p className="text-sm text-danger-dark">
+                    Upcoming lease milestones could not be loaded.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-label="Retry upcoming timeline"
+                    onClick={() => void leasesQuery.refetch()}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              </CardContent>
+            ) : timelineEvents.length > 0 ? (
+              <CardContent className="flex-1">
+                <ol className="relative ml-1 space-y-5 border-l border-border pl-5">
+                  {timelineEvents.map((event) => {
+                    const days = daysBetween(nowMs, event.dateMs);
+                    return (
+                      <li key={event.key} className="relative">
+                        <span
+                          className="absolute -left-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-brand"
+                          aria-hidden="true"
+                        />
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          {formatUtcDate(new Date(event.dateMs).toISOString())}
+                        </p>
+                        <Link
+                          to={event.to}
+                          className="mt-0.5 block font-medium text-ink hover:text-brand-dark hover:underline"
+                        >
+                          {event.title}
+                        </Link>
+                        <p className="text-sm text-muted-foreground">{event.detail}</p>
+                        <Badge variant={days <= 30 ? "warning" : "secondary"} className="mt-1.5">
+                          {days === 0 ? "Today" : `in ${days} ${days === 1 ? "day" : "days"}`}
+                        </Badge>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </CardContent>
+            ) : (
+              <CardContent className="flex-1">
+                <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center">
+                  <p className="font-medium text-ink">No upcoming lease milestones</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Active lease starts and expirations will appear here.
+                  </p>
+                </div>
+              </CardContent>
+            )}
+          </Card>
+        </section>
       </div>
     </div>
   );

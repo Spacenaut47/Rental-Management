@@ -51,8 +51,8 @@ public sealed class DashboardService : IDashboardService
         int days,
         CancellationToken cancellationToken = default)
     {
-        if (days is not (7 or 30 or 90 or 180))
-            throw new ArgumentException("days must be one of 7, 30, 90, or 180.", nameof(days));
+        if (days is not (7 or 30 or 90 or 180 or 365))
+            throw new ArgumentException("days must be one of 7, 30, 90, 180, or 365.", nameof(days));
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var today = now.Date;
