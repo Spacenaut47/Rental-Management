@@ -50,7 +50,7 @@ test.describe("Bulk actions and inline edits", () => {
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
     await expect(checkbox).toBeChecked();
-    await expect(page.locator("main ul.list > li", { hasText: tenant.email })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: tenant.email })).toBeVisible();
   });
 
   test("deletes selected tenants after confirmation", async ({ page, request }) => {
@@ -76,8 +76,8 @@ test.describe("Bulk actions and inline edits", () => {
     await confirmDelete(page);
 
     await expectToast(page, /2 tenants deleted/i);
-    await expect(page.locator("main ul.list > li", { hasText: first.email })).toHaveCount(0);
-    await expect(page.locator("main ul.list > li", { hasText: second.email })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: first.email })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: second.email })).toHaveCount(0);
   });
 
   test("deletes selected units after confirmation", async ({ page, request }) => {
@@ -94,8 +94,8 @@ test.describe("Bulk actions and inline edits", () => {
     await confirmDelete(page);
 
     await expectToast(page, /2 units deleted/i);
-    await expect(page.locator("main ul.list > li", { hasText: first.unitNumber })).toHaveCount(0);
-    await expect(page.locator("main ul.list > li", { hasText: second.unitNumber })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: first.unitNumber })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: second.unitNumber })).toHaveCount(0);
   });
 
   test("deletes selected leases after confirmation", async ({ page, request }) => {
@@ -115,12 +115,12 @@ test.describe("Bulk actions and inline edits", () => {
     await confirmDelete(page);
 
     await expectToast(page, /2 leases deleted/i);
-    await expect(
-      page.locator("main ul.list > li", { hasText: `Unit #${firstUnit.id}` }),
-    ).toHaveCount(0);
-    await expect(
-      page.locator("main ul.list > li", { hasText: `Unit #${secondUnit.id}` }),
-    ).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: `Unit #${firstUnit.id}` })).toHaveCount(
+      0,
+    );
+    await expect(page.locator("main tbody tr", { hasText: `Unit #${secondUnit.id}` })).toHaveCount(
+      0,
+    );
   });
 
   test("deletes selected payments after confirmation", async ({ page, request }) => {
@@ -134,21 +134,17 @@ test.describe("Bulk actions and inline edits", () => {
 
     await uiLogin(page);
     await page.goto("/payments");
-    await page.getByRole("button", { name: "Filter payments" }).click();
-    await page.selectOption("#payments-leaseId", String(lease.id));
-    await page.getByRole("button", { name: "Load payments" }).click();
+    await page.selectOption("#payments-lease-switcher", String(lease.id));
     await page.getByRole("checkbox", { name: `Select payment ${first.id}` }).check();
     await page.getByRole("checkbox", { name: `Select payment ${second.id}` }).check();
     await page.getByRole("button", { name: "Delete selected" }).click();
     await confirmDelete(page);
 
     await expectToast(page, /2 payments deleted/i);
-    await expect(
-      page.locator("main ul.list > li", { hasText: `Payment #${first.id}` }),
-    ).toHaveCount(0);
-    await expect(
-      page.locator("main ul.list > li", { hasText: `Payment #${second.id}` }),
-    ).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: `Payment #${first.id}` })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: `Payment #${second.id}` })).toHaveCount(
+      0,
+    );
   });
 
   test("deletes selected maintenance requests after confirmation", async ({ page, request }) => {
@@ -165,8 +161,8 @@ test.describe("Bulk actions and inline edits", () => {
     await confirmDelete(page);
 
     await expectToast(page, /2 requests deleted/i);
-    await expect(page.locator("main ul.list > li", { hasText: first.title })).toHaveCount(0);
-    await expect(page.locator("main ul.list > li", { hasText: second.title })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: first.title })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: second.title })).toHaveCount(0);
   });
 
   test("reports a partial bulk failure and keeps the failed row", async ({ page, request }) => {
@@ -201,8 +197,8 @@ test.describe("Bulk actions and inline edits", () => {
     await confirmDelete(page);
 
     await expectToast(page, "Deleted 1 of 2 tenants; 1 failed.");
-    await expect(page.locator("main ul.list > li", { hasText: succeeded.email })).toHaveCount(0);
-    await expect(page.locator("main ul.list > li", { hasText: failed.email })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: succeeded.email })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: failed.email })).toBeVisible();
   });
 
   test("clears the bulk selection when a filter is applied", async ({ page, request }) => {
@@ -223,12 +219,10 @@ test.describe("Bulk actions and inline edits", () => {
       .check();
     await expect(page.getByRole("toolbar", { name: "Bulk actions" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Filter tenants" }).click();
-    await page.fill("#tenant-search", other.email);
-    await page.getByRole("button", { name: "Search tenants" }).click();
+    await page.getByRole("searchbox", { name: "Search" }).fill(other.email);
 
     await expect(page.getByRole("toolbar", { name: "Bulk actions" })).toHaveCount(0);
-    await expect(page.locator("main ul.list > li", { hasText: other.email })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: other.email })).toBeVisible();
   });
 
   test("marks selected maintenance requests in progress", async ({ page, request }) => {

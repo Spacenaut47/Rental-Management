@@ -53,7 +53,9 @@ test.describe("Admin list editor", () => {
     await dialog.getByRole("button", { name: "Save Property" }).click();
 
     await expect(dialog).toHaveCount(0);
-    await expect(page.locator("li", { hasText: `${property.name}-updated` })).toBeVisible();
+    await expect(
+      page.locator("main tbody tr", { hasText: `${property.name}-updated` }),
+    ).toBeVisible();
   });
 
   test("edits a tenant from the list without leaving the page", async ({ page, request }) => {
@@ -63,7 +65,7 @@ test.describe("Admin list editor", () => {
     await uiLogin(page);
     await page.goto("/tenants");
     await page
-      .locator("li", { hasText: tenant.email })
+      .locator("main tbody tr", { hasText: tenant.email })
       .getByRole("button", { name: `Edit tenant ${tenant.firstName} ${tenant.lastName}` })
       .click();
 
@@ -73,7 +75,7 @@ test.describe("Admin list editor", () => {
     await dialog.locator("#tenant-email").fill(updatedEmail);
     await dialog.getByRole("button", { name: "Save Tenant" }).click();
 
-    await expect(page.locator("li", { hasText: updatedEmail })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: updatedEmail })).toBeVisible();
   });
 
   test("edits a lease amount from the list", async ({ page, request }) => {
@@ -91,7 +93,7 @@ test.describe("Admin list editor", () => {
     await dialog.locator("#lease-rent").fill("4321");
     await dialog.getByRole("button", { name: "Save Lease" }).click();
 
-    const row = page.locator("li", { hasText: `Lease #${lease.id}` });
+    const row = page.locator("main tbody tr", { hasText: `Lease #${lease.id}` });
     await expect(row).toContainText("$4,321.00");
   });
 
@@ -109,9 +111,7 @@ test.describe("Admin list editor", () => {
 
     await uiLogin(page);
     await page.goto("/payments");
-    await page.getByRole("button", { name: "Filter payments" }).click();
-    await page.selectOption("#payments-leaseId", String(lease.id));
-    await page.getByRole("button", { name: "Load payments" }).click();
+    await page.selectOption("#payments-lease-switcher", String(lease.id));
 
     await page.getByRole("button", { name: `Edit payment ${payment.id}` }).click();
     const dialog = page.getByRole("dialog");
@@ -129,11 +129,9 @@ test.describe("Admin list editor", () => {
 
     await uiLogin(page);
     await page.goto("/properties");
-    await page.getByRole("button", { name: "Filter properties" }).click();
-    await page.fill("#property-filter-search", tag);
-    await page.getByRole("button", { name: "Apply property filters" }).click();
+    await page.getByRole("searchbox", { name: "Search" }).fill(tag);
 
-    const rows = page.locator("ul > li");
+    const rows = page.locator("main tbody tr");
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toContainText(newer.name);
     await expect(rows.nth(1)).toContainText(older.name);

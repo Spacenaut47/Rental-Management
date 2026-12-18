@@ -13,12 +13,12 @@ import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import Button from "../components/ui/Button";
 import BulkActionBar from "../components/ui/BulkActionBar";
-import RowEditButton from "../components/ui/RowEditButton";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
-import Modal from "../components/ui/Modal";
+import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
+import FilterBar from "../components/ui/FilterBar";
+import FormSheet from "../components/ui/FormSheet";
 import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
-import SortFields, { type SortValue } from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
 import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
@@ -39,19 +39,11 @@ function todayInputValue() {
   return local.toISOString().slice(0, 10);
 }
 
-const sortOptions = [
-  { value: "paidOnUtc", label: "Payment date" },
-  { value: "amount", label: "Amount" },
-  { value: "id", label: "Created" },
-] as const;
-
-const defaultSort: SortValue = { sortBy: "paidOnUtc", sortDir: "desc" };
+const defaultSort = { sortBy: "paidOnUtc", sortDir: "desc" } as const;
 const pageSize = 20;
 
 type PaymentFilters = { leaseId?: number };
 const defaultFilters: PaymentFilters = { leaseId: 0 };
-
-type PaymentDraft = { leaseId: number; search: string; sortBy: string; sortDir: "asc" | "desc" };
 
 function PaymentFields({
   form,
@@ -161,13 +153,6 @@ export default function PaymentsPage() {
     clearFilters,
     listParams,
   } = useListState<PaymentFilters>({ pageSize, ...defaultSort, filters: defaultFilters });
-  const [draft, setDraft] = useState<PaymentDraft>({
-    leaseId: filters.leaseId || 0,
-    search,
-    sortBy,
-    sortDir,
-  });
-  const [filterOpen, setFilterOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<
     { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
   >(null);
@@ -179,7 +164,7 @@ export default function PaymentsPage() {
   const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
   const leases = leasesData?.items ?? [];
   const selectedLeaseId = filters.leaseId || leases[0]?.id || 0;
-  const { data, isLoading, isError } = useListPaymentsForLeaseQuery(
+  const { data, isLoading, isError, refetch } = useListPaymentsForLeaseQuery(
     { ...listParams, leaseId: selectedLeaseId },
     { skip: !selectedLeaseId },
   );
@@ -201,29 +186,8 @@ export default function PaymentsPage() {
 
   const payments = (data?.items ?? []).filter((payment) => !isDismissed(payment.id));
 
-  const updateDraft = (patch: Partial<PaymentDraft>) =>
-    setDraft((current) => ({ ...current, ...patch }));
-
-  const openFilter = () => {
-    setDraft({ leaseId: selectedLeaseId, search, sortBy, sortDir });
-    setFilterOpen(true);
-  };
-
-  const applyFilter = () => {
-    if (draft.leaseId !== filters.leaseId) clear();
-    applyFilters({
-      filters: { leaseId: draft.leaseId },
-      search: draft.search.trim(),
-      sortBy: draft.sortBy,
-      sortDir: draft.sortDir,
-    });
-    setFilterOpen(false);
-  };
-
-  const clearFilter = () => {
-    setDraft({ leaseId: selectedLeaseId, search: "", ...defaultSort });
+  const clearAll = () => {
     clearFilters({ filters: { leaseId: selectedLeaseId } });
-    setFilterOpen(false);
   };
 
   const openCreate = () => {
@@ -327,12 +291,81 @@ export default function PaymentsPage() {
     pendingDelete?.kind === "bulk" ? pendingDelete.ids.length : pendingDelete ? 1 : 0;
   const pendingLabel = pendingCount === 1 ? "payment" : "payments";
 
+  const columns: DataTableColumn<Payment>[] = [
+    {
+      id: "payment",
+      header: "Payment",
+      sortable: true,
+      sortKey: "id",
+      cell: (payment) => (
+        <div className="min-w-0">
+          <p className="font-medium text-ink">Payment #{payment.id}</p>
+          <p className="text-xs text-muted">{paymentMethodLabel(payment.method)}</p>
+        </div>
+      ),
+    },
+    {
+      id: "amount",
+      header: "Amount",
+      sortable: true,
+      sortKey: "amount",
+      align: "right",
+      cell: (payment) => formatCurrency(payment.amount),
+    },
+    {
+      id: "paidOnUtc",
+      header: "Paid on",
+      sortable: true,
+      sortKey: "paidOnUtc",
+      hideOnMobile: true,
+      cell: (payment) => new Date(payment.paidOnUtc).toLocaleString(),
+    },
+    {
+      id: "reference",
+      header: "Reference / notes",
+      hideOnMobile: true,
+      cell: (payment) => [payment.reference, payment.notes].filter(Boolean).join(" • ") || "—",
+    },
+    ...(canManage
+      ? [
+          {
+            id: "actions",
+            header: "Actions",
+            align: "right" as const,
+            cell: (payment: Payment) => (
+              <div className="flex flex-wrap justify-end gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Edit payment ${payment.id}`}
+                  onClick={() => openEdit(payment)}
+                >
+                  Edit
+                </Button>
+                <RoleGate allow={["Admin"]}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Delete payment ${payment.id}`}
+                    className="text-danger hover:bg-danger-soft"
+                    onClick={() => setPendingDelete({ kind: "single", id: payment.id })}
+                  >
+                    Delete
+                  </Button>
+                </RoleGate>
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
       <PageToolbar
         title="Payments"
-        filterLabel="Filter payments"
-        onFilter={openFilter}
         addLabel={canManage ? "Payment" : undefined}
         onAdd={canManage ? openCreate : undefined}
         actions={
@@ -347,6 +380,13 @@ export default function PaymentsPage() {
         }
       />
 
+      <FilterBar
+        searchValue={search}
+        onSearchChange={(value) => applyFilters({ search: value })}
+        searchPlaceholder="Reference or notes"
+        onClearAll={clearAll}
+      />
+
       {canDelete ? (
         <BulkActionBar
           selectedCount={selected.size}
@@ -359,96 +399,65 @@ export default function PaymentsPage() {
         />
       ) : null}
 
-      <div className="panel">
-        <div className="panel-title flex-wrap">
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="payments-lease-switcher" className="sr-only">
-              Switch lease
-            </label>
-            <select
-              id="payments-lease-switcher"
-              className="field-input w-64 max-w-full"
-              value={selectedLeaseId}
-              disabled={leases.length === 0}
-              onChange={(event) => {
-                clear();
-                applyFilters({
-                  filters: { leaseId: Number(event.target.value) },
-                });
-              }}
-            >
-              {leases.map((lease) => (
-                <option key={lease.id} value={lease.id}>
-                  Lease #{lease.id} — Unit #{lease.unitId} • Tenant #{lease.tenantId}
-                </option>
-              ))}
-            </select>
-            <h2>Payments for Lease #{selectedLeaseId}</h2>
-          </div>
-          <span aria-hidden="true" className="sort-hint text-muted">
-            {sortBy === "paidOnUtc" && sortDir === "desc" ? "Newest first" : "Custom order"}
-          </span>
-        </div>
-        <div className="border-b border-line px-5 py-3 text-sm text-muted">
+      <section className="mb-4 flex min-w-0 flex-wrap items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-xs">
+        <label htmlFor="payments-lease-switcher" className="sr-only">
+          Switch lease
+        </label>
+        <select
+          id="payments-lease-switcher"
+          className="field-input w-64 max-w-full"
+          value={selectedLeaseId}
+          disabled={leases.length === 0}
+          onChange={(event) => {
+            clear();
+            applyFilters({
+              filters: { leaseId: Number(event.target.value) },
+            });
+          }}
+        >
+          {leases.map((lease) => (
+            <option key={lease.id} value={lease.id}>
+              Lease #{lease.id} — Unit #{lease.unitId} • Tenant #{lease.tenantId}
+            </option>
+          ))}
+        </select>
+        <h2 className="text-sm font-semibold text-ink-soft">
+          Payments for Lease #{selectedLeaseId}
+        </h2>
+        <span className="text-sm text-muted sm:ml-auto">
           Total paid: {formatCurrency(total ?? 0)}
-        </div>
-        {isLoading ? (
-          <p className="state-loading">Loading…</p>
-        ) : isError ? (
-          <p className="state-error">Failed to load payments.</p>
-        ) : (
-          <ul className="list">
-            {payments.map((payment) => {
-              const rowContent = (
-                <>
-                  <span className="row-title block">
-                    Payment #{payment.id} — {formatCurrency(payment.amount)} •{" "}
-                    {paymentMethodLabel(payment.method)}
-                  </span>
-                  <span className="row-meta block">
-                    {new Date(payment.paidOnUtc).toLocaleString()}{" "}
-                    {payment.reference ? `• ${payment.reference}` : ""}{" "}
-                    {payment.notes ? `• ${payment.notes}` : ""}
-                  </span>
-                </>
-              );
+        </span>
+      </section>
 
-              return (
-                <li key={payment.id} className="list-row">
-                  {canDelete ? (
-                    <input
-                      type="checkbox"
-                      aria-label={`Select payment ${payment.id}`}
-                      checked={selected.has(payment.id)}
-                      onChange={() => toggle(payment.id)}
-                      className="shrink-0"
-                    />
-                  ) : null}
-                  {canManage ? (
-                    <RowEditButton
-                      label={`Edit payment ${payment.id}`}
-                      onClick={() => openEdit(payment)}
-                    >
-                      {rowContent}
-                    </RowEditButton>
-                  ) : (
-                    <div className="list-row-content">{rowContent}</div>
-                  )}
-                  <RoleGate allow={["Admin"]}>
-                    <button
-                      aria-label={`Delete payment ${payment.id}`}
-                      onClick={() => setPendingDelete({ kind: "single", id: payment.id })}
-                      className="row-action"
-                    >
-                      Delete
-                    </button>
-                  </RoleGate>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+      <DataTable
+        title="Payments List"
+        tableLabel="Payments"
+        columns={columns}
+        data={payments}
+        sort={{ sortBy, sortDir }}
+        onSortChange={(next) => applyFilters(next)}
+        selection={
+          canDelete
+            ? {
+                selected,
+                onToggle: toggle,
+                getRowLabel: (payment) => `Select payment ${payment.id}`,
+              }
+            : undefined
+        }
+        isLoading={isLoading}
+        isError={isError}
+        errorMessage="Failed to load payments."
+        onRetry={() => void refetch()}
+        emptyTitle="No payments found"
+        emptyDescription={
+          search
+            ? "Try a different search term or clear the filters."
+            : "Record a payment for this lease to get started."
+        }
+        emptyActionLabel={canManage && selectedLeaseId ? "Record your first payment" : undefined}
+        onEmptyAction={canManage && selectedLeaseId ? openCreate : undefined}
+      />
 
       <PaginationControls
         page={page}
@@ -456,62 +465,6 @@ export default function PaymentsPage() {
         total={data?.total ?? 0}
         onPageChange={setPage}
       />
-
-      <Modal open={filterOpen} title="Filter payments" onClose={() => setFilterOpen(false)}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            applyFilter();
-          }}
-        >
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2 field">
-              <label htmlFor="payments-leaseId" className="field-label">
-                Lease
-              </label>
-              <select
-                id="payments-leaseId"
-                className="field-input"
-                value={draft.leaseId || leases[0]?.id || 0}
-                onChange={(event) => updateDraft({ leaseId: Number(event.target.value) })}
-              >
-                {leases.map((lease) => (
-                  <option key={lease.id} value={lease.id}>
-                    Lease #{lease.id} — Unit #{lease.unitId} • Tenant #{lease.tenantId}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="col-span-2 field">
-              <label htmlFor="payment-filter-search" className="field-label">
-                Reference or notes
-              </label>
-              <input
-                id="payment-filter-search"
-                className="field-input"
-                placeholder="e.g., CARD-TEST"
-                value={draft.search}
-                onChange={(event) => updateDraft({ search: event.target.value })}
-              />
-            </div>
-          </div>
-          <div className="mt-3">
-            <SortFields
-              options={sortOptions}
-              value={{ sortBy: draft.sortBy, sortDir: draft.sortDir }}
-              onChange={(value) => updateDraft(value)}
-            />
-          </div>
-          <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={clearFilter}>
-              Clear
-            </Button>
-            <Button type="submit" aria-label="Load payments">
-              Apply
-            </Button>
-          </div>
-        </form>
-      </Modal>
 
       <ConfirmDialog
         open={pendingDelete !== null}
@@ -522,13 +475,14 @@ export default function PaymentsPage() {
       />
 
       <RoleGate allow={["Admin", "Manager"]}>
-        <Modal
+        <FormSheet
           open={editing !== null}
           title={editing === "new" ? "Record payment" : "Edit payment"}
+          description="Payment details"
           onClose={closeEditor}
         >
           <form onSubmit={submit}>
-            <div className="border-b border-line px-5 py-3 text-sm text-muted">
+            <div className="mb-3 rounded-md border border-line bg-surface-muted px-3 py-2 text-sm text-muted">
               Lease #{selectedLeaseId}
             </div>
             <PaymentFields
@@ -560,7 +514,7 @@ export default function PaymentsPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </FormSheet>
       </RoleGate>
     </div>
   );

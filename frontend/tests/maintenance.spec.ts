@@ -6,6 +6,7 @@ import {
   createMaintenance,
   createProperty,
   createUnit,
+  selectFilter,
   uiLogin,
   unique,
 } from "./helpers";
@@ -24,7 +25,7 @@ test.describe("Maintenance", () => {
     await page.fill("#mnt-desc", "No heat in the living room.");
     await page.selectOption("#mnt-priority", "4");
     await page.getByRole("button", { name: "Create maintenance request" }).click();
-    await expect(page.locator("li", { hasText: title })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: title })).toBeVisible();
   });
 
   test("marks a request resolved in the UI", async ({ page, request }) => {
@@ -34,9 +35,11 @@ test.describe("Maintenance", () => {
 
     await uiLogin(page);
     await page.goto("/maintenance");
-    const row = page.locator("li", { hasText: requestItem.title });
+    const row = page.locator("main tbody tr", { hasText: requestItem.title });
     await row.getByRole("button", { name: `Mark request ${requestItem.id} resolved` }).click();
-    await expect(page.locator("li", { hasText: requestItem.title })).toContainText("Resolved");
+    await expect(page.locator("main tbody tr", { hasText: requestItem.title })).toContainText(
+      "Resolved",
+    );
   });
 
   test("edits a maintenance request from the UI", async ({ page, request }) => {
@@ -54,7 +57,7 @@ test.describe("Maintenance", () => {
     await page.getByRole("button", { name: "Save maintenance request" }).click();
 
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.locator("li", { hasText: updatedTitle })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: updatedTitle })).toBeVisible();
   });
 
   test("filters requests by property and unit in the UI", async ({ page, request }) => {
@@ -65,11 +68,9 @@ test.describe("Maintenance", () => {
 
     await uiLogin(page);
     await page.goto("/maintenance");
-    await page.getByRole("button", { name: "Filter maintenance" }).click();
-    await page.fill("#mnt-filter-prop", String(property.id));
-    await page.fill("#mnt-filter-unit", String(unit.id));
-    await page.getByRole("button", { name: "Apply maintenance filters" }).click();
-    await expect(page.locator("li", { hasText: requestItem.title })).toBeVisible();
+    await selectFilter(page, "Property", `#${property.id} — ${property.name}`);
+    await selectFilter(page, "Unit", `#${unit.id} — ${unit.unitNumber}`);
+    await expect(page.locator("main tbody tr", { hasText: requestItem.title })).toBeVisible();
   });
 
   test("deletes a request from the UI after confirmation", async ({ page, request }) => {
@@ -81,7 +82,7 @@ test.describe("Maintenance", () => {
     await page.goto("/maintenance");
     await page.getByRole("button", { name: `Delete request ${requestItem.id}` }).click();
     await confirmDelete(page);
-    await expect(page.locator("li", { hasText: requestItem.title })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: requestItem.title })).toHaveCount(0);
   });
 
   test("performs maintenance CRUD through the API", async ({ request }) => {
@@ -199,11 +200,9 @@ test.describe("Maintenance", () => {
 
     await uiLogin(page);
     await page.goto("/maintenance");
-    await page.getByRole("button", { name: "Filter maintenance requests" }).click();
-    await page.fill("#mnt-filter-search", prefix);
-    await page.getByRole("button", { name: "Apply maintenance filters" }).click();
+    await page.getByRole("searchbox", { name: "Search" }).fill(prefix);
 
-    const rows = page.locator("main ul.list > li");
+    const rows = page.locator("main tbody tr");
     for (const item of created) {
       const row = rows.filter({ hasText: item.title });
       await expect(row).toHaveCount(1);
@@ -226,7 +225,7 @@ test.describe("Maintenance", () => {
     await page.locator("#mnt-status").selectOption("5");
     await page.getByRole("button", { name: "Save maintenance request" }).click();
 
-    const row = page.locator("main ul.list > li", { hasText: item.title });
+    const row = page.locator("main tbody tr", { hasText: item.title });
     await expect(row).toContainText("Closed");
   });
 
@@ -238,25 +237,22 @@ test.describe("Maintenance", () => {
 
     await uiLogin(page);
     await page.goto("/maintenance");
-    await page.getByRole("button", { name: "Filter maintenance requests" }).click();
-    await page.getByLabel("Sort by").selectOption("priority");
-    await page.getByLabel("Direction").selectOption("asc");
-    await page.fill("#mnt-filter-search", item.title);
-    await page.getByRole("button", { name: "Apply maintenance filters" }).click();
+    await page.getByRole("button", { name: "Priority" }).click();
+    await page.getByRole("searchbox", { name: "Search" }).fill(item.title);
 
     await expect(page).toHaveURL(/sortBy=priority/);
     await expect(page).toHaveURL(/sortDir=asc/);
     expect(page.url()).toContain("sortBy=priority");
     expect(page.url()).toContain("sortDir=asc");
 
-    await page.getByRole("button", { name: "Filter maintenance requests" }).click();
-    await page.fill("#mnt-filter-search", item.title.split("-").slice(1).join("-"));
-    await page.getByRole("button", { name: "Apply maintenance filters" }).click();
+    await page
+      .getByRole("searchbox", { name: "Search" })
+      .fill(item.title.split("-").slice(1).join("-"));
 
     await expect(page).toHaveURL(/sortBy=priority/);
     await expect(page).toHaveURL(/sortDir=asc/);
     expect(page.url()).toContain("sortBy=priority");
     expect(page.url()).toContain("sortDir=asc");
-    await expect(page.locator("main ul.list > li", { hasText: item.title })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: item.title })).toBeVisible();
   });
 });

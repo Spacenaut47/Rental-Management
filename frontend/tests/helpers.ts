@@ -203,6 +203,12 @@ export function acceptDialogs(page: Page) {
 export async function confirmDelete(page: Page) {
   await page.getByRole("button", { name: "Confirm delete" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+}
+
+export async function selectFilter(page: Page, label: string, optionName: string) {
+  await page.getByRole("combobox", { name: label }).click();
+  await page.getByRole("option", { name: optionName }).click();
 }
 
 export async function expectToast(page: Page, text: string | RegExp) {
@@ -221,7 +227,7 @@ export async function openCommandPalette(page: Page) {
 }
 
 export async function expectRow(page: Page, text: string | RegExp) {
-  const row = page.locator("li", { hasText: text }).first();
+  const row = page.locator("tbody tr, li", { hasText: text }).first();
   await expect(row).toBeVisible();
   return row;
 }

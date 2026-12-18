@@ -18,13 +18,8 @@ test.describe("URL-synced list state", () => {
 
     await uiLogin(page);
     await page.goto("/properties");
-    await page.getByRole("button", { name: "Filter properties" }).click();
-
-    const dialog = page.getByRole("dialog", { name: "Filter properties" });
-    await dialog.getByLabel("Search").fill(name);
-    await dialog.getByLabel("Sort by").selectOption({ label: "Name" });
-    await dialog.getByLabel("Direction").selectOption("asc");
-    await dialog.getByRole("button", { name: "Apply property filters" }).click();
+    await page.getByRole("searchbox", { name: "Search" }).fill(name);
+    await page.getByRole("button", { name: "Name" }).click();
 
     await expect(page).toHaveURL(/search=/);
     await expect(page).toHaveURL(/sortBy=name/);
@@ -34,11 +29,8 @@ test.describe("URL-synced list state", () => {
     await page.reload();
     await expect(page.getByRole("button", { name: `Edit property ${name}` })).toBeVisible();
 
-    await page.getByRole("button", { name: "Filter properties" }).click();
-    const reloadedDialog = page.getByRole("dialog", { name: "Filter properties" });
-    await expect(reloadedDialog.getByLabel("Search")).toHaveValue(name);
-    await expect(reloadedDialog.getByLabel("Sort by")).toHaveValue("name");
-    await reloadedDialog.getByRole("button", { name: "Clear" }).click();
+    await expect(page.getByRole("searchbox", { name: "Search" })).toHaveValue(name);
+    await page.getByRole("button", { name: "Clear all" }).click();
 
     await expect(page).not.toHaveURL(/search=/);
     await expect(page).not.toHaveURL(/sortBy=name/);
@@ -52,11 +44,11 @@ test.describe("URL-synced list state", () => {
     await uiLogin(page);
     await page.goto(`/units?propertyId=${property.id}`);
     await expect(page).toHaveURL(new RegExp(`propertyId=${property.id}`));
-    await expect(page.locator("main ul.list > li", { hasText: unit.unitNumber })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: unit.unitNumber })).toBeVisible();
 
     await page.reload();
     await expect(page).toHaveURL(new RegExp(`propertyId=${property.id}`));
-    await expect(page.locator("main ul.list > li", { hasText: unit.unitNumber })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: unit.unitNumber })).toBeVisible();
   });
 
   test("keeps the lease active filter across reloads", async ({ page, request }) => {
@@ -69,11 +61,11 @@ test.describe("URL-synced list state", () => {
     await uiLogin(page);
     await page.goto("/leases?active=true");
     await expect(page).toHaveURL(/active=true/);
-    await expect(page.locator("main ul.list > li", { hasText: `Unit #${unit.id}` })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: `Unit #${unit.id}` })).toBeVisible();
 
     await page.reload();
     await expect(page).toHaveURL(/active=true/);
-    await expect(page.locator("main ul.list > li", { hasText: `Unit #${unit.id}` })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: `Unit #${unit.id}` })).toBeVisible();
   });
 
   test("keeps maintenance sort params across reloads", async ({ page, request }) => {
@@ -86,11 +78,11 @@ test.describe("URL-synced list state", () => {
     await page.goto(`/maintenance?search=${encodeURIComponent(title)}&sortBy=title&sortDir=asc`);
     await expect(page).toHaveURL(/sortBy=title/);
     await expect(page).toHaveURL(/sortDir=asc/);
-    await expect(page.locator("main ul.list > li", { hasText: title })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: title })).toBeVisible();
 
     await page.reload();
     await expect(page).toHaveURL(/sortBy=title/);
     await expect(page).toHaveURL(/sortDir=asc/);
-    await expect(page.locator("main ul.list > li", { hasText: title })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: title })).toBeVisible();
   });
 });

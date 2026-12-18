@@ -7,6 +7,7 @@ import {
   createProperty,
   createTenant,
   createUnit,
+  selectFilter,
   uiLogin,
   unique,
 } from "./helpers";
@@ -31,7 +32,7 @@ test.describe("Units and leases", () => {
     await page.fill("#unit-size", "900");
     await page.getByRole("button", { name: "Create Unit" }).click();
     await expect(
-      page.locator("li", { hasText: `Unit #` }).filter({ hasText: number }),
+      page.locator("main tbody tr", { hasText: `Unit #` }).filter({ hasText: number }),
     ).toBeVisible();
   });
 
@@ -42,10 +43,8 @@ test.describe("Units and leases", () => {
 
     await uiLogin(page);
     await page.goto("/units");
-    await page.getByRole("button", { name: "Filter units" }).click();
-    await page.fill("#units-filter-propertyId", String(property.id));
-    await page.getByRole("button", { name: "Apply property filter" }).click();
-    await expect(page.locator("li", { hasText: unit.unitNumber })).toBeVisible();
+    await selectFilter(page, "Property", `#${property.id} — ${property.name}`);
+    await expect(page.locator("main tbody tr", { hasText: unit.unitNumber })).toBeVisible();
   });
 
   test("deletes a unit from the UI after confirmation", async ({ page, request }) => {
@@ -57,7 +56,7 @@ test.describe("Units and leases", () => {
     await page.goto("/units");
     await page.getByRole("button", { name: `Delete unit ${unit.unitNumber}` }).click();
     await confirmDelete(page);
-    await expect(page.locator("li", { hasText: unit.unitNumber })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: unit.unitNumber })).toHaveCount(0);
   });
 
   test("edits a unit from the UI and shows the updated value", async ({ page, request }) => {
@@ -73,7 +72,7 @@ test.describe("Units and leases", () => {
     await page.getByRole("button", { name: "Save Unit" }).click();
 
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.locator("li", { hasText: updatedNumber })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: updatedNumber })).toBeVisible();
   });
 
   test("creates a lease from the UI and lists it", async ({ page, request }) => {
@@ -90,7 +89,7 @@ test.describe("Units and leases", () => {
     await page.fill("#lease-start", futureStart().slice(0, 10));
     await page.fill("#lease-end", futureEnd().slice(0, 10));
     await page.getByRole("button", { name: "Create Lease" }).click();
-    await expect(page.locator("li", { hasText: `Unit #${unit.id}` })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: `Unit #${unit.id}` })).toBeVisible();
   });
 
   test("deletes a lease from the UI after confirmation", async ({ page, request }) => {
@@ -102,7 +101,7 @@ test.describe("Units and leases", () => {
 
     await uiLogin(page);
     await page.goto("/leases");
-    const row = page.locator("li", { hasText: `Unit #${unit.id}` });
+    const row = page.locator("main tbody tr", { hasText: `Unit #${unit.id}` });
     await row.getByRole("button", { name: `Delete lease ${lease.id}` }).click();
     await confirmDelete(page);
     await expect(row).toHaveCount(0);
@@ -367,27 +366,23 @@ test.describe("Units and leases", () => {
 
     await uiLogin(page);
     await page.goto("/leases");
-    await page.getByRole("button", { name: "Filter leases" }).click();
-    await page.selectOption("#lease-filter-active", "true");
-    await page.getByRole("button", { name: "Apply lease filters" }).click();
+    await selectFilter(page, "Status", "Active");
 
     await expect(
-      page.locator("main ul.list > li", { hasText: `Unit #${activeUnit.id}` }),
+      page.locator("main tbody tr", { hasText: `Unit #${activeUnit.id}` }),
     ).toBeVisible();
     await expect(
-      page.locator("main ul.list > li", { hasText: `Unit #${inactiveUnit.id}` }),
+      page.locator("main tbody tr", { hasText: `Unit #${inactiveUnit.id}` }),
     ).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Filter leases" }).click();
-    await page.selectOption("#lease-filter-active", "false");
-    await page.getByRole("button", { name: "Apply lease filters" }).click();
+    await selectFilter(page, "Status", "Inactive");
 
     await expect(
-      page.locator("main ul.list > li", { hasText: `Unit #${inactiveUnit.id}` }),
+      page.locator("main tbody tr", { hasText: `Unit #${inactiveUnit.id}` }),
     ).toBeVisible();
-    await expect(
-      page.locator("main ul.list > li", { hasText: `Unit #${activeUnit.id}` }),
-    ).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: `Unit #${activeUnit.id}` })).toHaveCount(
+      0,
+    );
   });
 
   test("requires staff access for units and leases", async ({ request }) => {

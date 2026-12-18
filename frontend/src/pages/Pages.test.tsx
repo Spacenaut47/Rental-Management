@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { screen, waitFor, within } from "@testing-library/react";
 import { useLocation } from "react-router-dom";
 import { paged, stubApi } from "../test/apiStub";
 import { authState, renderWithProviders } from "../test/utils";
@@ -12,8 +13,18 @@ import PropertiesPage from "./PropertiesPage";
 import TenantsPage from "./TenantsPage";
 import UnitsPage from "./UnitsPage";
 
+type TestUser = ReturnType<typeof userEvent.setup>;
+
 async function dialogClosed() {
-  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+}
+
+async function selectFilter(user: TestUser, label: string, optionName: string) {
+  await user.click(screen.getByRole("combobox", { name: label }));
+  await user.click(await screen.findByRole("option", { name: optionName }));
 }
 
 function LocationProbe() {
@@ -110,12 +121,16 @@ describe("admin pages", () => {
       await screen.findByRole("button", { name: "Edit property Alpha Property" }),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Filter properties" }));
-    await user.type(screen.getByLabelText("Search"), "Alpha");
-    await user.click(screen.getByRole("button", { name: "Apply property filters" }));
-    await dialogClosed();
+    await user.type(screen.getByRole("searchbox", { name: "Search" }), "Alpha");
+    expect(await screen.findByText("Search: Alpha")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear all" }));
+    await waitFor(() => {
+      expect(screen.getByRole("searchbox", { name: "Search" })).toHaveValue("");
+      expect(screen.queryByText("Search: Alpha")).not.toBeInTheDocument();
+    });
 
     await user.click(screen.getByRole("button", { name: "Add property" }));
+    expect(await screen.findByRole("dialog", { name: "Create property" })).toBeInTheDocument();
     await user.type(screen.getByLabelText("Name"), "New Property");
     await user.type(screen.getByLabelText("Address Line 1"), "2 Main Street");
     await user.type(screen.getByLabelText("City"), "Chicago");
@@ -126,12 +141,14 @@ describe("admin pages", () => {
     await dialogClosed();
 
     await user.click(screen.getByRole("button", { name: "Edit property Alpha Property" }));
+    expect(await screen.findByRole("dialog", { name: "Edit property" })).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Name"));
     await user.type(screen.getByLabelText("Name"), "Renamed Property");
     await user.click(screen.getByRole("button", { name: "Save Property" }));
     await dialogClosed();
 
     await user.click(screen.getByRole("button", { name: "Delete property Alpha Property" }));
+    expect(await screen.findByRole("alertdialog", { name: "Delete property" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirm delete" }));
     await dialogClosed();
   });
@@ -155,6 +172,7 @@ describe("admin pages", () => {
     const { user } = renderWithProviders(<PropertiesPage />, { auth: authState("Admin") });
 
     await user.click(await screen.findByRole("button", { name: "Add property" }));
+    expect(await screen.findByRole("dialog", { name: "Create property" })).toBeInTheDocument();
     await user.type(screen.getByLabelText("Name"), "Duplicate Property");
     await user.type(screen.getByLabelText("Address Line 1"), "3 Main Street");
     await user.type(screen.getByLabelText("City"), "Chicago");
@@ -164,7 +182,7 @@ describe("admin pages", () => {
     await user.click(screen.getByRole("button", { name: "Create Property" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Property name already exists.");
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Create property" })).toBeInTheDocument();
   });
 
   it("filters, creates, edits and deletes tenants", async () => {
@@ -175,12 +193,11 @@ describe("admin pages", () => {
       await screen.findByRole("button", { name: "Edit tenant Ada Lovelace" }),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Filter tenants" }));
-    await user.type(screen.getByLabelText("Search (name or email)"), "Ada");
-    await user.click(screen.getByRole("button", { name: "Search tenants" }));
-    await dialogClosed();
+    await user.type(screen.getByRole("searchbox", { name: "Search" }), "Ada");
+    expect(await screen.findByText("Search: Ada")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Add tenant" }));
+    expect(await screen.findByRole("dialog", { name: "Create tenant" })).toBeInTheDocument();
     await user.type(screen.getByLabelText("First Name"), "Grace");
     await user.type(screen.getByLabelText("Last Name"), "Hopper");
     await user.type(screen.getByLabelText("Email"), "grace@test.local");
@@ -188,6 +205,7 @@ describe("admin pages", () => {
     await dialogClosed();
 
     await user.click(screen.getByRole("button", { name: "Edit tenant Ada Lovelace" }));
+    expect(await screen.findByRole("dialog", { name: "Edit tenant" })).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Email"));
     await user.type(screen.getByLabelText("Email"), "ada@renamed.local");
     await user.click(screen.getByRole("button", { name: "Save Tenant" }));
@@ -208,18 +226,19 @@ describe("admin pages", () => {
 
     expect(await screen.findByRole("button", { name: "Edit unit 2A" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Filter units" }));
-    await user.type(screen.getByLabelText("Property ID"), "1");
-    await user.type(screen.getByLabelText("Unit number"), "2A");
-    await user.click(screen.getByRole("button", { name: "Apply property filter" }));
-    await dialogClosed();
+    await selectFilter(user, "Property", "#1 — Alpha Property");
+    await user.type(screen.getByRole("searchbox", { name: "Search" }), "2A");
+    expect(screen.getByText("Property: #1 — Alpha Property")).toBeInTheDocument();
+    expect(await screen.findByText("Search: 2A")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Add unit" }));
+    expect(await screen.findByRole("dialog", { name: "Create unit" })).toBeInTheDocument();
     await user.type(screen.getByLabelText("Unit Number"), "3B");
     await user.click(screen.getByRole("button", { name: "Create Unit" }));
     await dialogClosed();
 
     await user.click(screen.getByRole("button", { name: "Edit unit 2A" }));
+    expect(await screen.findByRole("dialog", { name: "Edit unit" })).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Unit Number"));
     await user.type(screen.getByLabelText("Unit Number"), "2B");
     await user.click(screen.getByRole("button", { name: "Save Unit" }));
@@ -240,19 +259,21 @@ describe("admin pages", () => {
 
     expect(await screen.findByRole("button", { name: "Edit lease 1" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Filter leases" }));
-    await user.type(screen.getByLabelText("Unit ID"), "1");
-    await user.type(screen.getByLabelText("Tenant ID"), "1");
-    await user.selectOptions(screen.getByLabelText("Status"), "true");
-    await user.type(screen.getByLabelText("Search"), "Ada");
-    await user.click(screen.getByRole("button", { name: "Apply lease filters" }));
-    await dialogClosed();
+    await selectFilter(user, "Unit", "#1 — 2A");
+    await selectFilter(user, "Tenant", "Ada Lovelace");
+    await selectFilter(user, "Status", "Active");
+    await user.type(screen.getByRole("searchbox", { name: "Search" }), "Ada");
+    expect(screen.getByText("Unit: #1 — 2A")).toBeInTheDocument();
+    expect(screen.getByText("Tenant: Ada Lovelace")).toBeInTheDocument();
+    expect(screen.getByText("Status: Active")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Add lease" }));
+    expect(await screen.findByRole("dialog", { name: "Create lease" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create Lease" }));
     await dialogClosed();
 
     await user.click(screen.getByRole("button", { name: "Edit lease 1" }));
+    expect(await screen.findByRole("dialog", { name: "Edit lease" })).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Monthly Rent (USD)"));
     await user.type(screen.getByLabelText("Monthly Rent (USD)"), "4321");
     await user.click(screen.getByRole("button", { name: "Save Lease" }));
@@ -274,13 +295,11 @@ describe("admin pages", () => {
 
     expect(await screen.findByRole("button", { name: "Edit payment 1" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Filter payments" }));
-    await user.selectOptions(screen.getByLabelText("Lease"), "1");
-    await user.type(screen.getByLabelText("Reference or notes"), "REF-1");
-    await user.click(screen.getByRole("button", { name: "Load payments" }));
-    await dialogClosed();
+    await user.type(screen.getByRole("searchbox", { name: "Search" }), "REF-1");
+    expect(await screen.findByText("Search: REF-1")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Add payment" }));
+    expect(await screen.findByRole("dialog", { name: "Record payment" })).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Amount (USD)"));
     await user.type(screen.getByLabelText("Amount (USD)"), "450.25");
     await user.selectOptions(screen.getByLabelText("Method"), "2");
@@ -289,6 +308,7 @@ describe("admin pages", () => {
     await dialogClosed();
 
     await user.click(screen.getByRole("button", { name: "Edit payment 1" }));
+    expect(await screen.findByRole("dialog", { name: "Edit payment" })).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Amount (USD)"));
     await user.type(screen.getByLabelText("Amount (USD)"), "275.50");
     await user.click(screen.getByRole("button", { name: "Save Payment" }));
@@ -332,19 +352,24 @@ describe("admin pages", () => {
 
     expect(await screen.findByRole("button", { name: "Edit request 1" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Filter maintenance requests" }));
-    await user.type(screen.getByLabelText("Property ID"), "1");
-    await user.type(screen.getByLabelText("Unit ID"), "1");
-    await user.type(screen.getByLabelText("Title or description"), "Leak");
-    await user.click(screen.getByRole("button", { name: "Apply maintenance filters" }));
-    await dialogClosed();
+    await selectFilter(user, "Property", "#1 — Alpha Property");
+    await selectFilter(user, "Unit", "#1 — 2A");
+    await user.type(screen.getByRole("searchbox", { name: "Search" }), "Leak");
+    expect(screen.getByText("Property: #1 — Alpha Property")).toBeInTheDocument();
+    expect(screen.getByText("Unit: #1 — 2A")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Add request" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Create maintenance request" }),
+    ).toBeInTheDocument();
     await user.type(screen.getByLabelText("Title"), "Broken heater");
     await user.click(screen.getByRole("button", { name: "Create maintenance request" }));
     await dialogClosed();
 
     await user.click(screen.getByRole("button", { name: "Edit request 1" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Edit maintenance request" }),
+    ).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Title"));
     await user.type(screen.getByLabelText("Title"), "Fixed tap");
     await user.click(screen.getByRole("button", { name: "Save maintenance request" }));
@@ -399,17 +424,16 @@ describe("list URL state and bulk actions", () => {
       await screen.findByRole("button", { name: "Edit property Alpha Property" }),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Filter properties" }));
-    await user.type(screen.getByLabelText("Search"), "Alpha");
-    await user.selectOptions(screen.getByLabelText("Sort by"), "name");
-    await user.click(screen.getByRole("button", { name: "Apply property filters" }));
-    await dialogClosed();
+    await user.type(screen.getByRole("searchbox", { name: "Search" }), "Alpha");
+    expect(await screen.findByText("Search: Alpha")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Name" }));
 
     await waitFor(() => {
       const route = screen.getByTestId("route").textContent ?? "";
       expect(route).toContain("page=1");
       expect(route).toContain("search=Alpha");
       expect(route).toContain("sortBy=name");
+      expect(route).toContain("sortDir=asc");
     });
   });
 
@@ -549,9 +573,11 @@ describe("list URL state and bulk actions", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { user, store } = renderWithProviders(<LeasesPage />, { auth: authState("Admin") });
 
+    const table = screen.getByRole("table", { name: "Leases" });
+
     // Stored-active but not yet started: badge says Scheduled, not Inactive.
-    expect(await screen.findByText("Scheduled")).toBeInTheDocument();
-    expect(screen.queryByText("Active")).not.toBeInTheDocument();
+    expect(await within(table).findByText("Scheduled")).toBeInTheDocument();
+    expect(within(table).queryByText("Active")).not.toBeInTheDocument();
 
     await user.click(await screen.findByRole("button", { name: "Deactivate lease 1" }));
 
@@ -564,8 +590,8 @@ describe("list URL state and bulk actions", () => {
     });
 
     // The badge visibly changes after the toggle.
-    expect(await screen.findByText("Inactive")).toBeInTheDocument();
-    expect(screen.queryByText("Scheduled")).not.toBeInTheDocument();
+    expect(await within(table).findByText("Inactive")).toBeInTheDocument();
+    expect(within(table).queryByText("Scheduled")).not.toBeInTheDocument();
 
     const toggle = fetchMock.mock.calls.find(
       ([input]) =>
@@ -667,14 +693,18 @@ describe("SortFields", () => {
     await user.click(await screen.findByLabelText("Select tenant Jane Doe"));
     await user.click(screen.getByRole("button", { name: "Delete selected" }));
 
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(await screen.findByRole("alertdialog", { name: "Delete tenant" })).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.some(([input]) => input instanceof Request && input.method === "DELETE"),
     ).toBe(false);
 
     await user.click(screen.getByRole("button", { name: "Confirm delete" }));
-    expect(
-      fetchMock.mock.calls.some(([input]) => input instanceof Request && input.method === "DELETE"),
-    ).toBe(true);
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([input]) => input instanceof Request && input.method === "DELETE",
+        ),
+      ).toBe(true),
+    );
   });
 });

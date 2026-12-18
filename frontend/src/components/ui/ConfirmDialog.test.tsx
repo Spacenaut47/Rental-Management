@@ -4,7 +4,7 @@ import { renderWithProviders } from "../../test/utils";
 import ConfirmDialog from "./ConfirmDialog";
 
 describe("ConfirmDialog", () => {
-  it("confirms and cancels through the dialog", async () => {
+  it("confirms and cancels through the alert dialog", async () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
     const { user, rerender } = renderWithProviders(
@@ -17,9 +17,10 @@ describe("ConfirmDialog", () => {
       />,
     );
 
-    expect(screen.getByRole("dialog", { name: "Delete property" })).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog", { name: "Delete property" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirm delete" }));
     expect(onConfirm).toHaveBeenCalledOnce();
+    expect(onCancel).not.toHaveBeenCalled();
 
     rerender(
       <ConfirmDialog
@@ -32,6 +33,7 @@ describe("ConfirmDialog", () => {
     );
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCancel).toHaveBeenCalledOnce();
+    expect(onConfirm).toHaveBeenCalledOnce();
   });
 
   it("renders nothing when closed", () => {
@@ -44,6 +46,6 @@ describe("ConfirmDialog", () => {
         onCancel={() => {}}
       />,
     );
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 });

@@ -20,23 +20,16 @@ import useListState from "../hooks/useListState";
 import { useSelection } from "../hooks/useSelection";
 import Button from "../components/ui/Button";
 import BulkActionBar from "../components/ui/BulkActionBar";
-import RowEditButton from "../components/ui/RowEditButton";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
-import Modal from "../components/ui/Modal";
+import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
+import FilterBar from "../components/ui/FilterBar";
+import FormSheet from "../components/ui/FormSheet";
 import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
-import SortFields, { type SortValue } from "../components/ui/SortFields";
 
 const emptyForm: TenantCreate = { firstName: "", lastName: "", email: "", phone: "" };
 
-const sortOptions = [
-  { value: "createdAt", label: "Created" },
-  { value: "lastName", label: "Last name" },
-  { value: "firstName", label: "First name" },
-  { value: "email", label: "Email" },
-] as const;
-
-const defaultSort: SortValue = { sortBy: "createdAt", sortDir: "desc" };
+const defaultSort = { sortBy: "createdAt", sortDir: "desc" } as const;
 const pageSize = 20;
 
 function TenantFields({
@@ -112,9 +105,6 @@ export default function TenantsPage() {
       pageSize,
       ...defaultSort,
     });
-  const [draftSearch, setDraftSearch] = useState(search);
-  const [draftSort, setDraftSort] = useState<SortValue>({ sortBy, sortDir });
-  const [filterOpen, setFilterOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<
     { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
   >(null);
@@ -122,7 +112,7 @@ export default function TenantsPage() {
   const [form, setForm] = useState<TenantCreate>(emptyForm);
   const [error, setError] = useState("");
 
-  const { data, isLoading, isError } = useListTenantsQuery(listParams);
+  const { data, isLoading, isError, refetch } = useListTenantsQuery(listParams);
   const { editId, clearEditParam } = useEditParam();
   const { data: deepLinkTenant } = useGetTenantQuery(editId ?? 0, {
     skip: editId === null || !canManage,
@@ -136,26 +126,8 @@ export default function TenantsPage() {
 
   const tenants = (data?.items ?? []).filter((tenant) => !isDismissed(tenant.id));
 
-  const openFilter = () => {
-    setDraftSearch(search);
-    setDraftSort({ sortBy, sortDir });
-    setFilterOpen(true);
-  };
-
-  const applyFilter = () => {
-    applyFilters({
-      search: draftSearch.trim(),
-      sortBy: draftSort.sortBy,
-      sortDir: draftSort.sortDir,
-    });
-    setFilterOpen(false);
-  };
-
-  const clearFilter = () => {
-    setDraftSearch("");
-    setDraftSort(defaultSort);
+  const clearAll = () => {
     clearFilters();
-    setFilterOpen(false);
   };
 
   const openCreate = () => {
@@ -242,12 +214,82 @@ export default function TenantsPage() {
     pendingDelete?.kind === "bulk" ? pendingDelete.ids.length : pendingDelete ? 1 : 0;
   const pendingLabel = pendingCount === 1 ? "tenant" : "tenants";
 
+  const columns: DataTableColumn<Tenant>[] = [
+    {
+      id: "name",
+      header: "Name",
+      sortable: true,
+      sortKey: "lastName",
+      cell: (tenant) => (
+        <div className="min-w-0">
+          <p className="font-medium text-ink">
+            {tenant.firstName} {tenant.lastName}
+          </p>
+          <p className="text-xs text-muted">Tenant #{tenant.id}</p>
+        </div>
+      ),
+    },
+    {
+      id: "email",
+      header: "Email",
+      sortable: true,
+      sortKey: "email",
+      cell: (tenant) => tenant.email,
+    },
+    {
+      id: "phone",
+      header: "Phone",
+      hideOnMobile: true,
+      cell: (tenant) => tenant.phone || "—",
+    },
+    {
+      id: "createdAt",
+      header: "Created",
+      sortable: true,
+      sortKey: "createdAt",
+      hideOnMobile: true,
+      cell: (tenant) => (tenant.createdAt ? new Date(tenant.createdAt).toLocaleDateString() : "—"),
+    },
+    ...(canManage
+      ? [
+          {
+            id: "actions",
+            header: "Actions",
+            align: "right" as const,
+            cell: (tenant: Tenant) => (
+              <div className="flex flex-wrap justify-end gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Edit tenant ${tenant.firstName} ${tenant.lastName}`}
+                  onClick={() => openEdit(tenant)}
+                >
+                  Edit
+                </Button>
+                <RoleGate allow={["Admin"]}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Delete tenant ${tenant.firstName} ${tenant.lastName}`}
+                    className="text-danger hover:bg-danger-soft"
+                    onClick={() => setPendingDelete({ kind: "single", id: tenant.id })}
+                  >
+                    Delete
+                  </Button>
+                </RoleGate>
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
       <PageToolbar
         title="Tenants"
-        filterLabel="Filter tenants"
-        onFilter={openFilter}
         addLabel={canManage ? "Tenant" : undefined}
         onAdd={canManage ? openCreate : undefined}
         actions={
@@ -262,6 +304,13 @@ export default function TenantsPage() {
         }
       />
 
+      <FilterBar
+        searchValue={search}
+        onSearchChange={(value) => applyFilters({ search: value })}
+        searchPlaceholder="Name or email"
+        onClearAll={clearAll}
+      />
+
       {canDelete ? (
         <BulkActionBar
           selectedCount={selected.size}
@@ -274,67 +323,35 @@ export default function TenantsPage() {
         />
       ) : null}
 
-      <div className="panel">
-        <h2 className="panel-title">
-          <span>Tenants List</span>
-          <span aria-hidden="true" className="sort-hint text-muted">
-            {sortBy === "createdAt" && sortDir === "desc" ? "Newest first" : "Custom order"}
-          </span>
-        </h2>
-        {isLoading ? (
-          <p className="state-loading">Loading…</p>
-        ) : isError ? (
-          <p className="state-error">Failed to load tenants.</p>
-        ) : (
-          <ul className="list">
-            {tenants.map((tenant) => {
-              const rowContent = (
-                <>
-                  <span className="row-title block">
-                    Tenant #{tenant.id} — {tenant.firstName} {tenant.lastName}
-                  </span>
-                  <span className="row-meta block">
-                    {tenant.email} {tenant.phone ? `• ${tenant.phone}` : ""}
-                  </span>
-                </>
-              );
-
-              return (
-                <li key={tenant.id} className="list-row">
-                  {canDelete ? (
-                    <input
-                      type="checkbox"
-                      aria-label={`Select tenant ${tenant.firstName} ${tenant.lastName}`}
-                      checked={selected.has(tenant.id)}
-                      onChange={() => toggle(tenant.id)}
-                      className="shrink-0"
-                    />
-                  ) : null}
-                  {canManage ? (
-                    <RowEditButton
-                      label={`Edit tenant ${tenant.firstName} ${tenant.lastName}`}
-                      onClick={() => openEdit(tenant)}
-                    >
-                      {rowContent}
-                    </RowEditButton>
-                  ) : (
-                    <div className="list-row-content">{rowContent}</div>
-                  )}
-                  <RoleGate allow={["Admin"]}>
-                    <button
-                      aria-label={`Delete tenant ${tenant.firstName} ${tenant.lastName}`}
-                      onClick={() => setPendingDelete({ kind: "single", id: tenant.id })}
-                      className="row-action"
-                    >
-                      Delete
-                    </button>
-                  </RoleGate>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+      <DataTable
+        title="Tenants List"
+        tableLabel="Tenants"
+        columns={columns}
+        data={tenants}
+        sort={{ sortBy, sortDir }}
+        onSortChange={(next) => applyFilters(next)}
+        selection={
+          canDelete
+            ? {
+                selected,
+                onToggle: toggle,
+                getRowLabel: (tenant) => `Select tenant ${tenant.firstName} ${tenant.lastName}`,
+              }
+            : undefined
+        }
+        isLoading={isLoading}
+        isError={isError}
+        errorMessage="Failed to load tenants."
+        onRetry={() => void refetch()}
+        emptyTitle="No tenants found"
+        emptyDescription={
+          search
+            ? "Try a different search term or clear the filters."
+            : "Add a tenant to get started."
+        }
+        emptyActionLabel={canManage ? "Add your first tenant" : undefined}
+        onEmptyAction={canManage ? openCreate : undefined}
+      />
 
       <PaginationControls
         page={page}
@@ -342,39 +359,6 @@ export default function TenantsPage() {
         total={data?.total ?? 0}
         onPageChange={setPage}
       />
-
-      <Modal open={filterOpen} title="Filter tenants" onClose={() => setFilterOpen(false)}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            applyFilter();
-          }}
-        >
-          <div className="field">
-            <label htmlFor="tenant-search" className="field-label">
-              Search (name or email)
-            </label>
-            <input
-              id="tenant-search"
-              className="field-input"
-              placeholder="e.g., John or john@demo.com"
-              value={draftSearch}
-              onChange={(event) => setDraftSearch(event.target.value)}
-            />
-          </div>
-          <div className="mt-3">
-            <SortFields options={sortOptions} value={draftSort} onChange={setDraftSort} />
-          </div>
-          <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={clearFilter}>
-              Clear
-            </Button>
-            <Button type="submit" aria-label="Search tenants">
-              Apply
-            </Button>
-          </div>
-        </form>
-      </Modal>
 
       <ConfirmDialog
         open={pendingDelete !== null}
@@ -385,9 +369,10 @@ export default function TenantsPage() {
       />
 
       <RoleGate allow={["Admin", "Manager"]}>
-        <Modal
+        <FormSheet
           open={editing !== null}
           title={editing === "new" ? "Create tenant" : "Edit tenant"}
+          description="Tenant details"
           onClose={closeEditor}
         >
           <form onSubmit={submit}>
@@ -414,7 +399,7 @@ export default function TenantsPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </FormSheet>
       </RoleGate>
     </div>
   );

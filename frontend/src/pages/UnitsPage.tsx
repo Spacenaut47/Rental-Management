@@ -14,12 +14,13 @@ import { toastAdded } from "../features/toasts/toastSlice";
 import { formatCurrency } from "../lib/currency";
 import Button from "../components/ui/Button";
 import BulkActionBar from "../components/ui/BulkActionBar";
-import RowEditButton from "../components/ui/RowEditButton";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
-import Modal from "../components/ui/Modal";
+import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
+import FilterBar, { FilterSelect } from "../components/ui/FilterBar";
+import FormSheet from "../components/ui/FormSheet";
 import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
-import SortFields, { type SortValue } from "../components/ui/SortFields";
+import { Badge } from "../components/ui/badge";
 import RoleGate from "../features/auth/RoleGate";
 import { getErrorMessage } from "../lib/errors";
 import { runBulkDelete } from "../lib/bulk";
@@ -40,13 +41,7 @@ const emptyForm: UnitUpdate = {
   isOccupied: false,
 };
 
-const sortOptions = [
-  { value: "id", label: "Created" },
-  { value: "unitNumber", label: "Unit number" },
-  { value: "rent", label: "Rent" },
-] as const;
-
-const defaultSort: SortValue = { sortBy: "id", sortDir: "desc" };
+const defaultSort = { sortBy: "id", sortDir: "desc" } as const;
 const pageSize = 20;
 
 type UnitFilters = { propertyId?: number };
@@ -171,12 +166,6 @@ export default function UnitsPage() {
     clearFilters,
     listParams,
   } = useListState<UnitFilters>({ pageSize, ...defaultSort, filters: defaultFilters });
-  const [draftPropertyId, setDraftPropertyId] = useState(
-    filters.propertyId ? String(filters.propertyId) : "",
-  );
-  const [draftSearch, setDraftSearch] = useState(search);
-  const [draftSort, setDraftSort] = useState<SortValue>({ sortBy, sortDir });
-  const [filterOpen, setFilterOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<
     { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
   >(null);
@@ -184,7 +173,7 @@ export default function UnitsPage() {
   const [form, setForm] = useState<UnitUpdate>(emptyForm);
   const [error, setError] = useState("");
 
-  const { data, isLoading, isError } = useListUnitsQuery(listParams);
+  const { data, isLoading, isError, refetch } = useListUnitsQuery(listParams);
   const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
   const { data: propsData } = useListPropertiesQuery({ pageSize: 200 });
   const { editId, clearEditParam } = useEditParam();
@@ -207,33 +196,17 @@ export default function UnitsPage() {
       unit.isOccupied || leases.some((lease) => lease.unitId === unit.id && lease.isActive),
   }));
 
-  const openFilter = () => {
-    setDraftPropertyId(filters.propertyId ? String(filters.propertyId) : "");
-    setDraftSearch(search);
-    setDraftSort({ sortBy, sortDir });
-    setFilterOpen(true);
+  const propertyLabel = (propertyId: number) => {
+    const property = properties.find((item) => item.id === propertyId);
+    return property ? `#${propertyId} — ${property.name}` : `#${propertyId}`;
   };
 
-  const applyFilter = () => {
-    applyFilters({
-      filters: { propertyId: draftPropertyId.trim() ? Number(draftPropertyId) : undefined },
-      search: draftSearch.trim(),
-      sortBy: draftSort.sortBy,
-      sortDir: draftSort.sortDir,
-    });
-    setFilterOpen(false);
-  };
-
-  const clearFilter = () => {
-    setDraftPropertyId("");
-    setDraftSearch("");
-    setDraftSort(defaultSort);
+  const clearAll = () => {
     clearFilters();
-    setFilterOpen(false);
   };
 
   const openCreate = () => {
-    setForm({ ...emptyForm, propertyId: properties[0]?.id ?? 0 });
+    setForm({ ...emptyForm, propertyId: properties[0]?.id || 0 });
     setError("");
     setEditing("new");
   };
@@ -329,12 +302,92 @@ export default function UnitsPage() {
     pendingDelete?.kind === "bulk" ? pendingDelete.ids.length : pendingDelete ? 1 : 0;
   const pendingLabel = pendingCount === 1 ? "unit" : "units";
 
+  const columns: DataTableColumn<Unit>[] = [
+    {
+      id: "id",
+      header: "ID",
+      sortable: true,
+      sortKey: "id",
+      hideOnMobile: true,
+      cell: (unit) => `#${unit.id}`,
+    },
+    {
+      id: "unitNumber",
+      header: "Unit",
+      sortable: true,
+      sortKey: "unitNumber",
+      cell: (unit) => (
+        <div className="min-w-0">
+          <p className="font-medium text-ink">
+            Unit #{unit.id} — {unit.unitNumber}
+          </p>
+          <p className="text-xs text-muted">Property #{unit.propertyId}</p>
+        </div>
+      ),
+    },
+    {
+      id: "rent",
+      header: "Rent",
+      sortable: true,
+      sortKey: "rent",
+      align: "right",
+      cell: (unit) => formatCurrency(unit.rent),
+    },
+    {
+      id: "details",
+      header: "Details",
+      hideOnMobile: true,
+      cell: (unit) => `${unit.bedrooms} br / ${unit.bathrooms} ba • ${unit.sizeSqFt} sqft`,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (unit) => (
+        <Badge variant={unit.isOccupied ? "success" : "secondary"}>
+          {unit.isOccupied ? "Occupied" : "Vacant"}
+        </Badge>
+      ),
+    },
+    ...(canManage
+      ? [
+          {
+            id: "actions",
+            header: "Actions",
+            align: "right" as const,
+            cell: (unit: Unit) => (
+              <div className="flex flex-wrap justify-end gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Edit unit ${unit.unitNumber}`}
+                  onClick={() => openEdit(unit)}
+                >
+                  Edit
+                </Button>
+                <RoleGate allow={["Admin"]}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Delete unit ${unit.unitNumber}`}
+                    className="text-danger hover:bg-danger-soft"
+                    onClick={() => setPendingDelete({ kind: "single", id: unit.id })}
+                  >
+                    Delete
+                  </Button>
+                </RoleGate>
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
       <PageToolbar
         title="Units"
-        filterLabel="Filter units"
-        onFilter={openFilter}
         addLabel={canManage ? "Unit" : undefined}
         onAdd={canManage ? openCreate : undefined}
         actions={
@@ -349,6 +402,40 @@ export default function UnitsPage() {
         }
       />
 
+      <FilterBar
+        searchValue={search}
+        onSearchChange={(value) => applyFilters({ search: value })}
+        searchPlaceholder="Unit number"
+        activeFilters={
+          filters.propertyId !== undefined
+            ? [
+                {
+                  key: "propertyId",
+                  label: "Property",
+                  value: propertyLabel(filters.propertyId),
+                  onRemove: () => applyFilters({ filters: { propertyId: undefined } }),
+                },
+              ]
+            : []
+        }
+        onClearAll={clearAll}
+      >
+        <FilterSelect
+          label="Property"
+          value={filters.propertyId !== undefined ? String(filters.propertyId) : "all"}
+          onValueChange={(value) =>
+            applyFilters({
+              filters: { propertyId: value === "all" ? undefined : Number(value) },
+            })
+          }
+          options={properties.map((property) => ({
+            value: String(property.id),
+            label: `#${property.id} — ${property.name}`,
+          }))}
+          allLabel="All properties"
+        />
+      </FilterBar>
+
       {canDelete ? (
         <BulkActionBar
           selectedCount={selected.size}
@@ -361,73 +448,35 @@ export default function UnitsPage() {
         />
       ) : null}
 
-      <div className="panel">
-        <h2 className="panel-title">
-          <span>Units List</span>
-          <span aria-hidden="true" className="sort-hint text-muted">
-            {sortBy === "id" && sortDir === "desc" ? "Newest first" : "Custom order"}
-          </span>
-        </h2>
-        {isLoading ? (
-          <p className="state-loading">Loading…</p>
-        ) : isError ? (
-          <p className="state-error">Failed to load units.</p>
-        ) : (
-          <ul className="list">
-            {unitsWithOccupancy.map((unit) => {
-              const rowContent = (
-                <>
-                  <span className="row-title block">
-                    Unit #{unit.id} — {unit.unitNumber} • Property #{unit.propertyId}
-                  </span>
-                  <span className="row-meta block">
-                    {unit.bedrooms} br / {unit.bathrooms} ba • {formatCurrency(unit.rent)} •{" "}
-                    {unit.sizeSqFt} sqft •{" "}
-                    <span
-                      className={`status-badge ${unit.isOccupied ? "status-active" : "status-inactive"}`}
-                    >
-                      {unit.isOccupied ? "Occupied" : "Vacant"}
-                    </span>
-                  </span>
-                </>
-              );
-
-              return (
-                <li key={unit.id} className="list-row">
-                  {canDelete ? (
-                    <input
-                      type="checkbox"
-                      aria-label={`Select unit ${unit.unitNumber}`}
-                      checked={selected.has(unit.id)}
-                      onChange={() => toggle(unit.id)}
-                      className="shrink-0"
-                    />
-                  ) : null}
-                  {canManage ? (
-                    <RowEditButton
-                      label={`Edit unit ${unit.unitNumber}`}
-                      onClick={() => openEdit(unit)}
-                    >
-                      {rowContent}
-                    </RowEditButton>
-                  ) : (
-                    <div className="list-row-content">{rowContent}</div>
-                  )}
-                  <RoleGate allow={["Admin"]}>
-                    <button
-                      aria-label={`Delete unit ${unit.unitNumber}`}
-                      onClick={() => setPendingDelete({ kind: "single", id: unit.id })}
-                      className="row-action"
-                    >
-                      Delete
-                    </button>
-                  </RoleGate>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+      <DataTable
+        title="Units List"
+        tableLabel="Units"
+        columns={columns}
+        data={unitsWithOccupancy}
+        sort={{ sortBy, sortDir }}
+        onSortChange={(next) => applyFilters(next)}
+        selection={
+          canDelete
+            ? {
+                selected,
+                onToggle: toggle,
+                getRowLabel: (unit) => `Select unit ${unit.unitNumber}`,
+              }
+            : undefined
+        }
+        isLoading={isLoading}
+        isError={isError}
+        errorMessage="Failed to load units."
+        onRetry={() => void refetch()}
+        emptyTitle="No units found"
+        emptyDescription={
+          search || filters.propertyId !== undefined
+            ? "Try different filters or clear them to see every unit."
+            : "Add a unit to get started."
+        }
+        emptyActionLabel={canManage ? "Add your first unit" : undefined}
+        onEmptyAction={canManage ? openCreate : undefined}
+      />
 
       <PaginationControls
         page={page}
@@ -435,53 +484,6 @@ export default function UnitsPage() {
         total={data?.total ?? 0}
         onPageChange={setPage}
       />
-
-      <Modal open={filterOpen} title="Filter units" onClose={() => setFilterOpen(false)}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            applyFilter();
-          }}
-        >
-          <div className="field">
-            <label htmlFor="units-filter-propertyId" className="field-label">
-              Property ID
-            </label>
-            <input
-              id="units-filter-propertyId"
-              className="field-input"
-              type="number"
-              min={1}
-              placeholder="e.g., 1"
-              value={draftPropertyId}
-              onChange={(event) => setDraftPropertyId(event.target.value)}
-            />
-          </div>
-          <div className="mt-3 field">
-            <label htmlFor="units-filter-search" className="field-label">
-              Unit number
-            </label>
-            <input
-              id="units-filter-search"
-              className="field-input"
-              placeholder="e.g., 2A"
-              value={draftSearch}
-              onChange={(event) => setDraftSearch(event.target.value)}
-            />
-          </div>
-          <div className="mt-3">
-            <SortFields options={sortOptions} value={draftSort} onChange={setDraftSort} />
-          </div>
-          <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={clearFilter}>
-              Clear
-            </Button>
-            <Button type="submit" aria-label="Apply property filter">
-              Apply
-            </Button>
-          </div>
-        </form>
-      </Modal>
 
       <ConfirmDialog
         open={pendingDelete !== null}
@@ -492,9 +494,10 @@ export default function UnitsPage() {
       />
 
       <RoleGate allow={["Admin", "Manager"]}>
-        <Modal
+        <FormSheet
           open={editing !== null}
           title={editing === "new" ? "Create unit" : "Edit unit"}
+          description="Unit details"
           onClose={closeEditor}
         >
           <form onSubmit={submit}>
@@ -521,7 +524,7 @@ export default function UnitsPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </FormSheet>
       </RoleGate>
     </div>
   );

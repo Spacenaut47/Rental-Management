@@ -178,10 +178,10 @@ test.describe("UI authorization matrix — Staff role", () => {
       await page.goto(route);
       await expect(page.getByRole("button", { name: /Add/ })).toHaveCount(0);
       await expect(page.getByRole("button", { name: /Edit/ })).toHaveCount(0);
-      await expect(page.locator("input[type='checkbox']")).toHaveCount(0);
+      await expect(page.getByRole("checkbox")).toHaveCount(0);
       await expect(page.getByRole("button", { name: /Delete/ })).toHaveCount(0);
       // Row content remains visible even though the write controls do not.
-      await expect(page.locator("main ul.list > li")).toHaveCount(1);
+      await expect(page.locator("main tbody tr")).toHaveCount(1);
     }
   });
 
@@ -203,7 +203,7 @@ test.describe("UI authorization matrix — Staff role", () => {
     await page.goto("/maintenance");
     await expect(page.getByRole("button", { name: /Add request/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /Edit request/ })).toHaveCount(0);
-    await expect(page.locator("input[type='checkbox']")).toHaveCount(0);
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Mark request/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Delete/ })).toHaveCount(0);
   });
@@ -235,7 +235,7 @@ test.describe("UI authorization matrix — Manager role", () => {
       await expect(page.getByRole("button", { name: /Add/ })).toBeVisible();
       await expect(page.getByRole("button", { name: /Edit/ })).toBeVisible();
       await expect(page.getByRole("button", { name: /Delete/ })).toHaveCount(0);
-      await expect(page.locator("input[type='checkbox']")).toHaveCount(0);
+      await expect(page.getByRole("checkbox")).toHaveCount(0);
     }
   });
 
@@ -244,7 +244,7 @@ test.describe("UI authorization matrix — Manager role", () => {
     await stubApi(page, true);
 
     await page.goto("/maintenance");
-    await expect(page.locator("input[type='checkbox']")).toHaveCount(1);
+    await expect(page.getByRole("checkbox")).toHaveCount(1);
     await expect(page.getByRole("button", { name: "Mark request 1 in progress" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Mark request 1 resolved" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Delete/ })).toHaveCount(0);
