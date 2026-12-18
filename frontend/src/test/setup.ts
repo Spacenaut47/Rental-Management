@@ -4,20 +4,24 @@ import { afterEach, vi } from "vitest";
 
 vi.stubEnv("VITE_API_BASE", "http://localhost/api");
 
-// Recharts' ResponsiveContainer observes its wrapper. jsdom does not ship
-// ResizeObserver, so provide a no-op implementation for chart tests.
-if (typeof globalThis.ResizeObserver === "undefined") {
+// Recharts and Radix Select/Popover rely on browser APIs that jsdom does not implement.
+if (!("ResizeObserver" in globalThis)) {
   class ResizeObserverMock {
     observe() {}
     unobserve() {}
     disconnect() {}
   }
+  globalThis.ResizeObserver = ResizeObserverMock as unknown as typeof ResizeObserver;
+}
 
-  Object.defineProperty(globalThis, "ResizeObserver", {
-    configurable: true,
-    writable: true,
-    value: ResizeObserverMock,
-  });
+if (!Element.prototype.hasPointerCapture) {
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.setPointerCapture = () => {};
+  Element.prototype.releasePointerCapture = () => {};
+}
+
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {};
 }
 
 afterEach(() => {

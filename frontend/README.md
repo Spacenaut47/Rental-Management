@@ -7,11 +7,14 @@ React + TypeScript + Vite client for the Rental Management API.
 ```bash
 npm ci
 
-npm run dev        # backend + Vite together
-npm run vite       # Vite only
-npm run build      # type-check and production build
+npm run dev          # backend + Vite together
+npm run vite         # Vite only
+npm run build        # type-check and production build
 npm run lint
-npm run test:unit  # Vitest + Testing Library
+npm run format:check # Prettier formatting check
+npm run test:unit    # Vitest + Testing Library
+npm run test:coverage
+npm run check:api    # verify OpenAPI-generated client types
 ```
 
 Vite listens on `http://127.0.0.1:5173` and proxies `/api` to `http://127.0.0.1:5180`.
@@ -41,10 +44,13 @@ setup, security, and cleanup.
 
 ## Layout
 
+- `src/components/ui` — `shadcn/ui` primitives, `DataTable` (`@tanstack/react-table`), `FilterBar`, `FormSheet`, `ConfirmDialog` (`AlertDialog`), and `UserAvatar`
+- `src/components/layout` — `Navbar`, collapsible `Sidebar`, `AppBreadcrumbs`, `ThemeSwitcher`, and `CommandPalette`
 - `src/features/auth` — auth state, login, invitation acceptance, password recovery, route and role guards
+- `src/hooks` — `useListState`, `useSelection`, `useTheme`, `useSidebarCollapsed`, `useAvatarStyle`, and download/deep-link helpers
 - `src/pages` — feature screens for properties, tenants, units, leases, payments, maintenance, audit, the tenant portal, invitations, and documents (lease agreements)
-- `src/services` — RTK Query base client and domain endpoints
-- `src/lib` — storage, role normalization, error parsing, constants
+- `src/services` — RTK Query base client backed by Axios (`httpClient.ts`) and domain endpoints
+- `src/lib` — storage, role normalization, error parsing, deterministic local SVG avatar generator, constants
 - `src/test` — Vitest setup and render helpers
 - `tests` — Playwright end-to-end, accessibility, and visual specs (CI only)
 

@@ -17,13 +17,14 @@ import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import Button from "../components/ui/Button";
 import BulkActionBar from "../components/ui/BulkActionBar";
-import RowEditButton from "../components/ui/RowEditButton";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
-import Modal from "../components/ui/Modal";
+import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
+import FilterBar, { FilterSelect, type ActiveFilterChip } from "../components/ui/FilterBar";
+import FormSheet from "../components/ui/FormSheet";
 import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
-import SortFields from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
+import { Badge } from "../components/ui/badge";
 import { getErrorMessage } from "../lib/errors";
 import { runBulkDelete } from "../lib/bulk";
 import {
@@ -40,21 +41,9 @@ import useListState from "../hooks/useListState";
 import { useSelection } from "../hooks/useSelection";
 
 type MaintenanceFilters = { propertyId?: number; unitId?: number };
-type MaintenanceDraft = MaintenanceFilters & {
-  search: string;
-  sortBy: string;
-  sortDir: "asc" | "desc";
-};
 type FormState = MaintenanceCreate & { status?: number };
 
 const emptyForm: FormState = { propertyId: 0, title: "", description: "", priority: 2 };
-
-const sortOptions = [
-  { value: "createdAtUtc", label: "Created" },
-  { value: "title", label: "Title" },
-  { value: "priority", label: "Priority" },
-  { value: "status", label: "Status" },
-] as const;
 
 const defaultSort = { sortBy: "createdAtUtc", sortDir: "desc" } as const;
 const pageSize = 20;
@@ -208,14 +197,6 @@ export default function MaintenancePage() {
     clearFilters,
     listParams,
   } = useListState<MaintenanceFilters>({ pageSize, ...defaultSort, filters: defaultEntityFilters });
-  const [draft, setDraft] = useState<MaintenanceDraft>({
-    sortBy,
-    sortDir,
-    search,
-    propertyId: filters.propertyId,
-    unitId: filters.unitId,
-  });
-  const [filterOpen, setFilterOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<
     { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
   >(null);
@@ -223,7 +204,7 @@ export default function MaintenancePage() {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [error, setError] = useState("");
 
-  const { data, isLoading, isError } = useListMaintenanceQuery(listParams);
+  const { data, isLoading, isError, refetch } = useListMaintenanceQuery(listParams);
   const { data: propsData } = useListPropertiesQuery({ pageSize: 200 });
   const { data: unitsData } = useListUnitsQuery({ pageSize: 200 });
   const { editId, clearEditParam } = useEditParam();
@@ -241,28 +222,8 @@ export default function MaintenancePage() {
   const units = unitsData?.items ?? [];
   const items = (data?.items ?? []).filter((item) => !isDismissed(item.id));
 
-  const updateDraft = (patch: Partial<MaintenanceDraft>) =>
-    setDraft((current) => ({ ...current, ...patch }));
-
-  const openFilter = () => {
-    setDraft({ sortBy, sortDir, search, propertyId: filters.propertyId, unitId: filters.unitId });
-    setFilterOpen(true);
-  };
-
-  const applyFilter = () => {
-    applyFilters({
-      search: draft.search.trim(),
-      sortBy: draft.sortBy,
-      sortDir: draft.sortDir,
-      filters: { propertyId: draft.propertyId, unitId: draft.unitId },
-    });
-    setFilterOpen(false);
-  };
-
-  const clearFilter = () => {
-    setDraft({ ...defaultSort, search: "" });
+  const clearAll = () => {
     clearFilters();
-    setFilterOpen(false);
   };
 
   const openCreate = () => {
@@ -422,18 +383,150 @@ export default function MaintenancePage() {
     });
   };
 
+  const propertyLabel = (propertyId: number) => {
+    const property = properties.find((item) => item.id === propertyId);
+    return property ? `#${propertyId} — ${property.name}` : `#${propertyId}`;
+  };
+
+  const unitLabel = (unitId: number) => {
+    const unit = units.find((item) => item.id === unitId);
+    return unit ? `#${unitId} — ${unit.unitNumber}` : `#${unitId}`;
+  };
+
+  const activeFilters: ActiveFilterChip[] = [];
+  if (filters.propertyId !== undefined) {
+    activeFilters.push({
+      key: "propertyId",
+      label: "Property",
+      value: propertyLabel(filters.propertyId),
+      onRemove: () => applyFilters({ filters: { propertyId: undefined } }),
+    });
+  }
+  if (filters.unitId !== undefined) {
+    activeFilters.push({
+      key: "unitId",
+      label: "Unit",
+      value: unitLabel(filters.unitId),
+      onRemove: () => applyFilters({ filters: { unitId: undefined } }),
+    });
+  }
+
   const allSelected = items.length > 0 && items.every((item) => selected.has(item.id));
   const showBulkBar = canUpdate || canDelete;
   const pendingCount =
     pendingDelete?.kind === "bulk" ? pendingDelete.ids.length : pendingDelete ? 1 : 0;
   const pendingLabel = pendingCount === 1 ? "maintenance request" : "maintenance requests";
 
+  const columns: DataTableColumn<MaintenanceItem>[] = [
+    {
+      id: "title",
+      header: "Request",
+      sortable: true,
+      sortKey: "title",
+      cell: (item) => (
+        <div className="min-w-0">
+          <p className="font-medium text-ink">
+            #{item.id} — {item.title || "(no title)"}
+          </p>
+          <p className="text-xs text-muted">
+            Property #{item.propertyId}
+            {item.unitId ? ` • Unit #${item.unitId}` : ""}
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: "priority",
+      header: "Priority",
+      sortable: true,
+      sortKey: "priority",
+      hideOnMobile: true,
+      cell: (item) => maintenancePriorityLabel(item.priority),
+    },
+    {
+      id: "status",
+      header: "Status",
+      sortable: true,
+      sortKey: "status",
+      cell: (item) => (
+        <Badge variant={item.status >= 4 ? "success" : "secondary"}>
+          {maintenanceStatusLabel(item.status)}
+        </Badge>
+      ),
+    },
+    {
+      id: "createdAtUtc",
+      header: "Created",
+      sortable: true,
+      sortKey: "createdAtUtc",
+      hideOnMobile: true,
+      cell: (item) =>
+        item.createdAtUtc ? new Date(item.createdAtUtc).toLocaleString() : "unknown date",
+    },
+    ...(showBulkBar
+      ? [
+          {
+            id: "actions",
+            header: "Actions",
+            align: "right" as const,
+            cell: (item: MaintenanceItem) => (
+              <div className="flex flex-wrap justify-end gap-1">
+                {canUpdate ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Edit request ${item.id}`}
+                    onClick={() => openEdit(item)}
+                  >
+                    Edit
+                  </Button>
+                ) : null}
+                <RoleGate allow={["Admin", "Manager"]}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Mark request ${item.id} in progress`}
+                    className="text-brand-dark hover:bg-brand-soft"
+                    onClick={() => void handleMark(item, 2)}
+                  >
+                    In progress
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Mark request ${item.id} resolved`}
+                    className="text-success-dark hover:bg-success-soft"
+                    onClick={() => void handleMark(item, 4)}
+                  >
+                    Resolved
+                  </Button>
+                </RoleGate>
+                <RoleGate allow={["Admin"]}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Delete request ${item.id}`}
+                    className="text-danger hover:bg-danger-soft"
+                    onClick={() => setPendingDelete({ kind: "single", id: item.id })}
+                  >
+                    Delete
+                  </Button>
+                </RoleGate>
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
       <PageToolbar
         title="Maintenance"
-        filterLabel="Filter maintenance requests"
-        onFilter={openFilter}
         addLabel="Request"
         onAdd={openCreate}
         actions={
@@ -447,6 +540,53 @@ export default function MaintenancePage() {
           </Button>
         }
       />
+
+      <FilterBar
+        searchValue={search}
+        onSearchChange={(value) => applyFilters({ search: value })}
+        searchPlaceholder="Title or description"
+        activeFilters={activeFilters}
+        onClearAll={clearAll}
+      >
+        <FilterSelect
+          label="Property"
+          value={filters.propertyId !== undefined ? String(filters.propertyId) : "all"}
+          onValueChange={(value) => {
+            const propertyId = value === "all" ? undefined : Number(value);
+            const patch: Partial<MaintenanceFilters> = { propertyId };
+            if (propertyId !== undefined && filters.unitId !== undefined) {
+              const selectedUnit = units.find((unit) => unit.id === filters.unitId);
+              if (!selectedUnit || selectedUnit.propertyId !== propertyId) {
+                patch.unitId = undefined;
+              }
+            }
+            applyFilters({ filters: patch });
+          }}
+          options={properties.map((property) => ({
+            value: String(property.id),
+            label: `#${property.id} — ${property.name}`,
+          }))}
+          allLabel="All properties"
+        />
+        <FilterSelect
+          label="Unit"
+          value={filters.unitId !== undefined ? String(filters.unitId) : "all"}
+          onValueChange={(value) =>
+            applyFilters({
+              filters: { unitId: value === "all" ? undefined : Number(value) },
+            })
+          }
+          options={units
+            .filter(
+              (unit) => filters.propertyId === undefined || unit.propertyId === filters.propertyId,
+            )
+            .map((unit) => ({
+              value: String(unit.id),
+              label: `#${unit.id} — ${unit.unitNumber}`,
+            }))}
+          allLabel="All units"
+        />
+      </FilterBar>
 
       {showBulkBar ? (
         <BulkActionBar
@@ -464,96 +604,35 @@ export default function MaintenancePage() {
         />
       ) : null}
 
-      <div className="panel">
-        <h2 className="panel-title">
-          <span>Requests List</span>
-          <span aria-hidden="true" className="sort-hint text-muted">
-            {sortBy === "createdAtUtc" && sortDir === "desc" ? "Newest first" : "Custom order"}
-          </span>
-        </h2>
-        {isLoading ? (
-          <p className="state-loading">Loading…</p>
-        ) : isError ? (
-          <p className="state-error">Failed to load requests.</p>
-        ) : (
-          <ul className="list">
-            {items.map((item) => {
-              const rowContent = (
-                <>
-                  <span className="row-title block">
-                    #{item.id} — {item.title || "(no title)"}{" "}
-                    <span className="text-sm text-muted">
-                      • {maintenancePriorityLabel(item.priority)} •{" "}
-                    </span>
-                    <span
-                      className={`status-badge ${item.status >= 4 ? "status-active" : "status-inactive"}`}
-                    >
-                      {maintenanceStatusLabel(item.status)}
-                    </span>
-                  </span>
-                  <span className="row-meta block">
-                    Property #{item.propertyId}
-                    {item.unitId ? ` • Unit #${item.unitId}` : ""} •{" "}
-                    {item.createdAtUtc
-                      ? new Date(item.createdAtUtc).toLocaleString()
-                      : "unknown date"}
-                  </span>
-                </>
-              );
-
-              return (
-                <li key={item.id} className="list-row">
-                  {showBulkBar ? (
-                    <input
-                      type="checkbox"
-                      aria-label={`Select request ${item.id}`}
-                      checked={selected.has(item.id)}
-                      onChange={() => toggle(item.id)}
-                      className="shrink-0"
-                    />
-                  ) : null}
-                  {canUpdate ? (
-                    <RowEditButton label={`Edit request ${item.id}`} onClick={() => openEdit(item)}>
-                      {rowContent}
-                    </RowEditButton>
-                  ) : (
-                    <div className="list-row-content">{rowContent}</div>
-                  )}
-                  <RoleGate allow={["Admin", "Manager"]}>
-                    <div className="relative z-20 flex gap-2">
-                      <button
-                        type="button"
-                        aria-label={`Mark request ${item.id} in progress`}
-                        onClick={() => handleMark(item, 2)}
-                        className="row-action-brand"
-                      >
-                        Mark request {item.id} in progress
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Mark request ${item.id} resolved`}
-                        onClick={() => handleMark(item, 4)}
-                        className="row-action-success"
-                      >
-                        Mark request {item.id} resolved
-                      </button>
-                    </div>
-                  </RoleGate>
-                  <RoleGate allow={["Admin"]}>
-                    <button
-                      aria-label={`Delete request ${item.id}`}
-                      onClick={() => setPendingDelete({ kind: "single", id: item.id })}
-                      className="row-action"
-                    >
-                      Delete
-                    </button>
-                  </RoleGate>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+      <DataTable
+        title="Requests List"
+        tableLabel="Maintenance requests"
+        columns={columns}
+        data={items}
+        sort={{ sortBy, sortDir }}
+        onSortChange={(next) => applyFilters(next)}
+        selection={
+          showBulkBar
+            ? {
+                selected,
+                onToggle: toggle,
+                getRowLabel: (item) => `Select request ${item.id}`,
+              }
+            : undefined
+        }
+        isLoading={isLoading}
+        isError={isError}
+        errorMessage="Failed to load requests."
+        onRetry={() => void refetch()}
+        emptyTitle="No maintenance requests found"
+        emptyDescription={
+          search || activeFilters.length > 0
+            ? "Try different filters or clear them to see every request."
+            : "Add a maintenance request to get started."
+        }
+        emptyActionLabel="Add your first request"
+        onEmptyAction={openCreate}
+      />
 
       <PaginationControls
         page={page}
@@ -561,85 +640,6 @@ export default function MaintenancePage() {
         total={data?.total ?? 0}
         onPageChange={setPage}
       />
-
-      <Modal
-        open={filterOpen}
-        title="Filter maintenance requests"
-        onClose={() => setFilterOpen(false)}
-      >
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            applyFilter();
-          }}
-        >
-          <div className="grid grid-cols-2 gap-3">
-            <div className="field">
-              <label htmlFor="mnt-filter-prop" className="field-label">
-                Property ID
-              </label>
-              <input
-                id="mnt-filter-prop"
-                className="field-input"
-                type="number"
-                min={1}
-                placeholder="e.g., 1"
-                value={draft.propertyId ?? ""}
-                onChange={(event) =>
-                  updateDraft({
-                    propertyId: event.target.value ? Number(event.target.value) : undefined,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="mnt-filter-unit" className="field-label">
-                Unit ID
-              </label>
-              <input
-                id="mnt-filter-unit"
-                className="field-input"
-                type="number"
-                min={1}
-                placeholder="optional"
-                value={draft.unitId ?? ""}
-                onChange={(event) =>
-                  updateDraft({
-                    unitId: event.target.value ? Number(event.target.value) : undefined,
-                  })
-                }
-              />
-            </div>
-            <div className="col-span-2 field">
-              <label htmlFor="mnt-filter-search" className="field-label">
-                Title or description
-              </label>
-              <input
-                id="mnt-filter-search"
-                className="field-input"
-                placeholder="e.g., Leak"
-                value={draft.search}
-                onChange={(event) => updateDraft({ search: event.target.value })}
-              />
-            </div>
-          </div>
-          <div className="mt-3">
-            <SortFields
-              options={sortOptions}
-              value={{ sortBy: draft.sortBy, sortDir: draft.sortDir }}
-              onChange={(value) => updateDraft(value)}
-            />
-          </div>
-          <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={clearFilter}>
-              Clear
-            </Button>
-            <Button type="submit" aria-label="Apply maintenance filters">
-              Apply
-            </Button>
-          </div>
-        </form>
-      </Modal>
 
       <ConfirmDialog
         open={pendingDelete !== null}
@@ -650,9 +650,10 @@ export default function MaintenancePage() {
       />
 
       <RoleGate allow={editing === "new" ? ["Admin", "Manager", "Staff"] : ["Admin", "Manager"]}>
-        <Modal
+        <FormSheet
           open={editing !== null}
           title={editing === "new" ? "Create maintenance request" : "Edit maintenance request"}
+          description="Maintenance request details"
           onClose={closeEditor}
         >
           <form onSubmit={submit}>
@@ -687,7 +688,7 @@ export default function MaintenancePage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </FormSheet>
       </RoleGate>
     </div>
   );

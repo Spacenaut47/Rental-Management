@@ -25,7 +25,7 @@ export default function BulkActionBar({
     <div
       role="toolbar"
       aria-label="Bulk actions"
-      className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-brand/20 bg-brand-soft px-4 py-2 text-sm"
+      className="sticky top-14 z-30 mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-brand/20 bg-brand-soft px-4 py-2 text-sm shadow-xs"
     >
       <label className="flex items-center gap-2 font-medium text-brand-dark">
         <input

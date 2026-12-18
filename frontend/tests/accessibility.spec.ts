@@ -171,13 +171,10 @@ test.describe("Accessibility", () => {
     await uiLogin(page);
     await page.goto("/payments");
     await expect(page.getByRole("heading", { name: "Payments", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Filter payments" }).click();
-    const dialog = page.getByRole("dialog", { name: "Filter payments" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.locator(`#payments-leaseId option[value="${lease.id}"]`)).toHaveCount(1);
-    await dialog.locator("#payments-leaseId").selectOption(String(lease.id));
-    await dialog.getByRole("button", { name: "Load payments" }).click();
-    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(`#payments-lease-switcher option[value="${lease.id}"]`)).toHaveCount(
+      1,
+    );
+    await page.selectOption("#payments-lease-switcher", String(lease.id));
     await expect(page.getByText(`Payments for Lease #${lease.id}`)).toBeVisible();
     await expectRow(page, payment.reference);
     await expectNoSeriousViolations(page, "Payments page for a filtered lease");
@@ -396,7 +393,7 @@ test.describe("Accessibility", () => {
     await uiLogin(page);
     await page.goto("/properties");
     await page.getByRole("button", { name: `Delete property ${property.name}` }).click();
-    const dialog = page.getByRole("dialog", { name: "Delete property" });
+    const dialog = page.getByRole("alertdialog", { name: "Delete property" });
     await expect(dialog).toBeVisible();
     await expectNoSeriousViolations(page, "Delete confirmation dialog");
 

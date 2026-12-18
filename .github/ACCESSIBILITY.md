@@ -23,15 +23,17 @@ cover:
 - staff pages for properties, tenants, units, leases, payments, maintenance,
   invitations, documents, and audit;
 - the tenant portal with a linked lease and payment, plus its empty state;
-- open create dialogs, a create-lease form with a server validation error, and
-  a tenant-list API error state;
+- open slide-over create/edit drawers (`FormSheet`), delete confirmation alert
+  dialogs (`role="alertdialog"`), a create-lease form with a server validation
+  error, and a tenant-list API error state;
 - a filtered command palette.
 
 The scans fail on serious or critical violations. Moderate and minor findings
 are printed in the test output for separate review but are not part of the
-assertion yet. Focused keyboard checks assert that dialogs move focus to their
-first field, that Escape dismisses them, and that the command palette supports
-focus, arrow-key selection, Enter, and Escape.
+assertion yet. Focused keyboard checks assert that dialogs/drawers move focus
+to their first field, that Escape dismisses them and restores focus to the
+invoking control, and that the command palette supports focus, arrow-key
+selection, Enter, and Escape.
 
 This is a limited automated sample, not proof that every page, state, or
 workflow is accessible. Visual snapshots are checked separately.

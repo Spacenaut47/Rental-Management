@@ -35,6 +35,9 @@ user's request first, preserve unrelated work, and keep each change focused.
 - `.github/actions/deploy-netlify/action.yml` — shared Netlify CLI deployment
   used by release and preview workflows.
 - `.github/workflows/dependency-review.yml` — pull-request dependency review.
+- `.github/workflows/dependabot-auto-merge.yml` — hands-free squash auto-merge
+  for minor and patch Dependabot PRs once `CI gate` passes (skipping
+  `do-not-auto-merge`).
 - `.github/workflows/labeler.yml` and `.github/labeler.yml` — automatic
   pull-request labels based on changed paths.
 - `.github/workflows/release.yml` — reuses the successful CI run for a release
@@ -57,7 +60,8 @@ user's request first, preserve unrelated work, and keep each change focused.
 
 ## Architecture and implementation conventions
 
-- The browser calls the frontend, which uses RTK Query for API requests. The
+- The browser calls the frontend, which uses RTK Query backed by Axios
+  (`frontend/src/services/httpClient.ts` + `baseApi.ts`) for API requests. The
   default API base is `/api` (`VITE_API_BASE` can override it). Vite proxies
   this path in development; Nginx does so in the Docker Compose deployment.
 - Backend requests flow through controllers, DTO validation, Application
@@ -74,8 +78,15 @@ user's request first, preserve unrelated work, and keep each change focused.
   `npm run check:api`.
 - Preserve established public routes, role gates, accessible names, DOM IDs,
   and test selectors unless the requested behavior intentionally changes.
-- Preserve the current admin-list interaction pattern: page-specific filter
-  dialogs, toolbar create actions, row editing, and newest-first defaults.
+- Preserve the current admin-list interaction pattern: the 6 core CRUD pages
+  (`Properties`, `Tenants`, `Units`, `Leases`, `Payments`, `Maintenance`) use
+  interactive `DataTable`s (`@tanstack/react-table`), inline `FilterBar`s (250ms
+  debounced search, `FilterSelect`, active filter chips), `FormSheet` slide-over
+  drawers, Radix `AlertDialog` delete confirmations, `shadcn/ui` primitives
+  (`frontend/src/components/ui/`), Light/Dark/System theme tokens, and
+  newest-first defaults (`AdminAuditPage` retains its filter modal + list).
+- Repository line endings are standardized to LF via `.gitattributes` and
+  `.editorconfig`.
 - Reuse nearby components, validators, helpers, and naming conventions. Avoid
   broad refactors, duplicate state, unnecessary abstractions, and unrelated
   formatting changes.

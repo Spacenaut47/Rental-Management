@@ -15,13 +15,14 @@ import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import Button from "../components/ui/Button";
 import BulkActionBar from "../components/ui/BulkActionBar";
-import RowEditButton from "../components/ui/RowEditButton";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
-import Modal from "../components/ui/Modal";
+import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
+import FilterBar, { FilterSelect, type ActiveFilterChip } from "../components/ui/FilterBar";
+import FormSheet from "../components/ui/FormSheet";
 import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
-import SortFields from "../components/ui/SortFields";
 import RoleGate from "../features/auth/RoleGate";
+import { Badge } from "../components/ui/badge";
 import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
 import { runBulkDelete } from "../lib/bulk";
@@ -46,14 +47,14 @@ function flipStoredActive(lease: Lease): void {
     now < new Date(lease.endDateUtc).getTime();
 }
 
-function leaseStatusBadge(lease: Lease): { label: string; className: string } {
-  if (!lease.storedIsActive) return { label: "Inactive", className: "status-inactive" };
+function leaseStatusBadge(lease: Lease): { label: string; variant: "success" | "secondary" } {
+  if (!lease.storedIsActive) return { label: "Inactive", variant: "secondary" };
   const now = Date.now();
   if (now < new Date(lease.startDateUtc).getTime())
-    return { label: "Scheduled", className: "status-inactive" };
+    return { label: "Scheduled", variant: "secondary" };
   if (now >= new Date(lease.endDateUtc).getTime())
-    return { label: "Expired", className: "status-inactive" };
-  return { label: "Active", className: "status-active" };
+    return { label: "Expired", variant: "secondary" };
+  return { label: "Active", variant: "success" };
 }
 
 function toDateInput(iso: string): string {
@@ -74,18 +75,6 @@ function createEmptyForm(): LeaseCreate {
 }
 
 type LeaseFilterFields = { unitId?: number; tenantId?: number; active?: boolean };
-type LeaseDraft = LeaseFilterFields & {
-  search: string;
-  sortBy: string;
-  sortDir: "asc" | "desc";
-};
-
-const sortOptions = [
-  { value: "createdAtUtc", label: "Created" },
-  { value: "startDateUtc", label: "Start date" },
-  { value: "endDateUtc", label: "End date" },
-  { value: "monthlyRent", label: "Monthly rent" },
-] as const;
 
 const defaultSort = { sortBy: "createdAtUtc", sortDir: "desc" } as const;
 const pageSize = 20;
@@ -94,7 +83,6 @@ const defaultEntityFilters: LeaseFilterFields = {
   tenantId: undefined,
   active: undefined,
 };
-const defaultDraft: LeaseDraft = { search: "", ...defaultSort };
 
 function LeaseFields({
   form,
@@ -224,16 +212,6 @@ export default function LeasesPage() {
     clearFilters,
     listParams,
   } = useListState<LeaseFilterFields>({ pageSize, ...defaultSort, filters: defaultEntityFilters });
-  const [draft, setDraft] = useState<LeaseDraft>({
-    ...defaultDraft,
-    search,
-    sortBy,
-    sortDir,
-    unitId: filters.unitId,
-    tenantId: filters.tenantId,
-    active: filters.active,
-  });
-  const [filterOpen, setFilterOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<
     { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
   >(null);
@@ -241,7 +219,7 @@ export default function LeasesPage() {
   const [form, setForm] = useState<LeaseCreate>(createEmptyForm);
   const [error, setError] = useState("");
 
-  const { data, isLoading, isError } = useListLeasesQuery(listParams);
+  const { data, isLoading, isError, refetch } = useListLeasesQuery(listParams);
   const { data: unitsData } = useListUnitsQuery({ pageSize: 200 });
   const { data: tenantsData } = useListTenantsQuery({ pageSize: 200 });
   const { editId, clearEditParam } = useEditParam();
@@ -260,35 +238,8 @@ export default function LeasesPage() {
   const tenants = tenantsData?.items ?? [];
   const leases = (data?.items ?? []).filter((lease) => !isDismissed(lease.id));
 
-  const updateDraft = (patch: Partial<LeaseDraft>) =>
-    setDraft((current) => ({ ...current, ...patch }));
-
-  const openFilter = () => {
-    setDraft({
-      search,
-      sortBy,
-      sortDir,
-      unitId: filters.unitId,
-      tenantId: filters.tenantId,
-      active: filters.active,
-    });
-    setFilterOpen(true);
-  };
-
-  const applyFilter = () => {
-    applyFilters({
-      search: draft.search.trim(),
-      sortBy: draft.sortBy,
-      sortDir: draft.sortDir,
-      filters: { unitId: draft.unitId, tenantId: draft.tenantId, active: draft.active },
-    });
-    setFilterOpen(false);
-  };
-
-  const clearFilter = () => {
-    setDraft(defaultDraft);
+  const clearAll = () => {
     clearFilters();
-    setFilterOpen(false);
   };
 
   const openCreate = () => {
@@ -429,17 +380,151 @@ export default function LeasesPage() {
     return tenant ? `${tenant.firstName} ${tenant.lastName}` : `#${tenantId}`;
   };
 
+  const unitLabel = (unitId: number) => {
+    const unit = units.find((item) => item.id === unitId);
+    return unit ? `#${unitId} — ${unit.unitNumber}` : `#${unitId}`;
+  };
+
+  const activeFilters: ActiveFilterChip[] = [];
+  if (filters.unitId !== undefined) {
+    activeFilters.push({
+      key: "unitId",
+      label: "Unit",
+      value: unitLabel(filters.unitId),
+      onRemove: () => applyFilters({ filters: { unitId: undefined } }),
+    });
+  }
+  if (filters.tenantId !== undefined) {
+    activeFilters.push({
+      key: "tenantId",
+      label: "Tenant",
+      value: tenantName(filters.tenantId),
+      onRemove: () => applyFilters({ filters: { tenantId: undefined } }),
+    });
+  }
+  if (filters.active !== undefined) {
+    activeFilters.push({
+      key: "active",
+      label: "Status",
+      value: filters.active ? "Active" : "Inactive",
+      onRemove: () => applyFilters({ filters: { active: undefined } }),
+    });
+  }
+
   const allSelected = leases.length > 0 && leases.every((lease) => selected.has(lease.id));
   const pendingCount =
     pendingDelete?.kind === "bulk" ? pendingDelete.ids.length : pendingDelete ? 1 : 0;
   const pendingLabel = pendingCount === 1 ? "lease" : "leases";
 
+  const columns: DataTableColumn<Lease>[] = [
+    {
+      id: "lease",
+      header: "Lease",
+      cell: (lease) => (
+        <div className="min-w-0">
+          <p className="font-medium text-ink">
+            Lease #{lease.id} — Unit #{lease.unitId} • Tenant {tenantName(lease.tenantId)}
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: "startDateUtc",
+      header: "Start date",
+      sortable: true,
+      sortKey: "startDateUtc",
+      hideOnMobile: true,
+      cell: (lease) => new Date(lease.startDateUtc).toLocaleDateString(),
+    },
+    {
+      id: "endDateUtc",
+      header: "End date",
+      sortable: true,
+      sortKey: "endDateUtc",
+      hideOnMobile: true,
+      cell: (lease) => new Date(lease.endDateUtc).toLocaleDateString(),
+    },
+    {
+      id: "monthlyRent",
+      header: "Rent",
+      sortable: true,
+      sortKey: "monthlyRent",
+      align: "right",
+      cell: (lease) => formatCurrency(lease.monthlyRent),
+    },
+    {
+      id: "securityDeposit",
+      header: "Deposit",
+      hideOnMobile: true,
+      align: "right",
+      cell: (lease) => formatCurrency(lease.securityDeposit),
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (lease) => {
+        const status = leaseStatusBadge(lease);
+        return <Badge variant={status.variant}>{status.label}</Badge>;
+      },
+    },
+    {
+      id: "createdAtUtc",
+      header: "Created",
+      sortable: true,
+      sortKey: "createdAtUtc",
+      hideOnMobile: true,
+      cell: (lease) => new Date(lease.createdAtUtc).toLocaleDateString(),
+    },
+    ...(canManage
+      ? [
+          {
+            id: "actions",
+            header: "Actions",
+            align: "right" as const,
+            cell: (lease: Lease) => (
+              <div className="flex flex-wrap justify-end gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Edit lease ${lease.id}`}
+                  onClick={() => openEdit(lease)}
+                >
+                  Edit
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`${lease.storedIsActive ? "Deactivate" : "Activate"} lease ${lease.id}`}
+                  className="text-brand-dark hover:bg-brand-soft"
+                  onClick={() => void toggleActive(lease)}
+                >
+                  {lease.storedIsActive ? "Deactivate" : "Activate"}
+                </Button>
+                <RoleGate allow={["Admin"]}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Delete lease ${lease.id}`}
+                    className="text-danger hover:bg-danger-soft"
+                    onClick={() => setPendingDelete({ kind: "single", id: lease.id })}
+                  >
+                    Delete
+                  </Button>
+                </RoleGate>
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
       <PageToolbar
         title="Leases"
-        filterLabel="Filter leases"
-        onFilter={openFilter}
         addLabel={canManage ? "Lease" : undefined}
         onAdd={canManage ? openCreate : undefined}
         actions={
@@ -454,6 +539,57 @@ export default function LeasesPage() {
         }
       />
 
+      <FilterBar
+        searchValue={search}
+        onSearchChange={(value) => applyFilters({ search: value })}
+        searchPlaceholder="Tenant name, email or unit"
+        activeFilters={activeFilters}
+        onClearAll={clearAll}
+      >
+        <FilterSelect
+          label="Unit"
+          value={filters.unitId !== undefined ? String(filters.unitId) : "all"}
+          onValueChange={(value) =>
+            applyFilters({
+              filters: { unitId: value === "all" ? undefined : Number(value) },
+            })
+          }
+          options={units.map((unit) => ({
+            value: String(unit.id),
+            label: `#${unit.id} — ${unit.unitNumber}`,
+          }))}
+          allLabel="All units"
+        />
+        <FilterSelect
+          label="Tenant"
+          value={filters.tenantId !== undefined ? String(filters.tenantId) : "all"}
+          onValueChange={(value) =>
+            applyFilters({
+              filters: { tenantId: value === "all" ? undefined : Number(value) },
+            })
+          }
+          options={tenants.map((tenant) => ({
+            value: String(tenant.id),
+            label: `${tenant.firstName} ${tenant.lastName}`,
+          }))}
+          allLabel="All tenants"
+        />
+        <FilterSelect
+          label="Status"
+          value={filters.active === undefined ? "all" : String(filters.active)}
+          onValueChange={(value) =>
+            applyFilters({
+              filters: { active: value === "all" ? undefined : value === "true" },
+            })
+          }
+          options={[
+            { value: "true", label: "Active" },
+            { value: "false", label: "Inactive" },
+          ]}
+          allLabel="Any status"
+        />
+      </FilterBar>
+
       {canDelete ? (
         <BulkActionBar
           selectedCount={selected.size}
@@ -464,79 +600,35 @@ export default function LeasesPage() {
         />
       ) : null}
 
-      <div className="panel">
-        <h2 className="panel-title">
-          <span>Leases List</span>
-          <span aria-hidden="true" className="sort-hint text-muted">
-            {sortBy === "createdAtUtc" && sortDir === "desc" ? "Newest first" : "Custom order"}
-          </span>
-        </h2>
-        {isLoading ? (
-          <p className="state-loading">Loading…</p>
-        ) : isError ? (
-          <p className="state-error">Failed to load leases.</p>
-        ) : (
-          <ul className="list">
-            {leases.map((lease) => {
-              const status = leaseStatusBadge(lease);
-              const rowContent = (
-                <>
-                  <span className="row-title block">
-                    Lease #{lease.id} — Unit #{lease.unitId} • Tenant {tenantName(lease.tenantId)}
-                  </span>
-                  <span className="row-meta block">
-                    {new Date(lease.startDateUtc).toLocaleDateString()} →{" "}
-                    {new Date(lease.endDateUtc).toLocaleDateString()} •{" "}
-                    {formatCurrency(lease.monthlyRent)} rent •{" "}
-                    {formatCurrency(lease.securityDeposit)} deposit •{" "}
-                    <span className={`status-badge ${status.className}`}>{status.label}</span>
-                  </span>
-                </>
-              );
-
-              return (
-                <li key={lease.id} className="list-row">
-                  {canDelete ? (
-                    <input
-                      type="checkbox"
-                      aria-label={`Select lease ${lease.id}`}
-                      checked={selected.has(lease.id)}
-                      onChange={() => toggle(lease.id)}
-                      className="shrink-0"
-                    />
-                  ) : null}
-                  {canManage ? (
-                    <RowEditButton label={`Edit lease ${lease.id}`} onClick={() => openEdit(lease)}>
-                      {rowContent}
-                    </RowEditButton>
-                  ) : (
-                    <div className="list-row-content">{rowContent}</div>
-                  )}
-                  {canManage && (
-                    <button
-                      type="button"
-                      aria-label={`${lease.storedIsActive ? "Deactivate" : "Activate"} lease ${lease.id}`}
-                      onClick={() => void toggleActive(lease)}
-                      className="row-action-brand"
-                    >
-                      {lease.storedIsActive ? "Deactivate" : "Activate"}
-                    </button>
-                  )}
-                  <RoleGate allow={["Admin"]}>
-                    <button
-                      aria-label={`Delete lease ${lease.id}`}
-                      onClick={() => setPendingDelete({ kind: "single", id: lease.id })}
-                      className="row-action"
-                    >
-                      Delete
-                    </button>
-                  </RoleGate>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+      <DataTable
+        title="Leases List"
+        tableLabel="Leases"
+        columns={columns}
+        data={leases}
+        sort={{ sortBy, sortDir }}
+        onSortChange={(next) => applyFilters(next)}
+        selection={
+          canDelete
+            ? {
+                selected,
+                onToggle: toggle,
+                getRowLabel: (lease) => `Select lease ${lease.id}`,
+              }
+            : undefined
+        }
+        isLoading={isLoading}
+        isError={isError}
+        errorMessage="Failed to load leases."
+        onRetry={() => void refetch()}
+        emptyTitle="No leases found"
+        emptyDescription={
+          search || activeFilters.length > 0
+            ? "Try different filters or clear them to see every lease."
+            : "Add a lease to get started."
+        }
+        emptyActionLabel={canManage ? "Add your first lease" : undefined}
+        onEmptyAction={canManage ? openCreate : undefined}
+      />
 
       <PaginationControls
         page={page}
@@ -544,100 +636,6 @@ export default function LeasesPage() {
         total={data?.total ?? 0}
         onPageChange={setPage}
       />
-
-      <Modal open={filterOpen} title="Filter leases" onClose={() => setFilterOpen(false)}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            applyFilter();
-          }}
-        >
-          <div className="grid grid-cols-2 gap-3">
-            <div className="field">
-              <label htmlFor="lease-filter-unit" className="field-label">
-                Unit ID
-              </label>
-              <input
-                id="lease-filter-unit"
-                className="field-input"
-                type="number"
-                min={1}
-                placeholder="e.g., 1"
-                value={draft.unitId ?? ""}
-                onChange={(event) =>
-                  updateDraft({
-                    unitId: event.target.value ? Number(event.target.value) : undefined,
-                  })
-                }
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="lease-filter-tenant" className="field-label">
-                Tenant ID
-              </label>
-              <input
-                id="lease-filter-tenant"
-                className="field-input"
-                type="number"
-                min={1}
-                placeholder="e.g., 1"
-                value={draft.tenantId ?? ""}
-                onChange={(event) =>
-                  updateDraft({
-                    tenantId: event.target.value ? Number(event.target.value) : undefined,
-                  })
-                }
-              />
-            </div>
-            <div className="col-span-2 field">
-              <label htmlFor="lease-filter-active" className="field-label">
-                Status
-              </label>
-              <select
-                id="lease-filter-active"
-                className="field-input"
-                value={draft.active === undefined ? "" : String(draft.active)}
-                onChange={(event) =>
-                  updateDraft({
-                    active: event.target.value === "" ? undefined : event.target.value === "true",
-                  })
-                }
-              >
-                <option value="">Any</option>
-                <option value="true">Active</option>
-                <option value="false">Inactive</option>
-              </select>
-            </div>
-            <div className="col-span-2 field">
-              <label htmlFor="lease-filter-search" className="field-label">
-                Search
-              </label>
-              <input
-                id="lease-filter-search"
-                className="field-input"
-                placeholder="Tenant name, email or unit"
-                value={draft.search}
-                onChange={(event) => updateDraft({ search: event.target.value })}
-              />
-            </div>
-          </div>
-          <div className="mt-3">
-            <SortFields
-              options={sortOptions}
-              value={{ sortBy: draft.sortBy, sortDir: draft.sortDir }}
-              onChange={(value) => updateDraft(value)}
-            />
-          </div>
-          <div className="form-actions">
-            <Button variant="secondary" type="button" onClick={clearFilter}>
-              Clear
-            </Button>
-            <Button type="submit" aria-label="Apply lease filters">
-              Apply
-            </Button>
-          </div>
-        </form>
-      </Modal>
 
       <ConfirmDialog
         open={pendingDelete !== null}
@@ -648,9 +646,10 @@ export default function LeasesPage() {
       />
 
       <RoleGate allow={["Admin", "Manager"]}>
-        <Modal
+        <FormSheet
           open={editing !== null}
           title={editing === "new" ? "Create lease" : "Edit lease"}
+          description="Lease details"
           onClose={closeEditor}
           wide
         >
@@ -678,7 +677,7 @@ export default function LeasesPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </FormSheet>
       </RoleGate>
     </div>
   );

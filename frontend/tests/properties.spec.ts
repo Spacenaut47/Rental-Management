@@ -22,7 +22,7 @@ test.describe("Properties", () => {
     await page.fill("#prop-zip", "60601");
     await page.fill("#prop-country", "USA");
     await page.getByRole("button", { name: "Create Property" }).click();
-    await expect(page.locator("li", { hasText: name })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: name })).toBeVisible();
   });
 
   test("enforces required fields in the create form", async ({ page }) => {
@@ -84,7 +84,7 @@ test.describe("Properties", () => {
     await page.fill("#prop-country", "USA");
     await page.getByRole("button", { name: "Create Property" }).click();
 
-    const row = page.locator("main ul.list > li", { hasText: name });
+    const row = page.locator("main tbody tr", { hasText: name });
     await expect(row).toBeVisible();
     await expect(row).toContainText(suite);
 
@@ -95,7 +95,7 @@ test.describe("Properties", () => {
     await page.fill("#prop-addr2", updatedSuite);
     await page.getByRole("button", { name: "Save Property" }).click();
 
-    const updatedRow = page.locator("main ul.list > li", { hasText: name });
+    const updatedRow = page.locator("main tbody tr", { hasText: name });
     await expect(updatedRow).toBeVisible();
     await expect(updatedRow).toContainText(updatedSuite);
   });
@@ -108,7 +108,7 @@ test.describe("Properties", () => {
     await page.getByRole("button", { name: `Delete property ${property.name}` }).click();
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
-    await expect(page.locator("main ul.list > li", { hasText: property.name })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: property.name })).toBeVisible();
     const detail = await request.get(`/api/properties/${property.id}`, {
       headers: authHeaders(token),
     });
@@ -122,7 +122,7 @@ test.describe("Properties", () => {
     await page.goto("/properties");
     await page.getByRole("button", { name: `Delete property ${property.name}` }).click();
     await confirmDelete(page);
-    await expect(page.locator("li", { hasText: property.name })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: property.name })).toHaveCount(0);
   });
 
   test("lists and fetches a property through the API", async ({ request }) => {

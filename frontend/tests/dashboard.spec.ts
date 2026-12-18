@@ -92,7 +92,7 @@ test.describe("Dashboard", () => {
     await page.fill("#prop-zip", "62701");
     await page.fill("#prop-country", "USA");
     await page.getByRole("button", { name: "Create Property" }).click();
-    await expect(page.locator("main ul.list > li", { hasText: name })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: name })).toBeVisible();
 
     // Client-side navigation: no page.reload(), the RTK Query cache must refresh.
     await page.getByRole("link", { name: "RentalManager" }).click();
