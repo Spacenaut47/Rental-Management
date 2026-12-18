@@ -64,6 +64,24 @@ describe("LoginPage", () => {
     expect(mocks.login).not.toHaveBeenCalled();
   });
 
+  it("toggles password visibility without submitting the form", async () => {
+    const { user } = renderPage();
+    const passwordInput = screen.getByLabelText("Password");
+    expect(passwordInput).toHaveAttribute("type", "password");
+
+    const showButton = screen.getByRole("button", { name: "Show password" });
+    expect(showButton).toHaveAttribute("aria-pressed", "false");
+    await user.click(showButton);
+
+    expect(passwordInput).toHaveAttribute("type", "text");
+    const hideButton = screen.getByRole("button", { name: "Hide password" });
+    expect(hideButton).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(hideButton);
+    expect(passwordInput).toHaveAttribute("type", "password");
+    expect(mocks.login).not.toHaveBeenCalled();
+  });
+
   it("persists credentials and redirects after login", async () => {
     mocks.login.mockReturnValue({
       unwrap: () =>

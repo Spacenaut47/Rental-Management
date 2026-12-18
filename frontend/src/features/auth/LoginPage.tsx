@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Eye, EyeOff } from "lucide-react";
 import { useLoginMutation } from "../../services/endpoints/authApi";
 import { useAppDispatch } from "../../app/hooks";
 import { setCredentials } from "./authSlice";
@@ -38,6 +39,7 @@ export default function LoginPage() {
   const nav = useNavigate();
   const location = useLocation();
   const [localError, setLocalError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,15 +75,23 @@ export default function LoginPage() {
       title="Login"
       subtitle="Sign in to manage your rental portfolio."
       footer={
-        <>
-          Have an invitation?{" "}
-          <Link to="/accept-invitation" className="font-medium text-brand hover:underline">
-            Accept invitation
-          </Link>
-        </>
+        <div className="space-y-1.5">
+          <p>
+            Have an invitation?{" "}
+            <Link to="/accept-invitation" className="font-medium text-brand hover:underline">
+              Accept invitation
+            </Link>
+          </p>
+          <p>
+            New to RentalManager?{" "}
+            <Link to="/overview" className="font-medium text-brand hover:underline">
+              Explore platform overview
+            </Link>
+          </p>
+        </div>
       }
     >
-      <form onSubmit={submit} className="space-y-3">
+      <form onSubmit={submit} className="space-y-4">
         <div className="field">
           <label htmlFor="login-username" className="field-label">
             Username or Email
@@ -97,18 +107,38 @@ export default function LoginPage() {
         </div>
 
         <div className="field">
-          <label htmlFor="login-password" className="field-label">
-            Password
-          </label>
-          <input
-            id="login-password"
-            className="field-input"
-            placeholder="Password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPass(e.target.value)}
-          />
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="login-password" className="field-label">
+              Password
+            </label>
+            <Link to="/forgot-password" className="text-xs font-medium text-brand hover:underline">
+              Forgot password?
+            </Link>
+          </div>
+          <div className="relative">
+            <input
+              id="login-password"
+              className="field-input pr-10"
+              placeholder="Password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPass(e.target.value)}
+            />
+            <button
+              type="button"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              onClick={() => setShowPassword((prev) => !prev)}
+              className="absolute inset-y-0 right-0 flex items-center px-3 text-muted transition hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
 
         {localError ? (
@@ -123,12 +153,6 @@ export default function LoginPage() {
         <Button disabled={isLoading} className="w-full">
           {isLoading ? "Signing in..." : "Sign In"}
         </Button>
-
-        <p className="text-center text-sm">
-          <Link to="/forgot-password" className="font-medium text-brand hover:underline">
-            Forgot password?
-          </Link>
-        </p>
       </form>
     </AuthShell>
   );

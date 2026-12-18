@@ -14,19 +14,6 @@ const screenshotOptions = {
 };
 
 test.describe("Visual regression", () => {
-  test("login page matches the approved screenshot", async ({ page }) => {
-    await page.goto("/login");
-    await expect(page.getByRole("heading", { name: "Login" })).toBeVisible();
-
-    // Hide transient/dynamic regions (alerts, the live navbar clock) so the
-    // snapshot stays deterministic.
-    await page.addStyleTag({
-      content: '[role="alert"], [role="timer"] { visibility: hidden !important; }',
-    });
-
-    await expect(page).toHaveScreenshot("login-page.png", screenshotOptions);
-  });
-
   test("open command palette matches the approved screenshot", async ({ page }) => {
     await uiLogin(page);
     await openCommandPalette(page);

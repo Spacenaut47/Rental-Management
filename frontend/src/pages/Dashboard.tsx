@@ -40,7 +40,7 @@ import {
 } from "../components/ui/chart";
 import { Skeleton } from "../components/ui/skeleton";
 import StatCard from "../components/ui/StatCard";
-import { Tabs, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import RoleGate from "../features/auth/RoleGate";
 import { formatCurrency, formatWholeCurrency } from "../lib/currency";
 import { formatUtcDate } from "../lib/dates";
@@ -519,7 +519,7 @@ export default function Dashboard() {
 
   return (
     <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-      <header className="animate-rise flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
+      <div className="animate-rise flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
         <div>
           <h1 className="page-title">Dashboard</h1>
           <p className="mt-1 text-sm text-muted">Welcome! Use the sidebar to navigate.</p>
@@ -562,7 +562,7 @@ export default function Dashboard() {
             </RoleGate>
           </div>
         </RoleGate>
-      </header>
+      </div>
 
       {summaryError ? (
         <div
@@ -624,113 +624,122 @@ export default function Dashboard() {
           style={{ animationDelay: "140ms" }}
         >
           <Card className="flex h-full flex-col">
-            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-1">
-                <CardTitle as="h2" className="flex items-center gap-2">
-                  <TrendingUp className="h-5 w-5 text-brand-dark" aria-hidden="true" />
-                  Rent collection
-                </CardTitle>
-                <CardDescription>
-                  {analyticsError
-                    ? "Revenue analytics could not be loaded."
-                    : analytics
-                      ? `${formatCurrency(analytics.collected)} collected · ${revenueChange}`
-                      : "Loading analytics…"}
-                </CardDescription>
-              </div>
-              <Tabs value={timeframe} onValueChange={(value) => setTimeframe(value as Timeframe)}>
+            <Tabs
+              value={timeframe}
+              onValueChange={(value) => setTimeframe(value as Timeframe)}
+              className="flex h-full flex-col"
+            >
+              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="space-y-1">
+                  <CardTitle as="h2" className="flex items-center gap-2">
+                    <TrendingUp className="h-5 w-5 text-brand-dark" aria-hidden="true" />
+                    Rent collection
+                  </CardTitle>
+                  <CardDescription>
+                    {analyticsError
+                      ? "Revenue analytics could not be loaded."
+                      : analytics
+                        ? `${formatCurrency(analytics.collected)} collected · ${revenueChange}`
+                        : "Loading analytics…"}
+                  </CardDescription>
+                </div>
                 <TabsList aria-label="Revenue timeframe">
                   <TabsTrigger value="6M">6M</TabsTrigger>
                   <TabsTrigger value="12M">12M</TabsTrigger>
                 </TabsList>
-              </Tabs>
-            </CardHeader>
-            {analyticsLoading ? (
-              <div role="status" className="space-y-3 p-5 pt-0">
-                <span className="sr-only">Loading revenue analytics…</span>
-                <Skeleton className="h-[240px] w-full" />
-              </div>
-            ) : analyticsError ? (
-              <CardContent>
-                <div role="alert" className="space-y-3">
-                  <p className="text-sm text-danger-dark">Revenue analytics could not be loaded.</p>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    aria-label="Retry revenue analytics"
-                    onClick={() => void refetchAnalytics()}
-                  >
-                    Retry
-                  </Button>
-                </div>
-              </CardContent>
-            ) : analytics && analytics.revenueTrend.length > 0 ? (
-              <CardContent className="flex flex-1 flex-col gap-3">
-                <div
-                  role="img"
-                  aria-label={`Bar chart of monthly rent collected versus expected rent for the last ${timeframe}`}
-                >
-                  <ChartContainer
-                    config={collectionConfig}
-                    className="aspect-auto h-[280px] w-full"
-                  >
-                    <BarChart
-                      accessibilityLayer
-                      data={monthlySeries}
-                      barGap={6}
-                      margin={{ left: 4, right: 4 }}
+              </CardHeader>
+              <TabsContent value={timeframe} className="mt-0 flex flex-1 flex-col">
+                {analyticsLoading ? (
+                  <div role="status" className="space-y-3 p-5 pt-0">
+                    <span className="sr-only">Loading revenue analytics…</span>
+                    <Skeleton className="h-[240px] w-full" />
+                  </div>
+                ) : analyticsError ? (
+                  <CardContent>
+                    <div role="alert" className="space-y-3">
+                      <p className="text-sm text-danger-dark">
+                        Revenue analytics could not be loaded.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        aria-label="Retry revenue analytics"
+                        onClick={() => void refetchAnalytics()}
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  </CardContent>
+                ) : analytics && analytics.revenueTrend.length > 0 ? (
+                  <CardContent className="flex flex-1 flex-col gap-3">
+                    <div
+                      role="img"
+                      aria-label={`Bar chart of monthly rent collected versus expected rent for the last ${timeframe}`}
                     >
-                      <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                      <XAxis
-                        dataKey="label"
-                        tickLine={false}
-                        tickMargin={10}
-                        axisLine={false}
-                        tickFormatter={(value) => String(value).split(" ")[0]}
-                      />
-                      <YAxis
-                        tickLine={false}
-                        axisLine={false}
-                        width={52}
-                        tickFormatter={(value: number) => formatAxisCurrency(value)}
-                      />
-                      <ChartTooltip
-                        cursor={false}
-                        content={
-                          <ChartTooltipContent
-                            valueFormatter={(value) => formatCurrency(Number(value))}
+                      <ChartContainer
+                        config={collectionConfig}
+                        className="aspect-auto h-[280px] w-full"
+                      >
+                        <BarChart
+                          accessibilityLayer
+                          data={monthlySeries}
+                          barGap={6}
+                          margin={{ left: 4, right: 4 }}
+                        >
+                          <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                          <XAxis
+                            dataKey="label"
+                            tickLine={false}
+                            tickMargin={10}
+                            axisLine={false}
+                            tickFormatter={(value) => String(value).split(" ")[0]}
                           />
-                        }
-                      />
-                      <ChartLegend content={<ChartLegendContent />} />
-                      <Bar
-                        dataKey="collected"
-                        fill="var(--color-collected)"
-                        maxBarSize={28}
-                        radius={[6, 6, 0, 0]}
-                      />
-                      <Bar
-                        dataKey="pending"
-                        fill="var(--color-pending)"
-                        maxBarSize={28}
-                        radius={[6, 6, 0, 0]}
-                      />
-                    </BarChart>
-                  </ChartContainer>
-                </div>
-                <p className="sr-only">
-                  {monthlySeries
-                    .map(
-                      (point) =>
-                        `${point.label}: ${formatCurrency(point.collected)} collected, ${formatCurrency(point.pending)} pending`,
-                    )
-                    .join("; ")}
-                </p>
-              </CardContent>
-            ) : analytics ? (
-              <p className="state-empty">No revenue data for this period.</p>
-            ) : null}
+                          <YAxis
+                            tickLine={false}
+                            axisLine={false}
+                            width={52}
+                            tickFormatter={(value: number) => formatAxisCurrency(value)}
+                          />
+                          <ChartTooltip
+                            cursor={false}
+                            content={
+                              <ChartTooltipContent
+                                valueFormatter={(value) => formatCurrency(Number(value))}
+                              />
+                            }
+                          />
+                          <ChartLegend content={<ChartLegendContent />} />
+                          <Bar
+                            dataKey="collected"
+                            fill="var(--color-collected)"
+                            maxBarSize={28}
+                            radius={[6, 6, 0, 0]}
+                          />
+                          <Bar
+                            dataKey="pending"
+                            fill="var(--color-pending)"
+                            maxBarSize={28}
+                            radius={[6, 6, 0, 0]}
+                          />
+                        </BarChart>
+                      </ChartContainer>
+                    </div>
+                    <p className="sr-only">
+                      {monthlySeries
+                        .map(
+                          (point) =>
+                            `${point.label}: ${formatCurrency(point.collected)} collected, ${formatCurrency(point.pending)} pending`,
+                        )
+                        .join("; ")}
+                    </p>
+                  </CardContent>
+                ) : analytics ? (
+                  <p className="state-empty">No revenue data for this period.</p>
+                ) : null}
+              </TabsContent>
+              <TabsContent value={timeframe === "6M" ? "12M" : "6M"} forceMount hidden />
+            </Tabs>
           </Card>
         </section>
 

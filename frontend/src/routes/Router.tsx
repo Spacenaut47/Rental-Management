@@ -13,6 +13,7 @@ import type { Role } from "../types/auth";
 // first navigation. Auth pages stay lazy too — most visits land on "/" or
 // "/login" and never need the rest.
 const Dashboard = lazy(() => import("../pages/Dashboard"));
+const OverviewPage = lazy(() => import("../pages/OverviewPage"));
 const PropertiesPage = lazy(() => import("../pages/PropertiesPage"));
 const LoginPage = lazy(() => import("../features/auth/LoginPage"));
 const RegisterPage = lazy(() => import("../features/auth/RegisterPage"));
@@ -52,7 +53,7 @@ export default function Router() {
             ? collapsed
               ? "w-full md:grid-cols-[4.25rem_1fr]"
               : "w-full md:grid-cols-[16rem_1fr]"
-            : "mx-auto max-w-6xl"
+            : "w-full"
         }`}
       >
         {authenticated ? <Sidebar /> : null}
@@ -150,6 +151,7 @@ export default function Router() {
                   }
                 />
 
+                <Route path="/overview" element={<OverviewPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
                 <Route path="/accept-invitation" element={<AcceptInvitationPage />} />

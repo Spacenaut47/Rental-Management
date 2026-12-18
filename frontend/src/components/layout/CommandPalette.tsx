@@ -184,13 +184,15 @@ export default function CommandPalette() {
           setActive(0);
           setOpen(true);
         }}
-        className="hidden items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-muted ring-1 ring-line transition hover:text-brand sm:flex"
+        className="hidden items-center justify-between gap-2 rounded-lg border border-border bg-surface-muted/60 px-3 py-1.5 text-xs text-muted-foreground transition hover:border-brand/30 hover:bg-surface-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none sm:inline-flex sm:w-64 lg:w-80"
       >
-        <Search className="h-3.5 w-3.5" aria-hidden="true" />
-        Open command palette{" "}
+        <span className="flex min-w-0 items-center gap-2 truncate">
+          <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">Open command palette</span>
+        </span>
         <kbd
           aria-hidden="true"
-          className="rounded bg-surface-muted px-1.5 py-0.5 font-sans text-[10px] text-ink-soft"
+          className="shrink-0 rounded bg-surface px-1.5 py-0.5 font-sans text-[10px] text-ink-soft ring-1 ring-border"
         >
           Ctrl K
         </kbd>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { Building2, ChevronDown, LogIn, LogOut, Mail, Menu } from "lucide-react";
+import { Building2, ChevronDown, Compass, LogIn, LogOut, Mail, Menu } from "lucide-react";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
 import { Badge } from "../ui/badge";
@@ -10,8 +10,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
@@ -20,49 +18,67 @@ import SiteClock from "./SiteClock";
 import ThemeSwitcher from "./ThemeSwitcher";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { logout } from "../../features/auth/authSlice";
-import { avatarStyles, isAvatarStyle } from "../../lib/avatar";
 import { navigationSectionsFor } from "../../lib/navigation";
-import { useAvatarStyle } from "../../hooks/useAvatarStyle";
 
 export default function Navbar() {
   const { user } = useAppSelector((s) => s.auth);
   const dispatch = useAppDispatch();
-  const { avatarStyle, setAvatarStyle } = useAvatarStyle();
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-30 h-14 border-b border-line bg-surface/90 backdrop-blur">
+    <header
+      className={
+        user
+          ? "sticky top-0 z-30 h-14 border-b border-line bg-surface/90 backdrop-blur"
+          : "fixed inset-x-0 top-0 z-30 h-14 border-b border-line/80 bg-surface/95 backdrop-blur-md"
+      }
+    >
       <div
         className={
           user
             ? "flex h-full w-full items-center justify-between gap-2 px-3 sm:gap-4 sm:px-5"
-            : "mx-auto flex h-full max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-4"
+            : "flex h-full w-full items-center justify-between gap-2 px-4 sm:px-6"
         }
       >
-        <Link
-          to="/"
-          className="flex min-w-0 items-center gap-2 font-display text-[1.15rem] font-semibold tracking-tight"
-        >
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand text-white shadow-sm">
-            <Building2 className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <span className="truncate">
-            Rental<span className="text-brand">Manager</span>
-          </span>
-        </Link>
-        <nav aria-label="Primary" className="flex items-center gap-2 text-sm sm:gap-3">
+        {user ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              aria-label="Open navigation menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(true)}
+              className="inline-flex items-center justify-center rounded-lg p-2 text-muted ring-1 ring-line transition hover:text-brand md:hidden"
+            >
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <Link
+              to={user.role === "Tenant" ? "/tenant" : "/"}
+              aria-label={user.role === "Tenant" ? "My portal" : "Dashboard"}
+              title={user.role === "Tenant" ? "My portal" : "Dashboard"}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand text-white shadow-xs transition hover:bg-brand-dark focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+            >
+              <Building2 className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            <CommandPalette />
+          </div>
+        ) : (
+          <Link
+            to="/overview"
+            className="flex min-w-0 items-center gap-2 font-display text-[1.15rem] font-semibold tracking-tight"
+          >
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand text-white shadow-sm">
+              <Building2 className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="truncate">
+              Rental<span className="text-brand">Manager</span>
+            </span>
+          </Link>
+        )}
+        <nav aria-label="Primary" className="flex shrink-0 items-center gap-1.5 text-sm sm:gap-2">
           <SiteClock />
           {user ? (
-            <Link
-              to={user.role === "Tenant" ? "/tenant" : "/properties"}
-              className="hidden text-muted transition hover:text-brand sm:inline"
-            >
-              {user.role === "Tenant" ? "My portal" : "Properties"}
-            </Link>
-          ) : null}
-          {user ? (
             <>
-              <CommandPalette />
+              <span className="hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
               <ThemeSwitcher />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -95,47 +111,33 @@ export default function Navbar() {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuLabel>Avatar style</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup
-                    value={avatarStyle}
-                    aria-label="Avatar style"
-                    onValueChange={(value) => {
-                      if (isAvatarStyle(value)) setAvatarStyle(value);
-                    }}
-                  >
-                    {avatarStyles.map((option) => (
-                      <DropdownMenuRadioItem
-                        key={option.value}
-                        value={option.value}
-                        onSelect={(event) => event.preventDefault()}
-                      >
-                        {option.label}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                  <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => dispatch(logout())}>
                     <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                     Sign out
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <button
-                type="button"
-                aria-label="Open navigation menu"
-                aria-expanded={menuOpen}
-                onClick={() => setMenuOpen(true)}
-                className="inline-flex items-center justify-center rounded-lg p-2 text-muted ring-1 ring-line transition hover:text-brand md:hidden"
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Logout"
+                onClick={() => dispatch(logout())}
               >
-                <Menu className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <Button variant="secondary" aria-label="Logout" onClick={() => dispatch(logout())}>
                 <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Logout</span>
+                <span className="hidden lg:inline">Logout</span>
               </Button>
             </>
           ) : (
             <>
+              <ThemeSwitcher />
+              <Link
+                to="/overview"
+                aria-label="Overview"
+                className="flex items-center gap-1.5 text-muted transition hover:text-brand"
+              >
+                <Compass className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Overview</span>
+              </Link>
               <Link
                 to="/login"
                 className="flex items-center gap-1.5 text-muted transition hover:text-brand"
