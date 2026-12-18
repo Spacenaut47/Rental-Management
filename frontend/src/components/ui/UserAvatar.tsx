@@ -23,7 +23,7 @@ const sizeClasses: Record<UserAvatarSize, string> = {
 export default function UserAvatar({ name, seed, size = "md", style, className }: UserAvatarProps) {
   const { avatarStyle } = useAvatarStyle();
   const activeStyle = style ?? avatarStyle;
-  const resolvedSeed = seed ?? name;
+  const resolvedSeed = seed?.trim() ? seed : name;
   const palette = useMemo(() => getAvatarPalette(resolvedSeed), [resolvedSeed]);
   const imageSrc = useMemo(
     () => (activeStyle === "initials" ? null : createAvatarDataUri(resolvedSeed, activeStyle)),

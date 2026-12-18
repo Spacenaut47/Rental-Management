@@ -72,6 +72,18 @@ describe("UserAvatar", () => {
     expect(screen.getByText("AL")).toBeInTheDocument();
   });
 
+  it("falls back to the name for empty or whitespace-only seeds", () => {
+    const { container, rerender } = render(<UserAvatar name="Ada Lovelace" />);
+    const nameBackground = screen.getByText("AL").style.backgroundImage;
+
+    rerender(<UserAvatar name="Ada Lovelace" seed="" />);
+    expect(screen.getByText("AL").style.backgroundImage).toBe(nameBackground);
+
+    rerender(<UserAvatar name="Ada Lovelace" seed="   " />);
+    expect(screen.getByText("AL").style.backgroundImage).toBe(nameBackground);
+    expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("updates mounted avatars when the style preference changes", async () => {
     vi.stubGlobal("Image", LoadedImage);
     localStorage.setItem("rm_avatar_style", "initials");
@@ -86,6 +98,25 @@ describe("UserAvatar", () => {
 
       await waitFor(() => expect(container.querySelector("img")).not.toBeNull());
       expect(localStorage.getItem("rm_avatar_style")).toBe("geometric");
+      expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("switches from geometric back to initials and shows the fallback again", async () => {
+    vi.stubGlobal("Image", LoadedImage);
+
+    try {
+      const { container } = render(<UserAvatar name="Ada Lovelace" seed="ada@example.com" />);
+      await waitFor(() => expect(container.querySelector("img")).not.toBeNull());
+
+      act(() => {
+        setAvatarStylePreference("initials");
+      });
+
+      expect(container.querySelector("img")).toBeNull();
+      expect(screen.getByText("AL")).toBeInTheDocument();
       expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
     } finally {
       vi.unstubAllGlobals();
