@@ -1,14 +1,17 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { Building2, ChevronDown, LogIn, LogOut, Mail, Menu, UserRound } from "lucide-react";
+import { Building2, ChevronDown, LogIn, LogOut, Mail, Menu } from "lucide-react";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
 import { Badge } from "../ui/badge";
+import UserAvatar from "../ui/UserAvatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
@@ -17,11 +20,14 @@ import SiteClock from "./SiteClock";
 import ThemeSwitcher from "./ThemeSwitcher";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { logout } from "../../features/auth/authSlice";
+import { avatarStyles, isAvatarStyle } from "../../lib/avatar";
 import { navigationSectionsFor } from "../../lib/navigation";
+import { useAvatarStyle } from "../../hooks/useAvatarStyle";
 
 export default function Navbar() {
   const { user } = useAppSelector((s) => s.auth);
   const dispatch = useAppDispatch();
+  const { avatarStyle, setAvatarStyle } = useAvatarStyle();
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
@@ -64,17 +70,22 @@ export default function Navbar() {
                     type="button"
                     className="hidden items-center gap-1.5 rounded-lg px-2 py-1 text-muted transition hover:bg-surface-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none sm:inline-flex"
                   >
-                    <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
+                    <UserAvatar name={user.username} seed={user.email} size="sm" />
                     <span>Hi, {user.username}</span>
                     <Badge variant="secondary">{user.role}</Badge>
                     <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuContent align="end" className="w-64">
                   <DropdownMenuLabel className="font-normal">
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-sm font-medium text-foreground">{user.username}</span>
-                      <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+                    <div className="flex items-center gap-2.5">
+                      <UserAvatar name={user.username} seed={user.email} size="md" />
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        <span className="truncate text-sm font-medium text-foreground">
+                          {user.username}
+                        </span>
+                        <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+                      </div>
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
@@ -83,6 +94,25 @@ export default function Navbar() {
                       {user.role === "Tenant" ? "My portal" : "Dashboard"}
                     </Link>
                   </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>Avatar style</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={avatarStyle}
+                    aria-label="Avatar style"
+                    onValueChange={(value) => {
+                      if (isAvatarStyle(value)) setAvatarStyle(value);
+                    }}
+                  >
+                    {avatarStyles.map((option) => (
+                      <DropdownMenuRadioItem
+                        key={option.value}
+                        value={option.value}
+                        onSelect={(event) => event.preventDefault()}
+                      >
+                        {option.label}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => dispatch(logout())}>
                     <LogOut className="h-3.5 w-3.5" aria-hidden="true" />

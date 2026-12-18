@@ -24,6 +24,7 @@ import RowEditButton from "../components/ui/RowEditButton";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import Modal from "../components/ui/Modal";
 import PageToolbar from "../components/ui/PageToolbar";
+import UserAvatar from "../components/ui/UserAvatar";
 import PaginationControls from "./PaginationControls";
 import SortFields, { type SortValue } from "../components/ui/SortFields";
 
@@ -289,14 +290,21 @@ export default function TenantsPage() {
           <ul className="list">
             {tenants.map((tenant) => {
               const rowContent = (
-                <>
-                  <span className="row-title block">
-                    Tenant #{tenant.id} — {tenant.firstName} {tenant.lastName}
-                  </span>
-                  <span className="row-meta block">
-                    {tenant.email} {tenant.phone ? `• ${tenant.phone}` : ""}
-                  </span>
-                </>
+                <div className="flex min-w-0 items-center gap-3">
+                  <UserAvatar
+                    name={`${tenant.firstName} ${tenant.lastName}`}
+                    seed={tenant.email}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <span className="row-title block truncate">
+                      Tenant #{tenant.id} — {tenant.firstName} {tenant.lastName}
+                    </span>
+                    <span className="row-meta block truncate">
+                      {tenant.email} {tenant.phone ? `• ${tenant.phone}` : ""}
+                    </span>
+                  </div>
+                </div>
               );
 
               return (

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Button from "../components/ui/Button";
+import UserAvatar from "../components/ui/UserAvatar";
 import RoleGate from "../features/auth/RoleGate";
 import { useAppSelector } from "../app/hooks";
 import useAuthHttp from "../hooks/useAuthHttp";
@@ -426,8 +427,19 @@ export default function DocumentsPage() {
                         </span>
                       </td>
                       <td className="py-2 pr-4">
-                        {agreement.tenantName}
-                        <span className="block text-xs text-muted">{agreement.tenantEmail}</span>
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <UserAvatar
+                            name={agreement.tenantName}
+                            seed={agreement.tenantEmail}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <span className="block">{agreement.tenantName}</span>
+                            <span className="block text-xs text-muted">
+                              {agreement.tenantEmail}
+                            </span>
+                          </div>
+                        </div>
                       </td>
                       <td className="py-2 pr-4">
                         <span

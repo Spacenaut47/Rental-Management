@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import Button from "../components/ui/Button";
+import UserAvatar from "../components/ui/UserAvatar";
 import PaginationControls from "./PaginationControls";
 import { formatUtcDate } from "../lib/dates";
 import { getErrorMessage } from "../lib/errors";
@@ -260,7 +261,12 @@ export default function InvitationsPage() {
                 <tbody>
                   {invitations.data.items.map((invitation) => (
                     <tr key={invitation.id} className="border-b border-line/70">
-                      <td className="py-2 pr-4 break-all">{invitation.email}</td>
+                      <td className="py-2 pr-4">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <UserAvatar name={invitation.email} seed={invitation.email} size="sm" />
+                          <span className="break-all">{invitation.email}</span>
+                        </div>
+                      </td>
                       <td className="py-2 pr-4">
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs font-medium ${
