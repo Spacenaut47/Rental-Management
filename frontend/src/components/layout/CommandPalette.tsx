@@ -189,7 +189,7 @@ export default function CommandPalette() {
         <span className="flex min-w-0 items-center gap-2 truncate">
           <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">Open command palette</span>
-        </span>
+        </span>{" "}
         <kbd
           aria-hidden="true"
           className="shrink-0 rounded bg-surface px-1.5 py-0.5 font-sans text-[10px] text-ink-soft ring-1 ring-border"

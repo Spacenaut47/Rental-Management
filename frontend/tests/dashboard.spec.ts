@@ -108,7 +108,7 @@ test.describe("Dashboard", () => {
     await expect(page.locator("main tbody tr", { hasText: title })).toBeVisible();
 
     // Client-side navigation: no page.reload(), the RTK Query cache must refresh.
-    await page.getByRole("link", { name: "Dashboard" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "Dashboard" }).click();
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
     // Parallel shards can create requests too, so assert at least our +1.
     await expect
