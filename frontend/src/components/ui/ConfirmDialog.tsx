@@ -1,5 +1,14 @@
-import Button from "./Button";
-import Modal from "./Modal";
+import { useEffect, useRef } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "./alert-dialog";
 
 type ConfirmDialogProps = {
   open: boolean;
@@ -18,17 +27,42 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const confirmedRef = useRef(false);
+
+  useEffect(() => {
+    if (open) confirmedRef.current = false;
+  }, [open]);
+
   return (
-    <Modal open={open} title={title} onClose={onCancel}>
-      <p className="text-sm leading-relaxed text-muted">{message}</p>
-      <div className="form-actions">
-        <Button variant="secondary" type="button" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button variant="danger" type="button" aria-label={confirmLabel} onClick={onConfirm}>
-          {confirmLabel}
-        </Button>
-      </div>
-    </Modal>
+    <AlertDialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen) return;
+        if (confirmedRef.current) {
+          confirmedRef.current = false;
+          return;
+        }
+        onCancel();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{message}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            aria-label={confirmLabel}
+            onClick={() => {
+              confirmedRef.current = true;
+              onConfirm();
+            }}
+          >
+            {confirmLabel}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

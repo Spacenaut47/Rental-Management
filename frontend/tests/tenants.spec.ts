@@ -23,7 +23,7 @@ test.describe("Tenants", () => {
     await page.fill("#tenant-email", email);
     await page.fill("#tenant-phone", "555-0142");
     await page.getByRole("button", { name: "Create Tenant" }).click();
-    await expect(page.locator("li", { hasText: email })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: email })).toBeVisible();
   });
 
   test("searches tenants by email", async ({ page, request }) => {
@@ -31,10 +31,8 @@ test.describe("Tenants", () => {
     const tenant = await createTenant(request, token);
     await uiLogin(page);
     await page.goto("/tenants");
-    await page.getByRole("button", { name: "Filter tenants" }).click();
-    await page.fill("#tenant-search", tenant.email);
-    await page.getByRole("button", { name: "Search tenants" }).click();
-    await expect(page.locator("li", { hasText: tenant.email })).toBeVisible();
+    await page.getByRole("searchbox", { name: "Search" }).fill(tenant.email);
+    await expect(page.locator("main tbody tr", { hasText: tenant.email })).toBeVisible();
   });
 
   test("deletes a tenant from the UI after confirmation", async ({ page, request }) => {
@@ -43,11 +41,11 @@ test.describe("Tenants", () => {
     await uiLogin(page);
     await page.goto("/tenants");
     await page
-      .locator("li", { hasText: tenant.email })
+      .locator("main tbody tr", { hasText: tenant.email })
       .getByRole("button", { name: `Delete tenant ${tenant.firstName} ${tenant.lastName}` })
       .click();
     await confirmDelete(page);
-    await expect(page.locator("li", { hasText: tenant.email })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: tenant.email })).toHaveCount(0);
   });
 
   test("shows a duplicate email error and keeps the editor open", async ({ page, request }) => {
@@ -74,7 +72,7 @@ test.describe("Tenants", () => {
 
     await uiLogin(page);
     await page.goto("/tenants");
-    const row = page.locator("main ul.list > li", { hasText: tenant.email });
+    const row = page.locator("main tbody tr", { hasText: tenant.email });
     await row
       .getByRole("button", { name: `Delete tenant ${tenant.firstName} ${tenant.lastName}` })
       .click();

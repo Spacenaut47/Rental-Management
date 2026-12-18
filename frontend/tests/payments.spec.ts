@@ -24,9 +24,7 @@ test.describe("Payments", () => {
 
     await uiLogin(page);
     await page.goto("/payments");
-    await page.getByRole("button", { name: "Filter payments" }).click();
-    await page.selectOption("#payments-leaseId", String(lease.id));
-    await page.getByRole("button", { name: "Load payments" }).click();
+    await page.selectOption("#payments-lease-switcher", String(lease.id));
     await page.getByRole("button", { name: "Add Payment" }).click();
     await page.fill("#payment-amount", "321.50");
     // Pin the date to yesterday (UTC): the form's local "today" sent as
@@ -39,7 +37,7 @@ test.describe("Payments", () => {
     await page.fill("#payment-ref", "CARD-TEST");
     await page.getByRole("button", { name: "Record Payment" }).click();
 
-    await expect(page.locator("li", { hasText: "$321.50" })).toBeVisible();
+    await expect(page.locator("main tbody tr", { hasText: "$321.50" })).toBeVisible();
     await expect(page.getByText("Total paid: $321.50")).toBeVisible();
   });
 
@@ -55,13 +53,13 @@ test.describe("Payments", () => {
 
     await uiLogin(page);
     await page.goto("/payments");
-    await page.getByRole("button", { name: "Filter payments" }).click();
-    await page.selectOption("#payments-leaseId", String(lease.id));
-    await page.getByRole("button", { name: "Load payments" }).click();
+    await page.selectOption("#payments-lease-switcher", String(lease.id));
     await page.getByRole("button", { name: `Delete payment ${payment.id}` }).click();
     await page.getByRole("button", { name: "Confirm delete" }).click();
 
-    await expect(page.locator("li", { hasText: `Payment #${payment.id}` })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: `Payment #${payment.id}` })).toHaveCount(
+      0,
+    );
     await expect(page.getByText("Total paid: $0.00")).toBeVisible();
   });
 
@@ -84,10 +82,10 @@ test.describe("Payments", () => {
       page.getByRole("heading", { name: `Payments for Lease #${firstLease.id}` }),
     ).toBeVisible();
     await expect(page.getByText("Total paid: $111.00")).toBeVisible();
-    const firstRow = page.locator("main ul.list > li", {
+    const firstRow = page.locator("main tbody tr", {
       hasText: `Payment #${firstPayment.id}`,
     });
-    const secondRow = page.locator("main ul.list > li", {
+    const secondRow = page.locator("main tbody tr", {
       hasText: `Payment #${secondPayment.id}`,
     });
     await expect(firstRow).toBeVisible();
@@ -107,9 +105,10 @@ test.describe("Payments", () => {
     const lease = await leaseFixture(request, token);
     await uiLogin(page);
     await page.goto("/payments");
-    await page.getByRole("button", { name: "Filter payments" }).click();
     await expect(
-      page.locator("#payments-leaseId", { has: page.locator(`option[value="${lease.id}"]`) }),
+      page.locator("#payments-lease-switcher", {
+        has: page.locator(`option[value="${lease.id}"]`),
+      }),
     ).toBeVisible();
   });
 

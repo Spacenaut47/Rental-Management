@@ -5,7 +5,7 @@ import Button from "./Button";
 type PageToolbarProps = {
   title: string;
   filterLabel?: string;
-  onFilter: () => void;
+  onFilter?: () => void;
   addLabel?: string;
   onAdd?: () => void;
   addDisabled?: boolean;
@@ -26,14 +26,16 @@ export default function PageToolbar({
       <h1 className="page-title">{title}</h1>
       <div className="flex items-center gap-2">
         {actions}
-        <Button
-          variant="secondary"
-          onClick={onFilter}
-          aria-label={filterLabel ?? `Filter ${title.toLowerCase()}`}
-        >
-          <Filter className="h-4 w-4" aria-hidden="true" />
-          Filter
-        </Button>
+        {onFilter && (
+          <Button
+            variant="secondary"
+            onClick={onFilter}
+            aria-label={filterLabel ?? `Filter ${title.toLowerCase()}`}
+          >
+            <Filter className="h-4 w-4" aria-hidden="true" />
+            Filter
+          </Button>
+        )}
         {addLabel && onAdd && (
           <Button
             onClick={onAdd}
