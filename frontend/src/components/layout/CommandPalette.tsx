@@ -4,12 +4,16 @@ import {
   Building2,
   DoorOpen,
   FileText,
+  Monitor,
+  Moon,
   Search,
+  Sun,
   Users,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { useAppSelector } from "../../app/hooks";
+import { useTheme } from "../../hooks/useTheme";
 import { navigationFor } from "../../lib/navigation";
 import { useSearchQuery } from "../../services/endpoints/searchApi";
 import Modal from "../ui/Modal";
@@ -18,7 +22,8 @@ type PaletteItem = {
   key: string;
   label: string;
   hint: string;
-  to: string;
+  to?: string;
+  onSelect?: () => void;
   icon: LucideIcon;
 };
 
@@ -41,6 +46,7 @@ export default function CommandPalette() {
   const [active, setActive] = useState(0);
   const listboxId = useId();
   const navigate = useNavigate();
+  const { setTheme } = useTheme();
   const role = useAppSelector((state) => state.auth.user?.role);
   const term = query.trim();
   const canSearchRecords = role === "Admin" || role === "Manager";
@@ -68,7 +74,43 @@ export default function CommandPalette() {
         icon: item.icon,
       }));
 
-    if (!term || !canSearchRecords) return sections;
+    if (!term) return sections;
+
+    const themeActions: PaletteItem[] = (
+      [
+        {
+          key: "theme-light",
+          label: "Switch to Light theme",
+          hint: "Theme",
+          icon: Sun,
+          pref: "light",
+        },
+        {
+          key: "theme-dark",
+          label: "Switch to Dark theme",
+          hint: "Theme",
+          icon: Moon,
+          pref: "dark",
+        },
+        {
+          key: "theme-system",
+          label: "Switch to System theme",
+          hint: "Theme",
+          icon: Monitor,
+          pref: "system",
+        },
+      ] as const
+    )
+      .filter((item) => `${item.label} ${item.hint}`.toLowerCase().includes(term.toLowerCase()))
+      .map((item) => ({
+        key: item.key,
+        label: item.label,
+        hint: item.hint,
+        icon: item.icon,
+        onSelect: () => setTheme(item.pref),
+      }));
+
+    if (!canSearchRecords) return [...sections, ...themeActions];
 
     return [
       ...sections,
@@ -81,8 +123,9 @@ export default function CommandPalette() {
           to: record.href,
           icon: recordIcons[record.entityType] ?? Search,
         })),
+      ...themeActions,
     ];
-  }, [canSearchRecords, records, role, term]);
+  }, [canSearchRecords, records, role, setTheme, term]);
 
   useEffect(() => {
     const handleKey = (event: globalThis.KeyboardEvent) => {
@@ -102,9 +145,14 @@ export default function CommandPalette() {
     setActive(0);
   };
 
-  const select = (to: string) => {
-    if (!isSafeRelativePath(to)) return;
-    navigate(to);
+  const select = (item: PaletteItem) => {
+    if (item.onSelect) {
+      item.onSelect();
+      close();
+      return;
+    }
+    if (!item.to || !isSafeRelativePath(item.to)) return;
+    navigate(item.to);
     close();
   };
 
@@ -119,7 +167,7 @@ export default function CommandPalette() {
     } else if (event.key === "Enter") {
       event.preventDefault();
       const item = results[current];
-      if (item) select(item.to);
+      if (item) select(item);
     }
   };
 
@@ -186,7 +234,7 @@ export default function CommandPalette() {
                 type="button"
                 role="option"
                 aria-selected={index === selected}
-                onClick={() => select(item.to)}
+                onClick={() => select(item)}
                 onMouseEnter={() => setActive(index)}
                 className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition ${
                   index === selected

@@ -101,7 +101,7 @@ export default function InvitationsPage() {
       : undefined;
 
   return (
-    <div className="p-4">
+    <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
         <div>
           <h1 className="page-title">Tenant invitations</h1>

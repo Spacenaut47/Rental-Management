@@ -243,7 +243,7 @@ export default function TenantsPage() {
   const pendingLabel = pendingCount === 1 ? "tenant" : "tenants";
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+    <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
       <PageToolbar
         title="Tenants"
         filterLabel="Filter tenants"

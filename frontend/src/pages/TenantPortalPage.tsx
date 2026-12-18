@@ -125,7 +125,7 @@ export default function TenantPortalPage() {
   };
 
   return (
-    <div className="space-y-4 p-4">
+    <div className="w-full space-y-4 px-4 py-6 sm:px-6 lg:px-8">
       <header>
         <h1 className="page-title">My tenant portal</h1>
         <p className="text-sm text-muted">

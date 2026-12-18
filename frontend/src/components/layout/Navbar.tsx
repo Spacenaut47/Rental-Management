@@ -1,10 +1,20 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { Building2, LogIn, LogOut, Mail, Menu } from "lucide-react";
+import { Building2, ChevronDown, LogIn, LogOut, Mail, Menu, UserRound } from "lucide-react";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
+import { Badge } from "../ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 import CommandPalette from "./CommandPalette";
 import SiteClock from "./SiteClock";
+import ThemeSwitcher from "./ThemeSwitcher";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { logout } from "../../features/auth/authSlice";
 import { navigationSectionsFor } from "../../lib/navigation";
@@ -15,8 +25,14 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-20 h-14 border-b border-line bg-surface/90 backdrop-blur">
-      <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-4">
+    <header className="sticky top-0 z-30 h-14 border-b border-line bg-surface/90 backdrop-blur">
+      <div
+        className={
+          user
+            ? "flex h-full w-full items-center justify-between gap-2 px-3 sm:gap-4 sm:px-5"
+            : "mx-auto flex h-full max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-4"
+        }
+      >
         <Link
           to="/"
           className="flex min-w-0 items-center gap-2 font-display text-[1.15rem] font-semibold tracking-tight"
@@ -41,9 +57,40 @@ export default function Navbar() {
           {user ? (
             <>
               <CommandPalette />
-              <span className="hidden text-muted sm:inline">
-                Hi, {user.username} ({user.role})
-              </span>
+              <ThemeSwitcher />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="User menu"
+                    className="hidden items-center gap-1.5 rounded-lg px-2 py-1 text-muted transition hover:bg-surface-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none sm:inline-flex"
+                  >
+                    <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Hi, {user.username}</span>
+                    <Badge variant="secondary">{user.role}</Badge>
+                    <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel className="font-normal">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-sm font-medium text-foreground">{user.username}</span>
+                      <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+                    </div>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link to={user.role === "Tenant" ? "/tenant" : "/"}>
+                      {user.role === "Tenant" ? "My portal" : "Dashboard"}
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => dispatch(logout())}>
+                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                    Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <button
                 type="button"
                 aria-label="Open navigation menu"
