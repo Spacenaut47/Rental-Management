@@ -62,7 +62,6 @@ export default function Navbar() {
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    aria-label="User menu"
                     className="hidden items-center gap-1.5 rounded-lg px-2 py-1 text-muted transition hover:bg-surface-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none sm:inline-flex"
                   >
                     <UserRound className="h-3.5 w-3.5" aria-hidden="true" />

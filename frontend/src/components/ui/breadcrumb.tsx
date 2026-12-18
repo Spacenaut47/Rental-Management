@@ -34,13 +34,7 @@ export function BreadcrumbLink({
 
 export function BreadcrumbPage({ className, ...props }: HTMLAttributes<HTMLSpanElement>) {
   return (
-    <span
-      role="link"
-      aria-disabled="true"
-      aria-current="page"
-      className={cn("font-medium text-foreground", className)}
-      {...props}
-    />
+    <span aria-current="page" className={cn("font-medium text-foreground", className)} {...props} />
   );
 }
 

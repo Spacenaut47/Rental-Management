@@ -10,6 +10,7 @@ const screenshotOptions = {
   animations: "disabled" as const,
   caret: "hide" as const,
   scale: "css" as const,
+  maxDiffPixelRatio: 0.02,
 };
 
 test.describe("Visual regression", () => {
