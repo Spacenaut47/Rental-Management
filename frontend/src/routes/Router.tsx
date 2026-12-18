@@ -2,8 +2,10 @@ import { lazy, Suspense } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import Navbar from "../components/layout/Navbar";
 import Sidebar from "../components/layout/Sidebar";
+import AppBreadcrumbs from "../components/layout/AppBreadcrumbs";
 import ProtectedRoute from "../features/auth/ProtectedRoute";
 import { useAppSelector } from "../app/hooks";
+import { useSidebarCollapsed } from "../hooks/useSidebarCollapsed";
 import type { Role } from "../types/auth";
 
 // Page components are lazy-loaded so the initial bundle only carries the
@@ -38,16 +40,24 @@ function HomePage() {
 
 export default function Router() {
   const authenticated = useAppSelector((s) => Boolean(s.auth.token && s.auth.user));
+  const { collapsed } = useSidebarCollapsed();
   const location = useLocation();
 
   return (
     <div className="min-h-screen bg-canvas">
       <Navbar />
       <div
-        className={`mx-auto grid max-w-6xl grid-cols-1 ${authenticated ? "md:grid-cols-[16rem_1fr]" : ""}`}
+        className={`grid grid-cols-1 ${
+          authenticated
+            ? collapsed
+              ? "w-full md:grid-cols-[4.25rem_1fr]"
+              : "w-full md:grid-cols-[16rem_1fr]"
+            : "mx-auto max-w-6xl"
+        }`}
       >
         {authenticated ? <Sidebar /> : null}
-        <main>
+        <main className="min-w-0">
+          {authenticated ? <AppBreadcrumbs /> : null}
           <div key={location.pathname} className="animate-fade-in">
             <Suspense fallback={<p className="state-loading">Loading.</p>}>
               <Routes>

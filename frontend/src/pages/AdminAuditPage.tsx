@@ -71,7 +71,7 @@ export default function AdminAuditPage() {
 
   return (
     <RoleGate allow={["Admin"]}>
-      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+      <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
         <PageToolbar
           title="Admin • Audit"
           filterLabel="Filter audit entries"

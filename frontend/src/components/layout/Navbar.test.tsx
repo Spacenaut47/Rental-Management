@@ -17,7 +17,8 @@ describe("Navbar", () => {
   it("shows the signed-in user and a logout button", () => {
     renderWithProviders(<Navbar />, { auth: authState("Admin") });
 
-    expect(screen.getByText("Hi, admin (Admin)")).toBeInTheDocument();
+    expect(screen.getByText("Hi, admin")).toBeInTheDocument();
+    expect(screen.getByText("Admin")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Properties" })).toHaveAttribute("href", "/properties");
     expect(screen.getByRole("button", { name: "Logout" }).querySelector("svg")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Login" })).not.toBeInTheDocument();

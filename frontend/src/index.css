@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
  * Self-hosted variable fonts, trimmed to the latin and latin-ext subsets.
  * The upstream @fontsource-variable index.css declares five subsets; this
@@ -58,40 +60,168 @@
     U+A720-A7FF;
 }
 
-@theme {
+:root {
+  --brand: #b4532f;
+  --brand-dark: #8f3f24;
+  --brand-soft: #f7ebe4;
+
+  --canvas: #faf9f5;
+  --surface: #fffdfa;
+  --surface-muted: #f5f0e8;
+  --line: #e6dfd8;
+  --line-strong: #d1cfc5;
+
+  --ink: #141413;
+  --ink-soft: #3d3d3a;
+  --muted: #6c6a64;
+  --muted-soft: #8e8b82;
+
+  --success: #4d6b42;
+  --success-dark: #3d5634;
+  --success-soft: #edf3e8;
+  --success-line: #cddcc4;
+
+  --danger: #b42318;
+  --danger-dark: #912018;
+  --danger-soft: #fdf0ee;
+  --danger-line: #f2c9c4;
+
+  --warning: #9a6a1a;
+  --warning-dark: #7a5314;
+  --warning-soft: #fbf3e2;
+  --warning-line: #ecd9ad;
+
+  /* shadcn/ui semantic tokens */
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  --secondary: var(--surface-muted);
+  --secondary-foreground: var(--ink-soft);
+  --muted-bg: var(--surface-muted);
+  --muted-foreground: var(--muted);
+  --accent: var(--brand-soft);
+  --accent-foreground: var(--brand-dark);
+  --destructive: var(--danger);
+  --destructive-foreground: #ffffff;
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--brand);
+  --radius: 0.75rem;
+  --chart-1: #b4532f;
+  --chart-2: #4d6b42;
+  --chart-3: #9a6a1a;
+  --chart-4: #5a6d82;
+  --chart-5: #8e6c88;
+}
+
+.dark {
+  --brand: #d97752;
+  --brand-dark: #e68a67;
+  --brand-soft: #352119;
+
+  --canvas: #141311;
+  --surface: #1c1a17;
+  --surface-muted: #26231f;
+  --line: #36322d;
+  --line-strong: #4d4740;
+
+  --ink: #f5f2eb;
+  --ink-soft: #d6d1c7;
+  --muted: #a6a095;
+  --muted-soft: #857f75;
+
+  --success: #7da66c;
+  --success-dark: #9bc28b;
+  --success-soft: #1d2a19;
+  --success-line: #344a2d;
+
+  --danger: #f06e63;
+  --danger-dark: #f79289;
+  --danger-soft: #331917;
+  --danger-line: #5c2b27;
+
+  --warning: #d4a348;
+  --warning-dark: #e3ba6b;
+  --warning-soft: #2e2412;
+  --warning-line: #59441e;
+
+  --primary-foreground: #141311;
+  --destructive-foreground: #141311;
+  --chart-1: #d97752;
+  --chart-2: #7da66c;
+  --chart-3: #d4a348;
+  --chart-4: #7b93ad;
+  --chart-5: #b08ca9;
+}
+
+@theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Newsreader Variable", ui-serif, Georgia, Cambria, "Times New Roman", serif;
 
-  --color-brand: #b4532f;
-  --color-brand-dark: #8f3f24;
-  --color-brand-soft: #f7ebe4;
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-soft: var(--brand-soft);
 
-  --color-canvas: #faf9f5;
-  --color-surface: #fffdfa;
-  --color-surface-muted: #f5f0e8;
-  --color-line: #e6dfd8;
-  --color-line-strong: #d1cfc5;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
 
-  --color-ink: #141413;
-  --color-ink-soft: #3d3d3a;
-  --color-muted: #6c6a64;
-  --color-muted-soft: #8e8b82;
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-muted-soft: var(--muted-soft);
 
-  --color-success: #4d6b42;
-  --color-success-dark: #3d5634;
-  --color-success-soft: #edf3e8;
-  --color-success-line: #cddcc4;
+  --color-success: var(--success);
+  --color-success-dark: var(--success-dark);
+  --color-success-soft: var(--success-soft);
+  --color-success-line: var(--success-line);
 
-  --color-danger: #b42318;
-  --color-danger-dark: #912018;
-  --color-danger-soft: #fdf0ee;
-  --color-danger-line: #f2c9c4;
+  --color-danger: var(--danger);
+  --color-danger-dark: var(--danger-dark);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-line: var(--danger-line);
 
-  --color-warning: #9a6a1a;
-  --color-warning-dark: #7a5314;
-  --color-warning-soft: #fbf3e2;
-  --color-warning-line: #ecd9ad;
+  --color-warning: var(--warning);
+  --color-warning-dark: var(--warning-dark);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-line: var(--warning-line);
 
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted-bg: var(--muted-bg);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
   --radius-card: 1rem;
   --shadow-card: 0 1px 2px rgb(20 20 19 / 0.04), 0 12px 32px rgb(20 20 19 / 0.06);
 
@@ -159,6 +289,10 @@
     color-scheme: light;
   }
 
+  html.dark {
+    color-scheme: dark;
+  }
+
   body {
     @apply bg-canvas text-ink antialiased;
   }
@@ -182,7 +316,7 @@
   }
 
   .panel-title {
-    @apply sticky top-14 z-10 flex items-center justify-between gap-3 border-b border-line bg-surface px-5 py-4 text-sm font-semibold tracking-wide text-ink-soft;
+    @apply sticky top-14 z-20 flex items-center justify-between gap-3 border-b border-line bg-surface px-5 py-4 text-sm font-semibold tracking-wide text-ink-soft;
   }
 
   .field {
@@ -210,7 +344,7 @@
   }
 
   .list-row-edit {
-    @apply absolute inset-0 z-10 rounded-md focus-visible:ring-2 focus-visible:ring-brand/40;
+    @apply absolute inset-0 z-[1] rounded-md focus-visible:ring-2 focus-visible:ring-brand/40;
   }
 
   .list-row-content {
@@ -221,7 +355,7 @@
   .list-row > .row-action,
   .list-row > .row-action-brand,
   .list-row > .row-action-success {
-    @apply relative z-20;
+    @apply relative z-10;
   }
 
   .row-title {
@@ -275,7 +409,7 @@
   }
 
   .status-badge {
-    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
+    @apply inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium;
   }
 
   .status-active {

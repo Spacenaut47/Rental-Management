@@ -153,7 +153,7 @@ export default function Dashboard() {
   const maxStatus = statuses.reduce((highest, item) => Math.max(highest, item.count), 0) || 1;
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+    <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
       <div className="animate-rise mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
         <div>
           <h1 className="page-title">Dashboard</h1>
