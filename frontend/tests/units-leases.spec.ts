@@ -333,9 +333,7 @@ test.describe("Units and leases", () => {
 
     await uiLogin(page);
     await page.goto("/leases");
-    await page
-      .getByRole("button", { name: `Edit lease ${lease.id}` })
-      .click({ position: { x: 100, y: 20 } });
+    await page.getByRole("button", { name: `Edit lease ${lease.id}` }).click();
     await page.fill("#lease-start", newStart);
     await page.fill("#lease-end", newEnd);
     await page.getByRole("button", { name: "Save Lease" }).click();

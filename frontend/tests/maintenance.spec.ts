@@ -50,9 +50,7 @@ test.describe("Maintenance", () => {
 
     await uiLogin(page);
     await page.goto("/maintenance");
-    await page
-      .getByRole("button", { name: `Edit request ${item.id}` })
-      .click({ position: { x: 100, y: 20 } });
+    await page.getByRole("button", { name: `Edit request ${item.id}` }).click();
     await page.locator("#mnt-title").fill(updatedTitle);
     await page.getByRole("button", { name: "Save maintenance request" }).click();
 
@@ -219,9 +217,7 @@ test.describe("Maintenance", () => {
 
     await uiLogin(page);
     await page.goto("/maintenance");
-    await page
-      .getByRole("button", { name: `Edit request ${item.id}` })
-      .click({ position: { x: 100, y: 20 } });
+    await page.getByRole("button", { name: `Edit request ${item.id}` }).click();
     await page.locator("#mnt-status").selectOption("5");
     await page.getByRole("button", { name: "Save maintenance request" }).click();
 

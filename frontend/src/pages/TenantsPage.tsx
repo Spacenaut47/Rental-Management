@@ -25,6 +25,7 @@ import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
 import FilterBar from "../components/ui/FilterBar";
 import FormSheet from "../components/ui/FormSheet";
 import PageToolbar from "../components/ui/PageToolbar";
+import UserAvatar from "../components/ui/UserAvatar";
 import PaginationControls from "./PaginationControls";
 
 const emptyForm: TenantCreate = { firstName: "", lastName: "", email: "", phone: "" };
@@ -221,11 +222,18 @@ export default function TenantsPage() {
       sortable: true,
       sortKey: "lastName",
       cell: (tenant) => (
-        <div className="min-w-0">
-          <p className="font-medium text-ink">
-            {tenant.firstName} {tenant.lastName}
-          </p>
-          <p className="text-xs text-muted">Tenant #{tenant.id}</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <UserAvatar
+            name={`${tenant.firstName} ${tenant.lastName}`}
+            seed={tenant.email}
+            size="sm"
+          />
+          <div className="min-w-0">
+            <p className="font-medium text-ink">
+              {tenant.firstName} {tenant.lastName}
+            </p>
+            <p className="text-xs text-muted">Tenant #{tenant.id}</p>
+          </div>
         </div>
       ),
     },

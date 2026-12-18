@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./sheet";
 
@@ -19,6 +19,9 @@ export default function FormSheet({
   children,
   wide = false,
 }: FormSheetProps) {
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
   return (
     <Sheet
       open={open}
@@ -27,7 +30,22 @@ export default function FormSheet({
       }}
     >
       <SheetContent
+        ref={contentRef}
         side="right"
+        onOpenAutoFocus={() => {
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && !contentRef.current?.contains(active)) {
+            previousFocusRef.current = active;
+          }
+        }}
+        onCloseAutoFocus={(event) => {
+          const target = previousFocusRef.current;
+          previousFocusRef.current = null;
+          if (target?.isConnected) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}
         className={cn(
           "flex h-full w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg",
           wide && "sm:max-w-2xl",

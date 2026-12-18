@@ -491,7 +491,7 @@ export default function MaintenancePage() {
                     className="text-brand-dark hover:bg-brand-soft"
                     onClick={() => void handleMark(item, 2)}
                   >
-                    Mark in progress
+                    In progress
                   </Button>
                   <Button
                     type="button"
@@ -501,7 +501,7 @@ export default function MaintenancePage() {
                     className="text-success-dark hover:bg-success-soft"
                     onClick={() => void handleMark(item, 4)}
                   >
-                    Mark resolved
+                    Resolved
                   </Button>
                 </RoleGate>
                 <RoleGate allow={["Admin"]}>

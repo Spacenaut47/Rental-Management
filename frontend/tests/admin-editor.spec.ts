@@ -28,7 +28,11 @@ test.describe("Admin list editor", () => {
 
     for (const [path, addLabel] of pages) {
       await page.goto(path);
-      await expect(page.getByRole("button", { name: /^Filter/ })).toBeVisible();
+      if (path === "/admin/audit") {
+        await expect(page.getByRole("button", { name: /^Filter/ })).toBeVisible();
+      } else {
+        await expect(page.getByRole("region", { name: "Filters" })).toBeVisible();
+      }
       if (addLabel) {
         await expect(page.getByRole("button", { name: `Add ${addLabel}` })).toBeVisible();
       }

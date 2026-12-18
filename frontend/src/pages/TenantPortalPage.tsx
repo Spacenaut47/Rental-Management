@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import Button from "../components/ui/Button";
+import UserAvatar from "../components/ui/UserAvatar";
 import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
 import PaginationControls from "./PaginationControls";
@@ -148,9 +149,16 @@ export default function TenantPortalPage() {
             <form onSubmit={savePhone} className="grid gap-4 sm:grid-cols-2">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted">Name</p>
-                <p className="font-medium">
-                  {profile.data.firstName} {profile.data.lastName}
-                </p>
+                <div className="mt-1 flex items-center gap-2.5">
+                  <UserAvatar
+                    name={`${profile.data.firstName} ${profile.data.lastName}`}
+                    seed={profile.data.email}
+                    size="md"
+                  />
+                  <p className="font-medium">
+                    {profile.data.firstName} {profile.data.lastName}
+                  </p>
+                </div>
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted">Email</p>

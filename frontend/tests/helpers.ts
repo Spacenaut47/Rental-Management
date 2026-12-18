@@ -208,7 +208,7 @@ export async function confirmDelete(page: Page) {
 
 export async function selectFilter(page: Page, label: string, optionName: string) {
   await page.getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: optionName }).click();
+  await page.getByRole("option", { name: optionName, exact: true }).click();
 }
 
 export async function expectToast(page: Page, text: string | RegExp) {
