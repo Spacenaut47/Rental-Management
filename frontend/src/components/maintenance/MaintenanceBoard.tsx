@@ -98,7 +98,7 @@ function StatusMoveMenu({
           variant={sheet ? "secondary" : "ghost"}
           size="sm"
           disabled={pending}
-          aria-label={`Move request ${item.id} to another status`}
+          aria-label={`Move to another status for request ${item.id}`}
           className={cn("h-7 gap-1 px-2 text-xs", sheet && "h-8")}
         >
           <span>Move to...</span>
@@ -141,6 +141,24 @@ export default function MaintenanceBoard({
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<number | null>(null);
 
+  // Drop an optimistic override once the server list reports the target status
+  // (or the request is gone). Adjusting state during render restarts this
+  // render before the card is painted, so stale overrides can never resurrect
+  // if the request is later edited back to its previous status.
+  const staleOverrideIds = Object.entries(optimisticMoves)
+    .filter(([rawId, move]) => {
+      const item = items.find((entry) => entry.id === Number(rawId));
+      return !item || item.status === move.to;
+    })
+    .map(([rawId]) => Number(rawId));
+  if (staleOverrideIds.length > 0) {
+    setOptimisticMoves((current) => {
+      const next = { ...current };
+      for (const id of staleOverrideIds) delete next[id];
+      return next;
+    });
+  }
+
   const propertyName = (id: number) =>
     properties.find((property) => property.id === id)?.name ?? `Property #${id}`;
   const unitName = (id: number) => units.find((unit) => unit.id === id)?.unitNumber ?? `#${id}`;
@@ -152,8 +170,6 @@ export default function MaintenanceBoard({
   const statusFor = (item: MaintenanceItem) => {
     const move = optimisticMoves[item.id];
     if (!move) return item.status;
-    // The server list caught up (or diverged), so the override is no longer needed.
-    if (item.status === move.to) return item.status;
     return item.status === move.from ? move.to : item.status;
   };
 
@@ -218,6 +234,9 @@ export default function MaintenanceBoard({
   const inspected =
     inspectingId === null ? null : (items.find((item) => item.id === inspectingId) ?? null);
   const inspectedStatus = inspected ? statusFor(inspected) : null;
+  const inspectedMovePending =
+    inspected !== null &&
+    (pendingIds.has(inspected.id) || optimisticMoves[inspected.id] !== undefined);
 
   const columns = STATUS_COLUMNS.map((status) => ({
     status,
@@ -538,8 +557,10 @@ export default function MaintenanceBoard({
                     variant="secondary"
                     size="sm"
                     aria-label={`Edit request ${inspected.id}`}
+                    disabled={inspectedMovePending}
                     onClick={() => {
-                      const target = inspected;
+                      if (inspectedMovePending) return;
+                      const target = { ...inspected, status: inspectedStatus };
                       setInspectingId(null);
                       onEdit(target);
                     }}

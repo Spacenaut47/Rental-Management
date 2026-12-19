@@ -299,6 +299,7 @@ export default function MaintenancePage() {
           description: form.description,
           priority: Number(form.priority),
           status: Number(form.status ?? 1),
+          updatedAtUtc: editing.updatedAtUtc ?? null,
         };
         await updateItem({ id: editing.id, body }).unwrap();
         dispatch(toastAdded("Maintenance request saved", "success"));
@@ -317,6 +318,7 @@ export default function MaintenancePage() {
         description: item.description ?? "",
         priority: item.priority,
         status,
+        updatedAtUtc: item.updatedAtUtc ?? null,
       },
     }).unwrap();
   };
@@ -330,6 +332,7 @@ export default function MaintenancePage() {
           description: item.description ?? "",
           priority: item.priority,
           status,
+          updatedAtUtc: item.updatedAtUtc ?? null,
         },
       }).unwrap();
       dispatch(toastAdded("Request status updated", "success"));
@@ -353,6 +356,7 @@ export default function MaintenancePage() {
             description: item.description ?? "",
             priority: item.priority,
             status,
+            updatedAtUtc: item.updatedAtUtc ?? null,
           },
         }).unwrap(),
       ),

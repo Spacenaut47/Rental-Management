@@ -460,6 +460,34 @@ describe("admin pages", () => {
     expect(screen.getByRole("radio", { name: "Board" })).toHaveAttribute("aria-checked", "true");
   });
 
+  it("falls back to the list view and still toggles when web storage is unavailable", async () => {
+    stubApi({
+      "/api/maintenance": paged([maintenance]),
+      "/api/properties": paged([property]),
+      "/api/units": paged([unit]),
+    });
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("Storage blocked");
+    });
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("Storage blocked");
+    });
+    try {
+      const { user } = renderWithProviders(<MaintenancePage />, {
+        auth: authState("Admin"),
+      });
+      expect(await screen.findByRole("button", { name: "Edit request 1" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "List" })).toHaveAttribute("aria-checked", "true");
+
+      await user.click(screen.getByRole("radio", { name: "Board" }));
+      expect(await screen.findByRole("region", { name: "Maintenance board" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "Board" })).toHaveAttribute("aria-checked", "true");
+    } finally {
+      getItem.mockRestore();
+      setItem.mockRestore();
+    }
+  });
+
   it("moves maintenance requests from the board and refreshes the cached list", async () => {
     const mutable = { ...maintenance };
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -495,7 +523,7 @@ describe("admin pages", () => {
     const open = await screen.findByRole("region", { name: "Open column" });
     const card = within(open).getByRole("article", { name: "Request #1: Leaking tap" });
     await user.click(
-      within(card).getByRole("button", { name: "Move request 1 to another status" }),
+      within(card).getByRole("button", { name: "Move to another status for request 1" }),
     );
     await user.click(await screen.findByRole("menuitem", { name: "Move to Resolved" }));
 
