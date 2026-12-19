@@ -20,6 +20,7 @@ import ConfirmDialog from "../components/ui/ConfirmDialog";
 import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
 import FilterBar, { FilterSelect, type ActiveFilterChip } from "../components/ui/FilterBar";
 import FormSheet from "../components/ui/FormSheet";
+import LeaseRenewalDrawer from "../components/leases/LeaseRenewalDrawer";
 import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
 import RoleGate from "../features/auth/RoleGate";
@@ -217,6 +218,7 @@ export default function LeasesPage() {
     { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
   >(null);
   const [editing, setEditing] = useState<Lease | "new" | null>(null);
+  const [renewing, setRenewing] = useState<Lease | null>(null);
   const [form, setForm] = useState<LeaseCreate>(createEmptyForm);
   const [error, setError] = useState("");
 
@@ -513,6 +515,16 @@ export default function LeasesPage() {
                   type="button"
                   variant="ghost"
                   size="sm"
+                  aria-label={`Renew lease ${lease.id}`}
+                  className="text-brand-dark hover:bg-brand-soft"
+                  onClick={() => setRenewing(lease)}
+                >
+                  Renew Lease
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
                   aria-label={`Edit lease ${lease.id}`}
                   onClick={() => openEdit(lease)}
                 >
@@ -670,6 +682,14 @@ export default function LeasesPage() {
         onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
       />
+
+      <RoleGate allow={["Admin", "Manager"]}>
+        <LeaseRenewalDrawer
+          open={renewing !== null}
+          lease={renewing}
+          onClose={() => setRenewing(null)}
+        />
+      </RoleGate>
 
       <RoleGate allow={["Admin", "Manager"]}>
         <FormSheet

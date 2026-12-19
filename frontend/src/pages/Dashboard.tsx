@@ -29,6 +29,7 @@ import {
 } from "recharts";
 import { Badge } from "../components/ui/badge";
 import Button from "../components/ui/Button";
+import LeaseRenewalDrawer from "../components/leases/LeaseRenewalDrawer";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import {
   ChartContainer,
@@ -199,6 +200,7 @@ type ActionItem = {
   badge: string;
   tone: ActionTone;
   weight: number;
+  leaseId?: number;
 };
 
 type TimelineEvent = {
@@ -289,6 +291,7 @@ function buildActionItems({
       badge: urgent ? "Expires this week" : "Expiring soon",
       tone: urgent ? "destructive" : "warning",
       weight: (urgent ? 90 : 60) + (EXPIRING_WINDOW_DAYS - days),
+      leaseId: lease.id,
     });
   }
 
@@ -352,6 +355,7 @@ function buildTimelineEvents(
 
 export default function Dashboard() {
   const [timeframe, setTimeframe] = useState<Timeframe>("6M");
+  const [renewingLeaseId, setRenewingLeaseId] = useState<number | null>(null);
   const days = timeframeDays[timeframe];
   const {
     data: summary,
@@ -379,6 +383,10 @@ export default function Dashboard() {
 
   const [nowMs] = useState(() => Date.now());
   const leases = useMemo(() => summary?.actionLeases ?? [], [summary?.actionLeases]);
+  const renewingLease =
+    renewingLeaseId === null
+      ? null
+      : (leases.find((lease) => lease.id === renewingLeaseId) ?? null);
   const maintenanceItems = useMemo(
     () => summary?.actionMaintenance ?? [],
     [summary?.actionMaintenance],
@@ -1150,10 +1158,13 @@ export default function Dashboard() {
                       {visibleActions.map((action) => {
                         const Icon = actionIcons[action.category];
                         return (
-                          <li key={action.key}>
+                          <li
+                            key={action.key}
+                            className="flex flex-wrap items-center gap-2 px-5 py-3 transition-colors hover:bg-surface-muted/60"
+                          >
                             <Link
                               to={action.to}
-                              className="group flex items-start gap-3 px-5 py-3 transition-colors hover:bg-surface-muted/60"
+                              className="group flex min-w-0 flex-1 items-start gap-3"
                             >
                               <span
                                 className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg ${actionIconClass(action.tone)}`}
@@ -1176,6 +1187,20 @@ export default function Dashboard() {
                                 aria-hidden="true"
                               />
                             </Link>
+                            {action.leaseId !== undefined ? (
+                              <RoleGate allow={["Admin", "Manager"]}>
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  className="shrink-0"
+                                  aria-label={`Renew lease ${action.leaseId}`}
+                                  onClick={() => setRenewingLeaseId(action.leaseId ?? null)}
+                                >
+                                  Renew Lease
+                                </Button>
+                              </RoleGate>
+                            ) : null}
                           </li>
                         );
                       })}
@@ -1284,6 +1309,14 @@ export default function Dashboard() {
           </Card>
         </section>
       </div>
+
+      <RoleGate allow={["Admin", "Manager"]}>
+        <LeaseRenewalDrawer
+          open={renewingLease !== null}
+          lease={renewingLease}
+          onClose={() => setRenewingLeaseId(null)}
+        />
+      </RoleGate>
     </div>
   );
 }

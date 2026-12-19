@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { LayoutGrid, List as ListIcon } from "lucide-react";
 import {
   useListUnitsQuery,
   useGetUnitQuery,
@@ -9,6 +10,12 @@ import {
 import type { Unit, UnitUpdate } from "../services/endpoints/unitsApi";
 import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
 import { useListLeasesQuery } from "../services/endpoints/leasesApi";
+import { useListTenantsQuery } from "../services/endpoints/tenantsApi";
+import {
+  maintenanceApi,
+  useListMaintenanceQuery,
+  type MaintenanceItem,
+} from "../services/endpoints/maintenanceApi";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import { formatCurrency } from "../lib/currency";
@@ -19,6 +26,8 @@ import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
 import FilterBar, { FilterSelect } from "../components/ui/FilterBar";
 import FormSheet from "../components/ui/FormSheet";
 import PageToolbar from "../components/ui/PageToolbar";
+import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
+import UnitAvailabilityGrid from "../components/units/UnitAvailabilityGrid";
 import PaginationControls from "./PaginationControls";
 import { Badge } from "../components/ui/badge";
 import RoleGate from "../features/auth/RoleGate";
@@ -46,6 +55,17 @@ const pageSize = 20;
 
 type UnitFilters = { propertyId?: number };
 const defaultFilters: UnitFilters = { propertyId: undefined };
+const UNIT_VIEW_STORAGE_KEY = "rm_units_view";
+
+type UnitView = "table" | "grid";
+
+function readUnitView(): UnitView {
+  try {
+    return window.localStorage.getItem(UNIT_VIEW_STORAGE_KEY) === "grid" ? "grid" : "table";
+  } catch {
+    return "table";
+  }
+}
 
 function UnitFields({
   form,
@@ -170,12 +190,82 @@ export default function UnitsPage() {
     { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
   >(null);
   const [editing, setEditing] = useState<Unit | "new" | null>(null);
+  const [view, setView] = useState<UnitView>(readUnitView);
   const [form, setForm] = useState<UnitUpdate>(emptyForm);
   const [error, setError] = useState("");
 
   const { data, isLoading, isError, refetch } = useListUnitsQuery(listParams);
-  const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
+  const { data: leasesData } = useListLeasesQuery({ pageSize: 200, active: true });
   const { data: propsData } = useListPropertiesQuery({ pageSize: 200 });
+  const { data: tenantsData } = useListTenantsQuery({ pageSize: 200 }, { skip: view !== "grid" });
+  const {
+    data: maintenanceData,
+    isLoading: maintenanceLoading,
+    isFetching: maintenanceFetching,
+    isError: maintenanceError,
+    refetch: refetchMaintenance,
+  } = useListMaintenanceQuery(
+    { pageSize: 200, propertyId: filters.propertyId },
+    { skip: view !== "grid" },
+  );
+  const [extraMaintenanceState, setExtraMaintenanceState] = useState<{
+    key: string;
+    items: MaintenanceItem[];
+    loading: boolean;
+    error: boolean;
+  }>({ key: "", items: [], loading: false, error: false });
+  const [maintenanceRetryNonce, setMaintenanceRetryNonce] = useState(0);
+
+  const maintenanceScopeKey = `${view}:${filters.propertyId ?? "all"}:${maintenanceData?.total ?? 0}:${maintenanceRetryNonce}`;
+  const needsExtraMaintenancePages = Boolean(
+    view === "grid" && maintenanceData && maintenanceData.total > maintenanceData.items.length,
+  );
+
+  useEffect(() => {
+    if (!needsExtraMaintenancePages || !maintenanceData) return;
+    let cancelled = false;
+    const totalPages = Math.ceil(maintenanceData.total / 200);
+
+    void Promise.all(
+      Array.from({ length: totalPages - 1 }, (_, index) =>
+        dispatch(
+          maintenanceApi.endpoints.listMaintenance.initiate(
+            { page: index + 2, pageSize: 200, propertyId: filters.propertyId },
+            { forceRefetch: maintenanceRetryNonce > 0 },
+          ),
+        ).unwrap(),
+      ),
+    )
+      .then((results) => {
+        if (cancelled) return;
+        setExtraMaintenanceState({
+          key: maintenanceScopeKey,
+          items: results.flatMap((pageResult) => pageResult.items),
+          loading: false,
+          error: false,
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setExtraMaintenanceState({
+          key: maintenanceScopeKey,
+          items: [],
+          loading: false,
+          error: true,
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    dispatch,
+    filters.propertyId,
+    maintenanceData,
+    maintenanceRetryNonce,
+    maintenanceScopeKey,
+    needsExtraMaintenancePages,
+  ]);
   const { editId, clearEditParam } = useEditParam();
   const { data: deepLinkUnit } = useGetUnitQuery(editId ?? 0, {
     skip: editId === null || !canManage,
@@ -190,11 +280,46 @@ export default function UnitsPage() {
   const properties = propsData?.items ?? [];
   const units = (data?.items ?? []).filter((unit) => !isDismissed(unit.id));
   const leases = leasesData?.items ?? [];
-  const unitsWithOccupancy = units.map((unit) => ({
-    ...unit,
-    isOccupied:
-      unit.isOccupied || leases.some((lease) => lease.unitId === unit.id && lease.isActive),
-  }));
+  const tenants = tenantsData?.items ?? [];
+  const extraMaintenanceItems =
+    extraMaintenanceState.key === maintenanceScopeKey ? extraMaintenanceState.items : [];
+  const extraMaintenanceLoading =
+    needsExtraMaintenancePages &&
+    (extraMaintenanceState.key !== maintenanceScopeKey || extraMaintenanceState.loading);
+  const extraMaintenanceError =
+    needsExtraMaintenancePages &&
+    extraMaintenanceState.key === maintenanceScopeKey &&
+    extraMaintenanceState.error;
+
+  const allMaintenanceItems = [...(maintenanceData?.items ?? []), ...extraMaintenanceItems];
+  const maintenanceUnitIds = new Set(
+    allMaintenanceItems
+      .filter((item) => item.unitId != null && item.status !== 4 && item.status !== 5)
+      .map((item) => item.unitId as number),
+  );
+  const gridLoading =
+    isLoading ||
+    (view === "grid" &&
+      (maintenanceLoading || extraMaintenanceLoading || (maintenanceFetching && !maintenanceData)));
+  const gridError = isError || (view === "grid" && (maintenanceError || extraMaintenanceError));
+  const retryGrid = () => {
+    if (isError) void refetch();
+    if (maintenanceError) void refetchMaintenance();
+    if (extraMaintenanceError) setMaintenanceRetryNonce((n) => n + 1);
+  };
+  const unitsWithOccupancy = units.map((unit) => {
+    const isOccupied =
+      unit.isOccupied || leases.some((lease) => lease.unitId === unit.id && lease.isActive);
+    return {
+      ...unit,
+      isOccupied,
+      status: isOccupied
+        ? ("Occupied" as const)
+        : maintenanceUnitIds.has(unit.id)
+          ? ("Maintenance" as const)
+          : ("Vacant" as const),
+    };
+  });
 
   const propertyLabel = (propertyId: number) => {
     const property = properties.find((item) => item.id === propertyId);
@@ -203,6 +328,16 @@ export default function UnitsPage() {
 
   const clearAll = () => {
     clearFilters();
+  };
+
+  const changeView = (value: string) => {
+    if (value !== "table" && value !== "grid") return;
+    setView(value);
+    try {
+      window.localStorage.setItem(UNIT_VIEW_STORAGE_KEY, value);
+    } catch {
+      // Storage may be unavailable in private browsing or tests.
+    }
   };
 
   const openCreate = () => {
@@ -391,14 +526,32 @@ export default function UnitsPage() {
         addLabel={canManage ? "Unit" : undefined}
         onAdd={canManage ? openCreate : undefined}
         actions={
-          <Button
-            type="button"
-            variant="secondary"
-            aria-label="Export units CSV"
-            onClick={exportCsv}
-          >
-            Export units CSV
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ToggleGroup
+              type="single"
+              value={view}
+              onValueChange={changeView}
+              aria-label="Units view"
+              className="shrink-0"
+            >
+              <ToggleGroupItem value="table" title="Table view">
+                <ListIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Table</span>
+              </ToggleGroupItem>
+              <ToggleGroupItem value="grid" title="Grid view">
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Grid</span>
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <Button
+              type="button"
+              variant="secondary"
+              aria-label="Export units CSV"
+              onClick={exportCsv}
+            >
+              Export units CSV
+            </Button>
+          </div>
         }
       />
 
@@ -436,7 +589,7 @@ export default function UnitsPage() {
         />
       </FilterBar>
 
-      {canDelete ? (
+      {view === "table" && canDelete ? (
         <BulkActionBar
           selectedCount={selected.size}
           allSelected={allSelected}
@@ -448,35 +601,59 @@ export default function UnitsPage() {
         />
       ) : null}
 
-      <DataTable
-        title="Units List"
-        tableLabel="Units"
-        columns={columns}
-        data={unitsWithOccupancy}
-        sort={{ sortBy, sortDir }}
-        onSortChange={(next) => applyFilters(next)}
-        selection={
-          canDelete
-            ? {
-                selected,
-                onToggle: toggle,
-                getRowLabel: (unit) => `Select unit ${unit.unitNumber}`,
-              }
-            : undefined
-        }
-        isLoading={isLoading}
-        isError={isError}
-        errorMessage="Failed to load units."
-        onRetry={() => void refetch()}
-        emptyTitle="No units found"
-        emptyDescription={
-          search || filters.propertyId !== undefined
-            ? "Try different filters or clear them to see every unit."
-            : "Add a unit to get started."
-        }
-        emptyActionLabel={canManage ? "Add your first unit" : undefined}
-        onEmptyAction={canManage ? openCreate : undefined}
-      />
+      {view === "grid" ? (
+        <UnitAvailabilityGrid
+          units={unitsWithOccupancy}
+          properties={properties}
+          leases={leases}
+          tenants={tenants}
+          maintenanceUnitIds={maintenanceUnitIds}
+          canEdit={canManage}
+          onEdit={openEdit}
+          onAdd={canManage ? openCreate : undefined}
+          isLoading={gridLoading}
+          isError={gridError}
+          onRetry={retryGrid}
+          errorMessage={
+            isError ? "Failed to load units." : "Failed to load unit availability status."
+          }
+          emptyDescription={
+            search || filters.propertyId !== undefined
+              ? "Try different filters or clear them to see every unit."
+              : "Add a unit to get started."
+          }
+        />
+      ) : (
+        <DataTable
+          title="Units List"
+          tableLabel="Units"
+          columns={columns}
+          data={unitsWithOccupancy}
+          sort={{ sortBy, sortDir }}
+          onSortChange={(next) => applyFilters(next)}
+          selection={
+            canDelete
+              ? {
+                  selected,
+                  onToggle: toggle,
+                  getRowLabel: (unit) => `Select unit ${unit.unitNumber}`,
+                }
+              : undefined
+          }
+          isLoading={isLoading}
+          isError={isError}
+          errorMessage="Failed to load units."
+          onRetry={() => void refetch()}
+          emptyTitle="No units found"
+          emptyDescription={
+            search || filters.propertyId !== undefined
+              ? "Try different filters or clear them to see every unit."
+              : "Add a unit to get started."
+          }
+          emptyActionLabel={canManage ? "Add your first unit" : undefined}
+          onEmptyAction={canManage ? openCreate : undefined}
+        />
+      )}
 
       <PaginationControls
         page={page}

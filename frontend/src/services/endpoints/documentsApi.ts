@@ -49,6 +49,22 @@ export type LeaseAgreementUpdate = {
   termsText: string;
 };
 
+export type LeaseAgreementRenew = {
+  startDateUtc?: string;
+  endDateUtc?: string;
+  monthlyRent?: number;
+  securityDeposit?: number;
+  paymentDueDay?: number;
+  termsText?: string;
+};
+
+export type RenewDocumentArg =
+  | number
+  | {
+      id: number;
+      body?: LeaseAgreementRenew;
+    };
+
 export type DocumentListParams = ListParams & {
   status?: string;
   propertyId?: number;
@@ -110,14 +126,21 @@ export const documentsApi = baseApi.injectEndpoints({
         { type: "Audit" as const, id: "LIST" },
       ],
     }),
-    renewDocument: build.mutation<LeaseAgreement, number>({
-      query: (id) => ({ url: `/documents/${id}/renew`, method: "POST", body: {} }),
-      invalidatesTags: (_result, _error, id) => [
-        { type: "Document" as const, id },
-        { type: "Document" as const, id: "LIST" },
-        { type: "Document" as const, id: "PORTAL" },
-        { type: "Audit" as const, id: "LIST" },
-      ],
+    renewDocument: build.mutation<LeaseAgreement, RenewDocumentArg>({
+      query: (arg) => {
+        const id = typeof arg === "number" ? arg : arg.id;
+        const body = typeof arg === "number" ? {} : (arg.body ?? {});
+        return { url: `/documents/${id}/renew`, method: "POST", body };
+      },
+      invalidatesTags: (_result, _error, arg) => {
+        const id = typeof arg === "number" ? arg : arg.id;
+        return [
+          { type: "Document" as const, id },
+          { type: "Document" as const, id: "LIST" },
+          { type: "Document" as const, id: "PORTAL" },
+          { type: "Audit" as const, id: "LIST" },
+        ];
+      },
     }),
   }),
 });
