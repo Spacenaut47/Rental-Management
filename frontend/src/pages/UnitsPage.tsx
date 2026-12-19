@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LayoutGrid, List as ListIcon } from "lucide-react";
 import {
   useListUnitsQuery,
@@ -11,7 +11,11 @@ import type { Unit, UnitUpdate } from "../services/endpoints/unitsApi";
 import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
 import { useListLeasesQuery } from "../services/endpoints/leasesApi";
 import { useListTenantsQuery } from "../services/endpoints/tenantsApi";
-import { useListMaintenanceQuery } from "../services/endpoints/maintenanceApi";
+import {
+  maintenanceApi,
+  useListMaintenanceQuery,
+  type MaintenanceItem,
+} from "../services/endpoints/maintenanceApi";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import { formatCurrency } from "../lib/currency";
@@ -191,13 +195,77 @@ export default function UnitsPage() {
   const [error, setError] = useState("");
 
   const { data, isLoading, isError, refetch } = useListUnitsQuery(listParams);
-  const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
+  const { data: leasesData } = useListLeasesQuery({ pageSize: 200, active: true });
   const { data: propsData } = useListPropertiesQuery({ pageSize: 200 });
   const { data: tenantsData } = useListTenantsQuery({ pageSize: 200 }, { skip: view !== "grid" });
-  const { data: maintenanceData } = useListMaintenanceQuery(
-    { pageSize: 200 },
+  const {
+    data: maintenanceData,
+    isLoading: maintenanceLoading,
+    isFetching: maintenanceFetching,
+    isError: maintenanceError,
+    refetch: refetchMaintenance,
+  } = useListMaintenanceQuery(
+    { pageSize: 200, propertyId: filters.propertyId },
     { skip: view !== "grid" },
   );
+  const [extraMaintenanceState, setExtraMaintenanceState] = useState<{
+    key: string;
+    items: MaintenanceItem[];
+    loading: boolean;
+    error: boolean;
+  }>({ key: "", items: [], loading: false, error: false });
+  const [maintenanceRetryNonce, setMaintenanceRetryNonce] = useState(0);
+
+  const maintenanceScopeKey = `${view}:${filters.propertyId ?? "all"}:${maintenanceData?.total ?? 0}:${maintenanceRetryNonce}`;
+  const needsExtraMaintenancePages = Boolean(
+    view === "grid" && maintenanceData && maintenanceData.total > maintenanceData.items.length,
+  );
+
+  useEffect(() => {
+    if (!needsExtraMaintenancePages || !maintenanceData) return;
+    let cancelled = false;
+    const totalPages = Math.ceil(maintenanceData.total / 200);
+
+    void Promise.all(
+      Array.from({ length: totalPages - 1 }, (_, index) =>
+        dispatch(
+          maintenanceApi.endpoints.listMaintenance.initiate(
+            { page: index + 2, pageSize: 200, propertyId: filters.propertyId },
+            { forceRefetch: maintenanceRetryNonce > 0 },
+          ),
+        ).unwrap(),
+      ),
+    )
+      .then((results) => {
+        if (cancelled) return;
+        setExtraMaintenanceState({
+          key: maintenanceScopeKey,
+          items: results.flatMap((pageResult) => pageResult.items),
+          loading: false,
+          error: false,
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setExtraMaintenanceState({
+          key: maintenanceScopeKey,
+          items: [],
+          loading: false,
+          error: true,
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    dispatch,
+    filters.propertyId,
+    maintenanceData,
+    maintenanceRetryNonce,
+    maintenanceScopeKey,
+    needsExtraMaintenancePages,
+  ]);
   const { editId, clearEditParam } = useEditParam();
   const { data: deepLinkUnit } = useGetUnitQuery(editId ?? 0, {
     skip: editId === null || !canManage,
@@ -213,11 +281,32 @@ export default function UnitsPage() {
   const units = (data?.items ?? []).filter((unit) => !isDismissed(unit.id));
   const leases = leasesData?.items ?? [];
   const tenants = tenantsData?.items ?? [];
+  const extraMaintenanceItems =
+    extraMaintenanceState.key === maintenanceScopeKey ? extraMaintenanceState.items : [];
+  const extraMaintenanceLoading =
+    needsExtraMaintenancePages &&
+    (extraMaintenanceState.key !== maintenanceScopeKey || extraMaintenanceState.loading);
+  const extraMaintenanceError =
+    needsExtraMaintenancePages &&
+    extraMaintenanceState.key === maintenanceScopeKey &&
+    extraMaintenanceState.error;
+
+  const allMaintenanceItems = [...(maintenanceData?.items ?? []), ...extraMaintenanceItems];
   const maintenanceUnitIds = new Set(
-    (maintenanceData?.items ?? [])
+    allMaintenanceItems
       .filter((item) => item.unitId != null && item.status !== 4 && item.status !== 5)
       .map((item) => item.unitId as number),
   );
+  const gridLoading =
+    isLoading ||
+    (view === "grid" &&
+      (maintenanceLoading || extraMaintenanceLoading || (maintenanceFetching && !maintenanceData)));
+  const gridError = isError || (view === "grid" && (maintenanceError || extraMaintenanceError));
+  const retryGrid = () => {
+    if (isError) void refetch();
+    if (maintenanceError) void refetchMaintenance();
+    if (extraMaintenanceError) setMaintenanceRetryNonce((n) => n + 1);
+  };
   const unitsWithOccupancy = units.map((unit) => {
     const isOccupied =
       unit.isOccupied || leases.some((lease) => lease.unitId === unit.id && lease.isActive);
@@ -437,7 +526,7 @@ export default function UnitsPage() {
         addLabel={canManage ? "Unit" : undefined}
         onAdd={canManage ? openCreate : undefined}
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
             <ToggleGroup
               type="single"
               value={view}
@@ -462,7 +551,7 @@ export default function UnitsPage() {
             >
               Export units CSV
             </Button>
-          </>
+          </div>
         }
       />
 
@@ -522,10 +611,12 @@ export default function UnitsPage() {
           canEdit={canManage}
           onEdit={openEdit}
           onAdd={canManage ? openCreate : undefined}
-          isLoading={isLoading}
-          isError={isError}
-          onRetry={() => void refetch()}
-          errorMessage="Failed to load units."
+          isLoading={gridLoading}
+          isError={gridError}
+          onRetry={retryGrid}
+          errorMessage={
+            isError ? "Failed to load units." : "Failed to load unit availability status."
+          }
           emptyDescription={
             search || filters.propertyId !== undefined
               ? "Try different filters or clear them to see every unit."

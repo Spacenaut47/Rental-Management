@@ -36,8 +36,6 @@ type LeaseRenewalDrawerProps = {
 type WizardStep = 1 | 2 | 3;
 type RentAdjustmentMode = "percent" | "flat" | "custom";
 
-type RentAdjustments = Record<RentAdjustmentMode, string>;
-
 const STEPS: Array<{ step: WizardStep; label: string }> = [
   { step: 1, label: "Term & Dates" },
   { step: 2, label: "Rent Adjustment" },
@@ -73,11 +71,14 @@ function roundCurrency(value: number): number {
  * Mirrors the backend renewal default: the next term begins when the current
  * lease ends and keeps the current lease duration.
  */
-function defaultRenewalDates(lease: LeaseRenewalLease): { start: string; end: string } {
-  const currentStart = new Date(lease.startDateUtc);
-  const currentEnd = new Date(lease.endDateUtc);
+function defaultRenewalDates(source: { startDateUtc: string; endDateUtc: string }): {
+  start: string;
+  end: string;
+} {
+  const currentStart = new Date(source.startDateUtc);
+  const currentEnd = new Date(source.endDateUtc);
   if (Number.isNaN(currentStart.getTime()) || Number.isNaN(currentEnd.getTime())) {
-    return { start: toDateInput(lease.endDateUtc), end: "" };
+    return { start: toDateInput(source.endDateUtc), end: "" };
   }
   const durationMs = Math.max(0, currentEnd.getTime() - currentStart.getTime());
   const nextEnd = new Date(currentEnd.getTime() + durationMs);
@@ -92,13 +93,10 @@ function termMonthsBetween(startDate: string, endDate: string): number {
   const start = new Date(`${startDate}T00:00:00Z`);
   const end = new Date(`${endDate}T00:00:00Z`);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return 0;
-  // Lease terms are inclusive of the end date, so a Jan 1 - Dec 31 term is 12 months.
-  const endExclusive = new Date(end.getTime());
-  endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
   const rawMonths =
-    (endExclusive.getUTCFullYear() - start.getUTCFullYear()) * 12 +
-    (endExclusive.getUTCMonth() - start.getUTCMonth()) +
-    (endExclusive.getUTCDate() - start.getUTCDate()) / 30;
+    (end.getUTCFullYear() - start.getUTCFullYear()) * 12 +
+    (end.getUTCMonth() - start.getUTCMonth()) +
+    (end.getUTCDate() - start.getUTCDate()) / 30;
   return Math.max(0, Math.round(rawMonths * 100) / 100);
 }
 
@@ -112,7 +110,8 @@ function calculateNewRent(
   if (!Number.isFinite(value) || value < 0) return null;
   const next =
     mode === "percent" ? baseRent * (1 + value / 100) : mode === "flat" ? baseRent + value : value;
-  return Number.isFinite(next) ? roundCurrency(next) : null;
+  const rounded = roundCurrency(next);
+  return Number.isFinite(rounded) ? rounded : null;
 }
 
 function validateTerm(startDate: string, endDate: string): string {
@@ -133,15 +132,18 @@ type LeaseRenewalWizardProps = {
 
 function LeaseRenewalWizard({ lease, onClose, onRenewed }: LeaseRenewalWizardProps) {
   const dispatch = useAppDispatch();
-  const [initialDates] = useState(() => defaultRenewalDates(lease));
   const [step, setStep] = useState<WizardStep>(1);
-  const [startDate, setStartDate] = useState(initialDates.start);
-  const [endDate, setEndDate] = useState(initialDates.end);
+  const [startDateOverride, setStartDateOverride] = useState<string | null>(null);
+  const [endDateOverride, setEndDateOverride] = useState<string | null>(null);
   const [mode, setMode] = useState<RentAdjustmentMode>("percent");
-  const [adjustments, setAdjustments] = useState<RentAdjustments>({
+  const [adjustments, setAdjustments] = useState<{
+    percent: string;
+    flat: string;
+    custom: string | null;
+  }>({
     percent: "0",
     flat: "0",
-    custom: String(lease.monthlyRent),
+    custom: null,
   });
   const [error, setError] = useState("");
   const [submitError, setSubmitError] = useState("");
@@ -154,35 +156,49 @@ function LeaseRenewalWizard({ lease, onClose, onRenewed }: LeaseRenewalWizardPro
     };
   }, []);
 
-  const {
-    data: documentsData,
-    isLoading: documentsLoading,
-    isError: documentsError,
-    refetch: refetchDocuments,
-  } = useListDocumentsQuery({
+  const signedQuery = useListDocumentsQuery({
     leaseId: lease.id,
-    pageSize: 200,
+    status: "Signed",
+    pageSize: 10,
     sortBy: "createdAtUtc",
     sortDir: "desc",
   });
+  const expiredQuery = useListDocumentsQuery({
+    leaseId: lease.id,
+    status: "Expired",
+    pageSize: 10,
+    sortBy: "createdAtUtc",
+    sortDir: "desc",
+  });
+  const documentsLoading = signedQuery.isLoading || expiredQuery.isLoading;
+  const documentsError = signedQuery.isError || expiredQuery.isError;
+  const refetchDocuments = () => {
+    void signedQuery.refetch();
+    void expiredQuery.refetch();
+  };
   const [renewDocument, { isLoading: renewing }] = useRenewDocumentMutation();
 
   const sourceAgreement = useMemo(() => {
-    const eligible = (documentsData?.items ?? []).filter(
-      (agreement) => agreement.status === "Signed" || agreement.status === "Expired",
-    );
+    const eligible = [...(signedQuery.data?.items ?? []), ...(expiredQuery.data?.items ?? [])];
     return [...eligible].sort((a, b) => {
       const createdA = new Date(a.createdAtUtc).getTime();
       const createdB = new Date(b.createdAtUtc).getTime();
       return (createdB || 0) - (createdA || 0) || b.version - a.version;
     })[0];
-  }, [documentsData?.items]);
+  }, [signedQuery.data?.items, expiredQuery.data?.items]);
 
-  const currentRent = lease.monthlyRent;
-  const adjustmentValue = adjustments[mode];
+  const effectiveSource = sourceAgreement ?? lease;
+  const defaultDates = useMemo(() => defaultRenewalDates(effectiveSource), [effectiveSource]);
+  const startDate = startDateOverride ?? defaultDates.start;
+  const endDate = endDateOverride ?? defaultDates.end;
+
+  const currentRent = sourceAgreement?.monthlyRent ?? lease.monthlyRent;
+  const adjustmentValue =
+    mode === "custom" ? (adjustments.custom ?? String(currentRent)) : adjustments[mode];
   const newRent = calculateNewRent(currentRent, mode, adjustmentValue);
   const months = termMonthsBetween(startDate, endDate);
-  const totalTermValue = newRent === null ? null : roundCurrency(newRent * months);
+  const rawTotal = newRent === null ? null : roundCurrency(newRent * months);
+  const totalTermValue = rawTotal !== null && Number.isFinite(rawTotal) ? rawTotal : null;
 
   const currentStepIndex = STEPS.findIndex((item) => item.step === step);
   const adjustmentSummary =
@@ -227,7 +243,7 @@ function LeaseRenewalWizard({ lease, onClose, onRenewed }: LeaseRenewalWizardPro
 
   const submitRenewal = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (newRent === null || !sourceAgreement) return;
+    if (step !== 3 || renewing || newRent === null || !sourceAgreement) return;
     const termError = validateTerm(startDate, endDate);
     if (termError) {
       setSubmitError(termError);
@@ -238,7 +254,6 @@ function LeaseRenewalWizard({ lease, onClose, onRenewed }: LeaseRenewalWizardPro
       startDateUtc: fromDateInput(startDate),
       endDateUtc: fromDateInput(endDate),
       monthlyRent: newRent,
-      ...(lease.securityDeposit !== undefined ? { securityDeposit: lease.securityDeposit } : {}),
     };
     try {
       const renewed = await renewDocument({ id: sourceAgreement.id, body }).unwrap();
@@ -308,7 +323,8 @@ function LeaseRenewalWizard({ lease, onClose, onRenewed }: LeaseRenewalWizardPro
                     Current term
                   </p>
                   <p className="mt-1 text-ink">
-                    {formatUtcDate(lease.startDateUtc)} - {formatUtcDate(lease.endDateUtc)}
+                    {formatUtcDate(effectiveSource.startDateUtc)} -{" "}
+                    {formatUtcDate(effectiveSource.endDateUtc)}
                   </p>
                 </div>
                 <div>
@@ -329,7 +345,7 @@ function LeaseRenewalWizard({ lease, onClose, onRenewed }: LeaseRenewalWizardPro
                   type="date"
                   value={startDate}
                   onChange={(event) => {
-                    setStartDate(event.target.value);
+                    setStartDateOverride(event.target.value);
                     setError("");
                   }}
                   required
@@ -344,7 +360,7 @@ function LeaseRenewalWizard({ lease, onClose, onRenewed }: LeaseRenewalWizardPro
                   type="date"
                   value={endDate}
                   onChange={(event) => {
-                    setEndDate(event.target.value);
+                    setEndDateOverride(event.target.value);
                     setError("");
                   }}
                   required

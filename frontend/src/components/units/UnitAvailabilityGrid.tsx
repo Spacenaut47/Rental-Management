@@ -93,7 +93,7 @@ export default function UnitAvailabilityGrid({
 
   return (
     <section aria-label="Unit availability grid" aria-busy={isLoading || undefined}>
-      {isLoading && units.length === 0 ? (
+      {isLoading ? (
         <div role="status">
           <span className="sr-only">Loading unit availability.</span>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -179,7 +179,7 @@ export default function UnitAvailabilityGrid({
                             {editable ? (
                               <button
                                 type="button"
-                                aria-label={`Edit unit ${unit.unitNumber}`}
+                                aria-label={`Edit Unit #${unit.id} - ${unit.unitNumber}`}
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   openEditor();

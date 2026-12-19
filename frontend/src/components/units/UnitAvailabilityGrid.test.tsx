@@ -160,7 +160,7 @@ describe("UnitAvailabilityGrid", () => {
     const { user } = renderGrid({ canEdit: true, onEdit });
 
     const occupied = screen.getByRole("article", { name: "Unit 1 - 2A, Occupied" });
-    await user.click(within(occupied).getByRole("button", { name: "Edit unit 2A" }));
+    await user.click(within(occupied).getByRole("button", { name: "Edit Unit #1 - 2A" }));
     expect(onEdit).toHaveBeenCalledTimes(1);
     expect(onEdit).toHaveBeenLastCalledWith(expect.objectContaining({ id: 1 }));
 
@@ -174,7 +174,7 @@ describe("UnitAvailabilityGrid", () => {
     const { user } = renderGrid({ canEdit: false, onEdit });
 
     const occupied = screen.getByRole("article", { name: "Unit 1 - 2A, Occupied" });
-    expect(within(occupied).queryByRole("button", { name: /Edit unit/ })).not.toBeInTheDocument();
+    expect(within(occupied).queryByRole("button", { name: /Edit Unit/ })).not.toBeInTheDocument();
     await user.click(occupied);
     expect(onEdit).not.toHaveBeenCalled();
   });
@@ -216,5 +216,10 @@ describe("UnitAvailabilityGrid", () => {
     expect(screen.getByText("Add a property unit to see it here.")).toBeInTheDocument();
     await third.user.click(screen.getByRole("button", { name: "Add your first unit" }));
     expect(onAdd).toHaveBeenCalledTimes(1);
+    third.unmount();
+
+    renderGrid({ isLoading: true });
+    expect(screen.getByText("Loading unit availability.")).toBeInTheDocument();
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
   });
 });

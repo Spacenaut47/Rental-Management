@@ -75,9 +75,12 @@ function stubDocumentsApi(agreements: LeaseAgreement[], options: { failList?: bo
     if (parsed.pathname === "/api/documents" && method === "GET") {
       if (options.failList) return json({ message: "Documents unavailable." }, 500);
       const leaseId = parsed.searchParams.get("leaseId");
-      const filtered = leaseId
-        ? agreements.filter((agreement) => String(agreement.leaseId) === leaseId)
-        : agreements;
+      const status = parsed.searchParams.get("status");
+      const filtered = agreements.filter(
+        (agreement) =>
+          (!leaseId || String(agreement.leaseId) === leaseId) &&
+          (!status || agreement.status === status),
+      );
       return json(paged(filtered));
     }
 
@@ -131,8 +134,8 @@ describe("LeaseRenewalDrawer", () => {
 
     expect(within(dialog).getByText("$1,200.00")).toBeInTheDocument();
     expect(within(dialog).getByText("$1,320.00")).toBeInTheDocument();
-    expect(within(dialog).getByText("$15,840.00")).toBeInTheDocument();
-    expect(within(dialog).getByText("12 months")).toBeInTheDocument();
+    expect(within(dialog).getByText("$15,800.40")).toBeInTheDocument();
+    expect(within(dialog).getByText("12.0 months")).toBeInTheDocument();
     expect(within(dialog).getByText(/10% increase from \$1,200\.00/)).toBeInTheDocument();
   });
 
@@ -155,7 +158,7 @@ describe("LeaseRenewalDrawer", () => {
     await user.clear(flatInput);
     await user.type(flatInput, "150");
     expect(within(dialog).getByText("$1,350.00")).toBeInTheDocument();
-    expect(within(dialog).getByText("$16,200.00")).toBeInTheDocument();
+    expect(within(dialog).getByText("$16,159.50")).toBeInTheDocument();
     expect(
       within(dialog).getByText(/\$150\.00 flat increase from \$1,200\.00/),
     ).toBeInTheDocument();
@@ -166,7 +169,7 @@ describe("LeaseRenewalDrawer", () => {
     await user.clear(customInput);
     await user.type(customInput, "1500");
     expect(within(dialog).getByText("$1,500.00")).toBeInTheDocument();
-    expect(within(dialog).getByText("$18,000.00")).toBeInTheDocument();
+    expect(within(dialog).getByText("$17,955.00")).toBeInTheDocument();
     expect(within(dialog).getByText(/Custom rent set from \$1,200\.00/)).toBeInTheDocument();
   });
 
@@ -204,7 +207,7 @@ describe("LeaseRenewalDrawer", () => {
     await user.click(within(dialog).getByRole("button", { name: /Next: Review & Confirm/ }));
     expect(within(dialog).getByRole("heading", { name: "Review & Confirm" })).toBeInTheDocument();
     expect(within(dialog).getByText("$1,260.00")).toBeInTheDocument();
-    expect(within(dialog).getByText("$15,120.00")).toBeInTheDocument();
+    expect(within(dialog).getByText("$15,082.20")).toBeInTheDocument();
   });
 
   it("reviews and submits the renewal using the agreement renewal endpoint", async () => {
@@ -229,7 +232,7 @@ describe("LeaseRenewalDrawer", () => {
     ).toBeInTheDocument();
     expect(within(dialog).getByText("Lease #7 renewal")).toBeInTheDocument();
     expect(within(dialog).getByText("$1,320.00")).toBeInTheDocument();
-    expect(within(dialog).getByText("$15,840.00")).toBeInTheDocument();
+    expect(within(dialog).getByText("$15,800.40")).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: "Confirm Renewal" }));
 
@@ -242,7 +245,6 @@ describe("LeaseRenewalDrawer", () => {
       startDateUtc: "2026-12-31T00:00:00.000Z",
       endDateUtc: "2027-12-30T00:00:00.000Z",
       monthlyRent: 1320,
-      securityDeposit: 600,
     });
   });
 
@@ -296,5 +298,61 @@ describe("LeaseRenewalDrawer", () => {
     );
     expect(container).toBeEmptyDOMElement();
     expect(screen.queryByRole("dialog", { name: "Renew Lease" })).not.toBeInTheDocument();
+  });
+
+  it("defaults dates and rent from the resolved agreement and uses end-exclusive months", async () => {
+    const newerSigned: LeaseAgreement = {
+      ...signedAgreement,
+      id: 9,
+      version: 2,
+      startDateUtc: "2027-01-01T00:00:00Z",
+      endDateUtc: "2027-02-01T00:00:00Z",
+      monthlyRent: 1400,
+      createdAtUtc: "2026-12-01T00:00:00Z",
+    };
+    stubDocumentsApi([newerSigned]);
+    const { user } = renderWithProviders(
+      <LeaseRenewalDrawer open lease={lease} onClose={vi.fn()} />,
+      { auth: authState("Admin") },
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Renew Lease" });
+    await waitFor(() =>
+      expect(within(dialog).getByLabelText("Next term start date")).toHaveValue("2027-02-01"),
+    );
+    expect(within(dialog).getByLabelText("Next term end date")).toHaveValue("2027-03-04");
+
+    await user.clear(within(dialog).getByLabelText("Next term start date"));
+    await user.type(within(dialog).getByLabelText("Next term start date"), "2026-01-01");
+    await user.clear(within(dialog).getByLabelText("Next term end date"));
+    await user.type(within(dialog).getByLabelText("Next term end date"), "2026-02-01");
+    await user.click(within(dialog).getByRole("button", { name: /Next: Rent Adjustment/ }));
+
+    expect(within(dialog).getByText("1 months")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("$1,400.00").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("blocks overflowing rent adjustments and premature Enter submission on step 2", async () => {
+    const calls = stubDocumentsApi([signedAgreement]);
+    const { user } = renderWithProviders(
+      <LeaseRenewalDrawer open lease={lease} onClose={vi.fn()} />,
+      { auth: authState("Admin") },
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Renew Lease" });
+    await user.click(within(dialog).getByRole("button", { name: /Next: Rent Adjustment/ }));
+    const percentInput = within(dialog).getByLabelText("Increase percentage");
+    await user.clear(percentInput);
+    await user.type(percentInput, "1e307");
+
+    await user.click(within(dialog).getByRole("button", { name: /Next: Review & Confirm/ }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Enter a valid rent adjustment amount.",
+    );
+
+    await user.clear(percentInput);
+    await user.type(percentInput, "5{Enter}");
+    expect(within(dialog).getByRole("heading", { name: "Rent Adjustment" })).toBeInTheDocument();
+    expect(calls.some((call) => call.url.endsWith("/renew"))).toBe(false);
   });
 });

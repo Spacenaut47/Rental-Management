@@ -93,7 +93,7 @@ describe("UnitsPage availability grid", () => {
       "/leases?edit=1",
     );
 
-    await user.click(within(occupied).getByRole("button", { name: "Edit unit 2A" }));
+    await user.click(within(occupied).getByRole("button", { name: "Edit Unit #1 - 2A" }));
     expect(await screen.findByRole("dialog", { name: "Edit unit" })).toBeInTheDocument();
 
     unmount();
@@ -129,5 +129,56 @@ describe("UnitsPage availability grid", () => {
       getItem.mockRestore();
       setItem.mockRestore();
     }
+  });
+
+  it("surfaces maintenance query errors in grid view and retries them", async () => {
+    let failMaintenance = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const url = new URL(raw, "http://localhost");
+        const json = (body: unknown, status = 200) =>
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { "Content-Type": "application/json" },
+          });
+        if (url.pathname === "/api/properties") return json(paged([property]));
+        if (url.pathname === "/api/units") return json(paged([{ ...unit, isOccupied: false }]));
+        if (url.pathname === "/api/leases") return json(paged([]));
+        if (url.pathname === "/api/tenants") return json(paged([tenant]));
+        if (url.pathname === "/api/maintenance") {
+          if (failMaintenance) return json({ message: "Maintenance error" }, 500);
+          return json(
+            paged([
+              {
+                id: 9,
+                propertyId: 1,
+                unitId: 1,
+                title: "Leak",
+                priority: 2,
+                status: 1,
+                createdAtUtc: "2026-01-01T00:00:00Z",
+              },
+            ]),
+          );
+        }
+        return json({ message: "Not found" }, 404);
+      }),
+    );
+
+    const { user } = renderWithProviders(<UnitsPage />, { auth: authState("Admin") });
+    await screen.findByRole("table", { name: "Units" });
+    await user.click(screen.getByRole("radio", { name: "Grid" }));
+
+    expect(await screen.findByText("Failed to load unit availability status.")).toBeInTheDocument();
+    failMaintenance = false;
+    await user.click(screen.getByRole("button", { name: "Retry loading" }));
+
+    const maintenanceCard = await screen.findByRole("article", {
+      name: "Unit 1 - 2A, Maintenance",
+    });
+    expect(within(maintenanceCard).getByText("Maintenance")).toBeInTheDocument();
   });
 });
