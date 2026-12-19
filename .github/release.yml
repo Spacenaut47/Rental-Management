@@ -11,9 +11,17 @@ changelog:
     - title: Features
       labels:
         - enhancement
+        - feature
+        - ux
     - title: Bug Fixes
       labels:
         - bug
+    - title: Security
+      labels:
+        - security
+    - title: CI & Tooling
+      labels:
+        - area: ci
     - title: Documentation
       labels:
         - documentation
