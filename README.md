@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/Spacenaut47/Rental-Management/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Spacenaut47/Rental-Management/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
 [![CodeQL](https://github.com/Spacenaut47/Rental-Management/actions/workflows/codeql.yml/badge.svg?branch=main&event=push)](https://github.com/Spacenaut47/Rental-Management/actions/workflows/codeql.yml?query=branch%3Amain+event%3Apush)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=Spacenaut47_Rental-Management&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=Spacenaut47_Rental-Management)
 [![Release](https://img.shields.io/github/v/release/Spacenaut47/Rental-Management?sort=semver)](https://github.com/Spacenaut47/Rental-Management/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Netlify](https://img.shields.io/badge/deployed-Netlify-00C7B7?logo=netlify&logoColor=white)](https://rental-management-frontend.netlify.app)
@@ -92,6 +93,7 @@ Audit logging is included for important actions, and data is validated both on t
 | [Preview cleanup](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/preview-cleanup.yml)     | Pull request closed                           | Removes the closed pull request's preview deploys from the preview site.                                                                                                                                                                                        |
 | [Dependabot auto-merge](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/dependabot-auto-merge.yml) | Dependabot PRs to `main`              | Automatically enables squash auto-merge for minor and patch Dependabot updates once `CI gate` passes, skipping PRs labeled `do-not-auto-merge`.                                                                                                                |
 | [CodeQL](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/codeql.yml)                       | Push and pull requests to `main`, weekly      | Static analysis for GitHub Actions, C#, and JavaScript/TypeScript.                                                                                                                                                                                              |
+| [SonarCloud](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/sonarcloud.yml)               | Push and pull requests to `main`, manual      | Runs SonarCloud analysis (`dotnet-sonarscanner`) across C# and TypeScript, ingesting backend XML and frontend LCOV coverage reports (skips cleanly if `SONAR_TOKEN` is unset).                                                                                   |
 | [Dependency review](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/dependency-review.yml) | Pull requests to `main`                       | Fails on high-severity dependency changes and comments on failures.                                                                                                                                                                                             |
 | [Labeler](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/labeler.yml)                     | Pull requests                                 | Applies labels based on changed files using `.github/labeler.yml`.                                                                                                                                                                                              |
 | [Cleanup images](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/cleanup-images.yml)       | Weekly, manual                                | Prunes old `sha-*` container versions from GHCR while keeping `latest`, `v*`, and the 10 newest builds.                                                                                                                                                         |
@@ -134,8 +136,9 @@ the deployment and release checklists.
 - **.github/**  
   Contains agent guidelines (`AGENTS.md`), code ownership (`CODEOWNERS`),
   Dependabot and labeler configuration, issue and pull request templates,
-  community policies, and CI, dependency-review, CodeQL, pull-request, and
-  release workflows in `workflows/`.
+  community policies, and CI, dependency-review, CodeQL, SonarCloud,
+  pull-request, and release workflows in `workflows/` (paired with
+  `.coderabbit.yaml` and `sonar-project.properties` at the repo root).
 
 ## Prerequisites
 
@@ -154,8 +157,8 @@ Compose, `app.db` and `logs.db` persist in separate named volumes
 - **Authentication & Authorization**  
   Login, invitation-based tenant onboarding, single-use password reset links, JWT tokens, password hashing, and role-based access policies. Public registration is disabled.
 
-- **Properties & Units**  
-  Create and manage properties and units, with relationships between them.
+- **Properties, Units & 360° Hubs**  
+  Create and manage properties and units, with dedicated **Property 360 (`/properties/:id`)** and **Tenant 360 (`/tenants/:id`)** detail pages uniting units, active leases, payment ledger, maintenance history, and documents in URL-synced tabs.
 
 - **Tenants**  
   Manage tenant records and search by name or email. Tenants gain portal access only by accepting a staff invitation.
@@ -179,7 +182,7 @@ Compose, `app.db` and `logs.db` persist in separate named volumes
   Admins can view audit trails of actions performed in the system.
 
 - **Frontend UI**  
-  Responsive design with Tailwind CSS 4 and `shadcn/ui` (Radix primitives), Light/Dark/System theme switching, collapsible sidebar navigation, route breadcrumbs, deterministic auto-generated local SVG avatars (geometric and initials styles), protected routes, and role-based gating of components. The 6 core CRUD pages (`Properties`, `Tenants`, `Units`, `Leases`, `Payments`, `Maintenance`) use interactive `DataTable`s (`@tanstack/react-table`) with sortable columns, row selection, loading skeletons, and persisted comfortable/compact row density, paired with inline `FilterBar`s (250ms debounced search and active filter chips), slide-over `FormSheet` create/edit drawers, and Radix `AlertDialog` delete confirmations (`AdminAuditPage` retains its filter dialog). Subtle CSS animations (route/dashboard entrances, drawer/modal and toast motion, KPI count transitions) respect `prefers-reduced-motion`, and the navbar shows a live IST clock.
+  Responsive design with Tailwind CSS 4 and `shadcn/ui` (Radix primitives), Light/Dark/System theme switching, collapsible sidebar navigation, route breadcrumbs, deterministic auto-generated local geometric SVG avatars, protected routes, and role-based gating of components. Unauthenticated visitors get a stark monochrome industrial auth experience alongside a public **Editorial Architectural Overview Deck (`/overview`)**. Inside the workspace, the **Bento Dashboard** renders interactive Recharts charts (6M/12M grouped rent collection, 30-day daily revenue velocity, maintenance breakdown) and a SQL-bounded Action Needed inbox, while the 6 core CRUD pages (`Properties`, `Tenants`, `Units`, `Leases`, `Payments`, `Maintenance`) use interactive `DataTable`s (`@tanstack/react-table`) with sortable columns, row selection, loading skeletons, and persisted comfortable/compact row density, paired with inline `FilterBar`s (250ms debounced search and active filter chips), slide-over `FormSheet` create/edit drawers, and Radix `AlertDialog` delete confirmations (`AdminAuditPage` retains its filter dialog). Subtle CSS animations respect `prefers-reduced-motion`, and the navbar features a live IST world-clock popover (`Asia/Kolkata`, `UTC`, `London`, `New York`, `12h`/`24h` toggle, and one-click `Copy UTC`).
 
 - **List state and bulk actions**: Filters, sorting, and pagination are stored in the URL. Rows support selection, bulk delete/status changes, and inline lease activation.
 - **Global search**: The command palette searches sections and records, then deep-links to the matching editor.

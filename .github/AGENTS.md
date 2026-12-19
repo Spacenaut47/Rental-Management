@@ -40,6 +40,9 @@ user's request first, preserve unrelated work, and keep each change focused.
   `do-not-auto-merge`).
 - `.github/workflows/labeler.yml` and `.github/labeler.yml` — automatic
   pull-request labels based on changed paths.
+- `.github/workflows/sonarcloud.yml`, `sonar-project.properties`, and
+  `.coderabbit.yaml` — SonarCloud C#/TypeScript quality-gate & coverage
+  analysis and CodeRabbit PR review configuration.
 - `.github/workflows/release.yml` — reuses the successful CI run for a release
   tag, promotes its image digests, deploys Netlify and Railway, and creates the
   GitHub Release.
@@ -85,6 +88,8 @@ user's request first, preserve unrelated work, and keep each change focused.
   drawers, Radix `AlertDialog` delete confirmations, `shadcn/ui` primitives
   (`frontend/src/components/ui/`), Light/Dark/System theme tokens, and
   newest-first defaults (`AdminAuditPage` retains its filter modal + list).
+  Detail hubs (`/properties/:id`, `/tenants/:id`), the Recharts bento
+  `Dashboard`, and the public `/overview` deck complement those list views.
 - Repository line endings are standardized to LF via `.gitattributes` and
   `.editorconfig`.
 - Reuse nearby components, validators, helpers, and naming conventions. Avoid

@@ -44,11 +44,11 @@ setup, security, and cleanup.
 
 ## Layout
 
-- `src/components/ui` — `shadcn/ui` primitives, `DataTable` (`@tanstack/react-table`), `FilterBar`, `FormSheet`, `ConfirmDialog` (`AlertDialog`), and `UserAvatar`
-- `src/components/layout` — `Navbar`, collapsible `Sidebar`, `AppBreadcrumbs`, `ThemeSwitcher`, and `CommandPalette`
-- `src/features/auth` — auth state, login, invitation acceptance, password recovery, route and role guards
+- `src/components/ui` — `shadcn/ui` primitives, `DataTable` (`@tanstack/react-table`), `FilterBar`, `FormSheet`, `ConfirmDialog` (`AlertDialog`), `StatCard`, `chart.tsx` (Recharts wrapper), and `UserAvatar`
+- `src/components/layout` — `Navbar`, collapsible `Sidebar`, `AppBreadcrumbs`, `AuthShell`, `SiteClock` (live world-clock popover), `ThemeSwitcher`, and `CommandPalette`
+- `src/features/auth` — auth state, stark monochrome industrial login, invitation acceptance, password recovery, route and role guards
 - `src/hooks` — `useListState`, `useSelection`, `useTheme`, `useSidebarCollapsed`, `useAvatarStyle`, and download/deep-link helpers
-- `src/pages` — feature screens for properties, tenants, units, leases, payments, maintenance, audit, the tenant portal, invitations, and documents (lease agreements)
+- `src/pages` — Bento `Dashboard`, public `/overview` product deck (`OverviewPage`), 360° hubs (`PropertyDetailPage`, `TenantDetailPage`), feature screens for properties, tenants, units, leases, payments, maintenance, audit, the tenant portal, invitations, and documents (lease agreements)
 - `src/services` — RTK Query base client backed by Axios (`httpClient.ts`) and domain endpoints
 - `src/lib` — storage, role normalization, error parsing, deterministic local SVG avatar generator, constants
 - `src/test` — Vitest setup and render helpers
