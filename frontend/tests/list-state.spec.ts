@@ -19,9 +19,9 @@ test.describe("URL-synced list state", () => {
     await uiLogin(page);
     await page.goto("/properties");
     await page.getByRole("searchbox", { name: "Search" }).fill(name);
+    await expect(page).toHaveURL(/search=/);
     await page.getByRole("button", { name: "Name" }).click();
 
-    await expect(page).toHaveURL(/search=/);
     await expect(page).toHaveURL(/sortBy=name/);
     await expect(page).toHaveURL(/sortDir=asc/);
     await expect(page.getByRole("button", { name: `Edit property ${name}` })).toBeVisible();
