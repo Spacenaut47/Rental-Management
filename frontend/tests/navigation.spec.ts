@@ -80,6 +80,7 @@ test.describe("Navigation and shell", () => {
 
     await page.goto("/maintenance");
     await expect(page).toHaveURL(/\/tenant$/);
+    await page.getByRole("button", { name: "New request" }).click();
     await expect(page.getByRole("button", { name: "Submit request" })).toBeVisible();
   });
 

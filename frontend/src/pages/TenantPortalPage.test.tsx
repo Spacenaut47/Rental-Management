@@ -196,7 +196,47 @@ describe("TenantPortalPage", () => {
       "aria-current",
       "step",
     );
-    expect(within(resolved).getAllByText("Mar 14, 2026").length).toBeGreaterThanOrEqual(2);
+    expect(within(resolved).getByText("Completed")).toBeInTheDocument();
+    expect(within(resolved).getByText("Mar 14, 2026")).toBeInTheDocument();
+  });
+
+  it("marks closed maintenance requests as a terminal closed state", async () => {
+    stubPortal({
+      "/api/tenant-portal/maintenance": pagedOf([{ ...maintenance, status: 5 }]),
+    });
+    renderPage();
+
+    const progress = await screen.findByRole("list", { name: "Progress for Leaking tap" });
+    expect(within(progress).getByText("Closed").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    // Status badge and stepper label both show the closed state.
+    expect(screen.getAllByText("Closed").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText("Resolved")).not.toBeInTheDocument();
+  });
+
+  it("marks void agreements as destructive", async () => {
+    stubPortal({
+      "/api/tenant-portal/agreements": pagedOf([{ ...pendingAgreement, status: "Void" }]),
+    });
+    renderPage();
+
+    const badge = await screen.findByText("Void");
+    expect(badge).toHaveClass("text-danger-dark");
+  });
+
+  it("sums balances across multiple active leases in the hero", async () => {
+    stubPortal({
+      "/api/tenant-portal/leases": [lease, { ...lease, id: 8, unitId: 12, unitNumber: "2B" }],
+      "/api/tenant-portal/rent-summary": [
+        rentSummary,
+        { ...rentSummary, leaseId: 8, unitNumber: "2B", balanceDue: 250 },
+      ],
+    });
+    renderPage();
+
+    expect(await screen.findByText("$750.00")).toBeInTheDocument();
   });
 
   it("saves contact details and submits a maintenance request from the sheet", async () => {

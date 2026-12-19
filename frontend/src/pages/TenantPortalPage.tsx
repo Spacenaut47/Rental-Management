@@ -58,6 +58,7 @@ import PaginationControls from "./PaginationControls";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const maintenanceSteps = ["Submitted", "In progress", "Resolved"] as const;
+const closedMaintenanceSteps = ["Submitted", "In progress", "Closed"] as const;
 
 function maintenanceStepIndex(status: number): number {
   if (status >= 4) return 2;
@@ -66,6 +67,7 @@ function maintenanceStepIndex(status: number): number {
 }
 
 function maintenanceBadgeVariant(status: number): "success" | "warning" | "secondary" {
+  if (status === 5) return "secondary";
   if (status >= 4) return "success";
   if (status >= 2) return "warning";
   return "secondary";
@@ -76,7 +78,7 @@ function agreementBadgeVariant(
 ): "success" | "warning" | "destructive" | "secondary" {
   if (status === "Signed") return "success";
   if (status === "PendingSignature") return "warning";
-  if (status === "Voided") return "destructive";
+  if (status === "Void" || status === "Voided") return "destructive";
   return "secondary";
 }
 
@@ -89,17 +91,26 @@ function leaseCountdownLabel(endDateUtc: string): string {
   return `${days} day${days === 1 ? "" : "s"} remaining in your lease`;
 }
 
+function maintenanceStepTimestamp(
+  request: TenantMaintenance,
+  index: number,
+  current: number,
+): string {
+  if (index === 0) return formatUtcDate(request.createdAtUtc, "Unavailable");
+  if (index > current) return "Pending";
+  if (index < current) return "Completed";
+  if (request.updatedAtUtc) return formatUtcDate(request.updatedAtUtc, "Unavailable");
+  if (index === 1) return "In progress";
+  return "Completed";
+}
+
 function MaintenanceProgress({ request }: { request: TenantMaintenance }) {
   const current = maintenanceStepIndex(request.status);
-  const stepDates = [
-    request.createdAtUtc,
-    current >= 1 ? (request.updatedAtUtc ?? null) : null,
-    current >= 2 ? (request.updatedAtUtc ?? null) : null,
-  ];
+  const steps = request.status === 5 ? closedMaintenanceSteps : maintenanceSteps;
 
   return (
     <ol className="mt-4 grid grid-cols-3 gap-2" aria-label={`Progress for ${request.title}`}>
-      {maintenanceSteps.map((step, index) => {
+      {steps.map((step, index) => {
         const complete = index < current;
         const isCurrent = index === current;
         return (
@@ -119,7 +130,7 @@ function MaintenanceProgress({ request }: { request: TenantMaintenance }) {
                   <span aria-hidden="true">{index + 1}</span>
                 )}
               </span>
-              {index < maintenanceSteps.length - 1 ? (
+              {index < steps.length - 1 ? (
                 <span
                   aria-hidden="true"
                   className={cn("h-0.5 w-full rounded-full", complete ? "bg-brand" : "bg-line")}
@@ -135,7 +146,7 @@ function MaintenanceProgress({ request }: { request: TenantMaintenance }) {
               {step}
             </p>
             <p className="truncate text-[11px] text-muted">
-              {stepDates[index] ? formatUtcDate(stepDates[index], "Unavailable") : "Pending"}
+              {maintenanceStepTimestamp(request, index, current)}
             </p>
           </li>
         );
@@ -172,7 +183,7 @@ export default function TenantPortalPage() {
 
   const [agreementDialogOpen, setAgreementDialogOpen] = useState(false);
   const [selectedAgreementId, setSelectedAgreementId] = useState<number | null>(null);
-  const [signerName, setSignerName] = useState("");
+  const [signerNameEdit, setSignerNameEdit] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const [agreementNotice, setAgreementNotice] = useState<string | null>(null);
   const [agreementPdfError, setAgreementPdfError] = useState<string | null>(null);
@@ -203,7 +214,9 @@ export default function TenantPortalPage() {
       ),
     [rent.data],
   );
-  const amountDue = activeRentSummary?.isComplete ? activeRentSummary.balanceDue : totalBalanceDue;
+  // Sum every lease so the hero matches multi-lease tenants.
+  const amountDue = totalBalanceDue;
+  const balanceIncomplete = Boolean(activeRentSummary && !activeRentSummary.isComplete);
   const nextCharge = useMemo(() => {
     const charges = activeRentSummary?.charges ?? [];
     return charges
@@ -223,7 +236,13 @@ export default function TenantPortalPage() {
   const selectedAgreement =
     selectedAgreementId !== null
       ? (agreements.data?.items ?? []).find((agreement) => agreement.id === selectedAgreementId)
-      : undefined;
+      : agreementDialogOpen
+        ? heroAgreement
+        : undefined;
+  const profileName = profile.data
+    ? `${profile.data.firstName} ${profile.data.lastName}`.trim()
+    : "";
+  const signerName = signerNameEdit ?? profileName;
 
   const phone = phoneEdit ?? profile.data?.phone ?? "";
   const unitId = unitEdit || (activeLease ? String(activeLease.unitId) : "");
@@ -253,8 +272,10 @@ export default function TenantPortalPage() {
   const openAgreementDialog = (agreement?: LeaseAgreement) => {
     setAgreementPdfError(null);
     setSelectedAgreementId(agreement?.id ?? null);
-    setSignerName(profile.data ? `${profile.data.firstName} ${profile.data.lastName}`.trim() : "");
+    // Track the live profile name until the tenant edits it.
+    setSignerNameEdit(null);
     setConsent(false);
+    signState.reset();
     setAgreementDialogOpen(true);
   };
 
@@ -262,7 +283,8 @@ export default function TenantPortalPage() {
     setAgreementDialogOpen(open);
     if (!open) {
       setConsent(false);
-      setSignerName("");
+      setSignerNameEdit(null);
+      signState.reset();
     }
   };
 
@@ -314,6 +336,11 @@ export default function TenantPortalPage() {
     } catch {
       // Mutation state renders the error below.
     }
+  };
+
+  const handleMaintenanceOpenChange = (open: boolean) => {
+    setMaintenanceOpen(open);
+    createState.reset();
   };
 
   const submitMaintenance = async (event: React.FormEvent) => {
@@ -371,7 +398,11 @@ export default function TenantPortalPage() {
               </p>
             )}
             <div className="mt-2">
-              {amountDue > 0 ? (
+              {leases.isLoading || rent.isLoading ? (
+                <Skeleton className="h-5 w-24 sm:ml-auto" />
+              ) : balanceIncomplete ? (
+                <Badge variant="warning">Balance incomplete</Badge>
+              ) : amountDue > 0 ? (
                 <Badge variant="warning">Payment due</Badge>
               ) : activeLease ? (
                 <Badge variant="success">Paid in full</Badge>
@@ -407,7 +438,7 @@ export default function TenantPortalPage() {
             </div>
           </dl>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" onClick={() => setMaintenanceOpen(true)}>
+            <Button type="button" onClick={() => handleMaintenanceOpenChange(true)}>
               Report Issue
             </Button>
             <Button
@@ -788,7 +819,7 @@ export default function TenantPortalPage() {
             </CardTitle>
             <CardDescription>Track progress or report a new issue.</CardDescription>
           </div>
-          <Button type="button" size="sm" onClick={() => setMaintenanceOpen(true)}>
+          <Button type="button" size="sm" onClick={() => handleMaintenanceOpenChange(true)}>
             New request
           </Button>
         </CardHeader>
@@ -841,7 +872,7 @@ export default function TenantPortalPage() {
         </CardContent>
       </Card>
 
-      <Sheet open={maintenanceOpen} onOpenChange={setMaintenanceOpen}>
+      <Sheet open={maintenanceOpen} onOpenChange={handleMaintenanceOpenChange}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-md">
           <SheetHeader>
             <SheetTitle>Report a maintenance issue</SheetTitle>
@@ -930,11 +961,13 @@ export default function TenantPortalPage() {
             <DialogDescription>
               {selectedAgreement
                 ? `Version ${selectedAgreement.version} · ${agreementStatusLabel(selectedAgreement.status)}`
-                : "No agreement has been issued for your account yet."}
+                : agreements.isLoading
+                  ? "Loading your lease agreement..."
+                  : "No agreement has been issued for your account yet."}
             </DialogDescription>
           </DialogHeader>
 
-          {selectedAgreementId !== null && !selectedAgreement && agreements.isLoading ? (
+          {!selectedAgreement && agreements.isLoading ? (
             <p className="text-sm text-muted">Loading agreement...</p>
           ) : null}
 
@@ -1028,7 +1061,7 @@ export default function TenantPortalPage() {
                         id="agreement-signer-name"
                         className="field-input"
                         value={signerName}
-                        onChange={(event) => setSignerName(event.target.value)}
+                        onChange={(event) => setSignerNameEdit(event.target.value)}
                         required
                       />
                     </div>
@@ -1095,7 +1128,7 @@ export default function TenantPortalPage() {
                 )}
               </section>
             </div>
-          ) : selectedAgreementId === null ? (
+          ) : !agreements.isLoading ? (
             <div className="space-y-3">
               <p className="text-sm text-muted">
                 No lease agreement has been issued yet. Here is your current lease summary:
