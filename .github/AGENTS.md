@@ -191,6 +191,25 @@ tests. Coverage and API drift are separate checks.
 Use the narrowest checks that cover the change, then run broader checks when
 the change or a failure warrants them.
 
+### Fast iteration workflow
+
+- **Start from the issue's `Codebase Context`:** Read the listed files first
+  instead of scanning the entire repository, and batch independent file reads or
+  edits together.
+- **Skip redundant installs/restores:** Do not run `npm ci` or `dotnet restore`
+  when `frontend/node_modules` or `backend/**/obj` already exist and
+  `package-lock.json` / `Directory.Packages.props` did not change.
+- **Scope checks to what changed:** Skip backend checks (`dotnet ...`,
+  `format:dotnet`, `npm run check:api`) on frontend-only changes, and skip
+  frontend checks on backend-only changes.
+- **Iterate with targeted tests:** Run only the affected test file/class while
+  implementing, rather than running the full coverage suite after every edit:
+  - Frontend: `npx vitest run src/path/to/File.test.tsx`
+  - Backend: `dotnet test backend/tests/RentalManagement.Tests --filter "FullyQualifiedName~ClassName"`
+- **Run the full gate once before committing:** Format directly (`npm run format`
+  / `dotnet format`) and chain the final verification in one command (e.g.,
+  `npm run format && npm run lint && npm run build && npm run test:coverage`).
+
 **Do not run Playwright locally.** This includes E2E, accessibility, visual,
 headed, and UI-mode Playwright commands, and local snapshot updates. GitHub
 Actions runs these checks on pull requests; use those results and artifacts to
