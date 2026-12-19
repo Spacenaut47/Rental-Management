@@ -38,11 +38,15 @@ test.describe("Tenant portal", () => {
     );
 
     await expect(
-      page.getByRole("heading", { name: new RegExp(`${property.name}.*${unit.unitNumber}`) }),
+      page.getByRole("heading", {
+        level: 2,
+        name: new RegExp(`${property.name}.*${unit.unitNumber}`),
+      }),
     ).toBeVisible();
     await expect(page.getByText("Rent balance")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Payment history" })).toBeVisible();
 
+    await page.getByRole("button", { name: "New request" }).click();
     await page.getByLabel("Title").fill("Leaking kitchen tap");
     await page.getByLabel("Description").fill("The kitchen tap drips constantly.");
     await page.getByRole("button", { name: "Submit request" }).click();
@@ -86,6 +90,7 @@ test.describe("Tenant portal", () => {
     await expect(page.getByText("No rent balance is available for your account.")).toBeVisible();
     await expect(page.getByText("No payments have been recorded yet.")).toBeVisible();
     await expect(page.getByText("You have no maintenance requests yet.")).toBeVisible();
+    await page.getByRole("button", { name: "New request" }).click();
     await expect(
       page.getByText("A request can be submitted when you have an active lease."),
     ).toBeVisible();
@@ -127,6 +132,7 @@ test.describe("Tenant portal", () => {
       "My tenant portal",
     );
     await expect(page.getByText("Not active")).toBeVisible();
+    await page.getByRole("button", { name: "New request" }).click();
     await expect(page.getByRole("button", { name: "Submit request" })).toBeDisabled();
 
     const response = await request.post("/api/tenant-portal/maintenance", {
@@ -151,6 +157,7 @@ test.describe("Tenant portal", () => {
       },
       "My tenant portal",
     );
+    await page.getByRole("button", { name: "New request" }).click();
     await page.getByLabel("Title").fill(title);
     await page.getByLabel("Description").fill("The front door lock sticks.");
     await page.getByRole("button", { name: "Submit request" }).click();
@@ -176,9 +183,7 @@ test.describe("Tenant portal", () => {
       "My tenant portal",
     );
 
-    const history = page.locator("section", {
-      has: page.getByRole("heading", { name: "Payment history" }),
-    });
+    const history = page.getByRole("region", { name: "Payment history" });
     await expect(history.locator("tbody tr")).toHaveCount(10);
     await expect(history.getByText(/Page 1 of 2/)).toBeVisible();
 

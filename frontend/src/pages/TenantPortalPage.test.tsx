@@ -37,7 +37,15 @@ const rentSummary = {
   balanceDue: 500,
   creditBalance: 0,
   isComplete: true,
-  charges: [],
+  charges: [
+    {
+      periodStartUtc: "2026-03-01T00:00:00Z",
+      dueDateUtc: "2026-04-01T00:00:00Z",
+      amount: 1000,
+      paid: 500,
+      remaining: 500,
+    },
+  ],
 };
 
 const payment = {
@@ -61,6 +69,7 @@ const maintenance = {
   priority: 2,
   status: 1,
   createdAtUtc: "2026-03-10T00:00:00Z",
+  updatedAtUtc: null,
 };
 
 const pendingAgreement = {
@@ -80,7 +89,7 @@ const pendingAgreement = {
   monthlyRent: 1000,
   securityDeposit: 1000,
   paymentDueDay: 1,
-  termsText: "Terms",
+  termsText: "Terms of the agreement.",
   contentSha256: "abc123",
   issuedAtUtc: "2026-03-01T00:00:00Z",
   expiresAtUtc: "2026-03-31T00:00:00Z",
@@ -123,20 +132,114 @@ function renderPage() {
 describe("TenantPortalPage", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows the tenant's own profile, lease, balance, payments, and requests", async () => {
+  it("shows the rent due hero with lease, next due date, and balance", async () => {
+    stubPortal();
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Alpha · Unit 1A" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Apr 1, 2026")).toBeInTheDocument();
+    expect(screen.getByText("Payment due")).toBeInTheDocument();
+    // Hero amount and rent-balance amount both show the outstanding balance.
+    expect(screen.getAllByText("$500.00").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("button", { name: "Report Issue" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View Lease Agreement" })).toBeInTheDocument();
+  });
+
+  it("shows a paid in full badge when there is no balance due", async () => {
+    stubPortal({
+      "/api/tenant-portal/rent-summary": [{ ...rentSummary, balanceDue: 0, charges: [] }],
+    });
+    renderPage();
+
+    expect(await screen.findByText("Paid in full")).toBeInTheDocument();
+  });
+
+  it("shows the tenant's own profile, lease, payments, and requests", async () => {
     stubPortal();
     renderPage();
 
     expect(await screen.findByText("Test Tenant")).toBeInTheDocument();
-    // Lease card, agreements section, and maintenance request context.
-    expect(screen.getAllByText(/Alpha · Unit 1A/)).toHaveLength(3);
-    expect(screen.getByText("$500.00")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Alpha · Unit 1A" })).toBeInTheDocument();
     expect(screen.getByText("REF-1")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Leaking tap" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Alpha · 1A" })).toBeInTheDocument();
+    expect(screen.getByText("Bank transfer")).toBeInTheDocument();
+    expect(screen.getAllByText("Paid").length).toBeGreaterThanOrEqual(2);
   });
 
-  it("saves contact details and submits a maintenance request", async () => {
+  it("renders the maintenance progress stepper for each status", async () => {
+    stubPortal({
+      "/api/tenant-portal/maintenance": pagedOf([
+        maintenance,
+        { ...maintenance, id: 5, title: "Heater", status: 2, updatedAtUtc: "2026-03-12T00:00:00Z" },
+        { ...maintenance, id: 6, title: "Window", status: 4, updatedAtUtc: "2026-03-14T00:00:00Z" },
+      ]),
+    });
+    renderPage();
+
+    const openProgress = await screen.findByRole("list", { name: "Progress for Leaking tap" });
+    expect(within(openProgress).getByText("Submitted").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+
+    const inProgress = screen.getByRole("list", { name: "Progress for Heater" });
+    expect(within(inProgress).getByText("In progress").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    expect(within(inProgress).getByText("Mar 12, 2026")).toBeInTheDocument();
+
+    const resolved = screen.getByRole("list", { name: "Progress for Window" });
+    expect(within(resolved).getByText("Resolved").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    expect(within(resolved).getByText("Completed")).toBeInTheDocument();
+    expect(within(resolved).getByText("Mar 14, 2026")).toBeInTheDocument();
+  });
+
+  it("marks closed maintenance requests as a terminal closed state", async () => {
+    stubPortal({
+      "/api/tenant-portal/maintenance": pagedOf([{ ...maintenance, status: 5 }]),
+    });
+    renderPage();
+
+    const progress = await screen.findByRole("list", { name: "Progress for Leaking tap" });
+    expect(within(progress).getByText("Closed").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    // Status badge and stepper label both show the closed state.
+    expect(screen.getAllByText("Closed").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText("Resolved")).not.toBeInTheDocument();
+  });
+
+  it("marks void agreements as destructive", async () => {
+    stubPortal({
+      "/api/tenant-portal/agreements": pagedOf([{ ...pendingAgreement, status: "Void" }]),
+    });
+    renderPage();
+
+    const badge = await screen.findByText("Void");
+    expect(badge).toHaveClass("text-danger-dark");
+  });
+
+  it("sums balances across multiple active leases in the hero", async () => {
+    stubPortal({
+      "/api/tenant-portal/leases": [lease, { ...lease, id: 8, unitId: 12, unitNumber: "2B" }],
+      "/api/tenant-portal/rent-summary": [
+        rentSummary,
+        { ...rentSummary, leaseId: 8, unitNumber: "2B", balanceDue: 250 },
+      ],
+    });
+    renderPage();
+
+    expect(await screen.findByText("$750.00")).toBeInTheDocument();
+  });
+
+  it("saves contact details and submits a maintenance request from the sheet", async () => {
     stubPortal();
     const { user } = renderPage();
 
@@ -148,6 +251,7 @@ describe("TenantPortalPage", () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent("Contact details saved.");
 
+    await user.click(screen.getByRole("button", { name: "New request" }));
     await user.type(screen.getByLabelText("Title"), "Broken heater");
     await user.type(screen.getByLabelText("Description"), "No heat in the bedroom.");
     await user.click(screen.getByRole("button", { name: "Submit request" }));
@@ -155,6 +259,7 @@ describe("TenantPortalPage", () => {
     await waitFor(() =>
       expect(screen.getByText("Maintenance request submitted.")).toBeInTheDocument(),
     );
+    expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
   });
 
   it("shows empty states when there is nothing to display", async () => {
@@ -165,7 +270,7 @@ describe("TenantPortalPage", () => {
       "/api/tenant-portal/maintenance": pagedOf([]),
       "/api/tenant-portal/agreements": pagedOf([]),
     });
-    renderPage();
+    const { user } = renderPage();
 
     expect(
       await screen.findByText("No lease is currently linked to your account."),
@@ -173,6 +278,8 @@ describe("TenantPortalPage", () => {
     expect(screen.getByText("No payments have been recorded yet.")).toBeInTheDocument();
     expect(screen.getByText("You have no maintenance requests yet.")).toBeInTheDocument();
     expect(screen.getByText("No rent balance is available for your account.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "New request" }));
     expect(
       screen.getByText("A request can be submitted when you have an active lease."),
     ).toBeInTheDocument();
@@ -193,23 +300,70 @@ describe("TenantPortalPage", () => {
     expect(within(dialog).getByRole("button", { name: "Print Receipt" })).toBeInTheDocument();
   });
 
-  it("lets the tenant review and sign a pending agreement", async () => {
+  it("lets the tenant review and sign a pending agreement in the signing dialog", async () => {
     stubPortal();
     const { user } = renderPage();
 
     expect(await screen.findByText("Pending signature")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sign agreement 9" }));
 
+    const dialog = await screen.findByRole("dialog", { name: "Lease agreement · Unit 1A" });
+    expect(within(dialog).getByText("Terms of the agreement.")).toBeInTheDocument();
+    // Monthly rent and security deposit share the same amount.
+    expect(within(dialog).getAllByText("$1,000.00").length).toBeGreaterThanOrEqual(2);
+
     // Signer name is prefilled from the profile.
-    expect(screen.getByLabelText("Type your full name to sign")).toHaveValue("Test Tenant");
-    const signButton = screen.getByRole("button", { name: "Sign electronically" });
+    expect(within(dialog).getByLabelText("Type your full name to sign")).toHaveValue("Test Tenant");
+    const signButton = within(dialog).getByRole("button", { name: "Sign electronically" });
     expect(signButton).toBeDisabled();
 
-    await user.click(screen.getByRole("checkbox"));
+    await user.click(within(dialog).getByRole("checkbox"));
     expect(signButton).toBeEnabled();
     await user.click(signButton);
 
     expect(await screen.findByText(/Agreement signed\. Thank you/)).toBeInTheDocument();
+  });
+
+  it("opens the agreement dialog from the rent hero", async () => {
+    stubPortal();
+    const { user } = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "View Lease Agreement" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Lease agreement · Unit 1A" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows signature details for an already signed agreement", async () => {
+    stubPortal({
+      "/api/tenant-portal/agreements": pagedOf([
+        {
+          ...pendingAgreement,
+          status: "Signed",
+          tenantSignerName: "Test Tenant",
+          tenantSignedAtUtc: "2026-03-05T00:00:00Z",
+        },
+      ]),
+    });
+    const { user } = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Review agreement 9" }));
+    const dialog = await screen.findByRole("dialog", { name: "Lease agreement · Unit 1A" });
+    expect(within(dialog).getByText("Signature details")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Test Tenant · Mar 5, 2026/)).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Sign electronically" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the lease summary in the agreement dialog when none has been issued", async () => {
+    stubPortal({ "/api/tenant-portal/agreements": pagedOf([]) });
+    const { user } = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "View Lease Agreement" }));
+    const dialog = await screen.findByRole("dialog", { name: "Lease agreement" });
+    expect(within(dialog).getByText(/No lease agreement has been issued yet/)).toBeInTheDocument();
+    expect(within(dialog).getAllByText("$1,000.00").length).toBeGreaterThanOrEqual(2);
   });
 
   it("shows error states when the portal API fails", async () => {
