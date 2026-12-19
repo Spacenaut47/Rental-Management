@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   useListTenantsQuery,
   useGetTenantQuery,
@@ -229,9 +230,12 @@ export default function TenantsPage() {
             size="sm"
           />
           <div className="min-w-0">
-            <p className="font-medium text-ink">
+            <Link
+              to={`/tenants/${tenant.id}`}
+              className="rounded-sm font-medium text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+            >
               {tenant.firstName} {tenant.lastName}
-            </p>
+            </Link>
             <p className="text-xs text-muted">Tenant #{tenant.id}</p>
           </div>
         </div>

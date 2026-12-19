@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   useListPaymentsForLeaseQuery,
   useGetPaymentQuery,
@@ -9,6 +10,9 @@ import {
 } from "../services/endpoints/paymentsApi";
 import type { Payment, PaymentUpdate } from "../services/endpoints/paymentsApi";
 import { useListLeasesQuery } from "../services/endpoints/leasesApi";
+import { useListTenantsQuery } from "../services/endpoints/tenantsApi";
+import { useListUnitsQuery } from "../services/endpoints/unitsApi";
+import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import Button from "../components/ui/Button";
@@ -162,7 +166,13 @@ export default function PaymentsPage() {
   const [error, setError] = useState("");
 
   const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
+  const { data: tenantsData } = useListTenantsQuery({ pageSize: 200 });
+  const { data: unitsData } = useListUnitsQuery({ pageSize: 200 });
+  const { data: propertiesData } = useListPropertiesQuery({ pageSize: 200 });
   const leases = leasesData?.items ?? [];
+  const tenants = tenantsData?.items ?? [];
+  const units = unitsData?.items ?? [];
+  const properties = propertiesData?.items ?? [];
   const selectedLeaseId = filters.leaseId || leases[0]?.id || 0;
   const { data, isLoading, isError, refetch } = useListPaymentsForLeaseQuery(
     { ...listParams, leaseId: selectedLeaseId },
@@ -297,12 +307,36 @@ export default function PaymentsPage() {
       header: "Payment",
       sortable: true,
       sortKey: "id",
-      cell: (payment) => (
-        <div className="min-w-0">
-          <p className="font-medium text-ink">Payment #{payment.id}</p>
-          <p className="text-xs text-muted">{paymentMethodLabel(payment.method)}</p>
-        </div>
-      ),
+      cell: (payment) => {
+        const lease = leases.find((item) => item.id === payment.leaseId);
+        const unit = lease ? units.find((item) => item.id === lease.unitId) : undefined;
+        const property = unit ? properties.find((item) => item.id === unit.propertyId) : undefined;
+        const tenant = lease ? tenants.find((item) => item.id === lease.tenantId) : undefined;
+        return (
+          <div className="min-w-0">
+            <p className="font-medium text-ink">Payment #{payment.id}</p>
+            <p className="text-xs text-muted">{paymentMethodLabel(payment.method)}</p>
+            {lease ? (
+              <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted">
+                {unit ? (
+                  <Link
+                    to={`/properties/${unit.propertyId}`}
+                    className="rounded-sm text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                  >
+                    {property ? property.name : `Property #${unit.propertyId}`} · Unit #{unit.id}
+                  </Link>
+                ) : null}
+                <Link
+                  to={`/tenants/${lease.tenantId}`}
+                  className="rounded-sm text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                >
+                  {tenant ? `${tenant.firstName} ${tenant.lastName}` : `Tenant #${lease.tenantId}`}
+                </Link>
+              </p>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       id: "amount",

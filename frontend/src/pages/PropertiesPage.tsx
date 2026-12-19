@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   useListPropertiesQuery,
   useGetPropertyQuery,
@@ -289,7 +290,12 @@ export default function PropertiesPage() {
       sortKey: "name",
       cell: (property) => (
         <div className="min-w-0">
-          <p className="font-medium text-ink">{property.name}</p>
+          <Link
+            to={`/properties/${property.id}`}
+            className="rounded-sm font-medium text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+          >
+            {property.name}
+          </Link>
           <p className="text-xs text-muted">Property #{property.id}</p>
         </div>
       ),
