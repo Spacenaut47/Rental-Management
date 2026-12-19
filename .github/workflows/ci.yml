@@ -76,7 +76,8 @@ jobs:
           if grep -qE '(Dockerfile$|^compose\.yaml$|^\.dockerignore$|^frontend/\.dockerignore$|^frontend/nginx\.conf$)' <<< "$changed"; then
             containers=true
           fi
-          if grep -qE '(^\.github/|^\.yamllint\.yml$|^compose\.yaml$)' <<< "$changed"; then
+          if grep -qE '(^\.github/|^\.yamllint\.yml$|^compose\.yaml$)' <<< "$changed" \
+            || grep -qE '(^\.coderabbit\.yaml$|^sonar-project\.properties$)' <<< "$changed"; then
             workflows=true
           fi
 
@@ -400,7 +401,7 @@ jobs:
         run: |
           set -euo pipefail
           actionlint -color .github/workflows/*.yml
-          yamllint -f github .github .yamllint.yml compose.yaml
+          yamllint -f github .github .yamllint.yml .coderabbit.yaml compose.yaml
           python - <<'PY'
           import glob, subprocess, sys, yaml
           for path in sorted(glob.glob(".github/actions/**/action.yml", recursive=True)):
