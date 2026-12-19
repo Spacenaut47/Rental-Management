@@ -193,6 +193,12 @@ the change or a failure warrants them.
 
 ### Fast iteration workflow
 
+- **Use configured MCP servers when available:** Prefer `graphify` (codebase
+  structure, neighbors, and impact before broad grepping), `context7`
+  (version-accurate docs for React 19, Tailwind v4, EF Core / .NET 11,
+  TanStack Table, Recharts, Vitest), `shadcn` (`shadcn/ui` primitives and props),
+  and `sqlite` (inspecting local `app.db` schema, migration backfills, and
+  query plans) instead of guessing APIs or scanning the whole repository.
 - **Start from the issue's `Codebase Context`:** Read the listed files first
   instead of scanning the entire repository, and batch independent file reads or
   edits together.
