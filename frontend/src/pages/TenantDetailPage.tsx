@@ -17,6 +17,7 @@ import Button from "../components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader } from "../components/ui/card";
 import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
 import FormSheet from "../components/ui/FormSheet";
+import { Skeleton } from "../components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import UserAvatar from "../components/ui/UserAvatar";
 import { formatCurrency } from "../lib/currency";
@@ -171,60 +172,149 @@ function invitationBadgeVariant(
   return "secondary";
 }
 
-function TenantPaymentSummary({ lease }: { lease: Lease | null }) {
-  const totalQuery = useTotalPaidForLeaseQuery(lease?.id ?? 0, { skip: lease === null });
-  const paymentsQuery = useListPaymentsForLeaseQuery(
-    { leaseId: lease?.id ?? 0, pageSize: 200 },
-    { skip: lease === null },
-  );
-
-  if (!lease) {
-    return (
-      <>
-        <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
-          <dt className="text-xs font-medium tracking-wide text-muted uppercase">Total paid</dt>
-          <dd className="mt-1 text-2xl font-semibold tabular-nums text-ink">—</dd>
-          <p className="text-xs text-muted">No lease selected</p>
-        </div>
-        <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
-          <dt className="text-xs font-medium tracking-wide text-muted uppercase">
-            Current balance
-          </dt>
-          <dd className="mt-1 text-2xl font-semibold tabular-nums text-ink">—</dd>
-          <p className="text-xs text-muted">No active lease</p>
-        </div>
-      </>
-    );
-  }
-
-  const totalPaid = totalQuery.data ?? 0;
+function currentMonthPaid(payments: { paidOnUtc: string; amount: number }[]) {
   const monthPrefix = new Date().toISOString().slice(0, 7);
-  const paidThisMonth = (paymentsQuery.data?.items ?? [])
+  return payments
     .filter((payment) => payment.paidOnUtc.startsWith(monthPrefix))
     .reduce((sum, payment) => sum + payment.amount, 0);
+}
+
+function SingleLeasePaymentSummary({ lease }: { lease: Lease }) {
+  const totalQuery = useTotalPaidForLeaseQuery(lease.id);
+  const paymentsQuery = useListPaymentsForLeaseQuery({ leaseId: lease.id, pageSize: 200 });
+  const paidThisMonth = currentMonthPaid(paymentsQuery.data?.items ?? []);
   const balance = Math.max(0, lease.monthlyRent - paidThisMonth);
 
   return (
     <>
       <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
         <dt className="text-xs font-medium tracking-wide text-muted uppercase">Total paid</dt>
-        <dd className="mt-1 text-2xl font-semibold tabular-nums text-ink">
-          {totalQuery.isLoading ? "Loading…" : formatCurrency(totalPaid)}
+        <dd className="mt-1">
+          <span className="block text-2xl font-semibold tabular-nums text-ink">
+            {totalQuery.isLoading
+              ? "Loading…"
+              : totalQuery.isError
+                ? "—"
+                : formatCurrency(totalQuery.data ?? 0)}
+          </span>
+          <span className="block text-xs text-muted">Across lease #{lease.id}</span>
         </dd>
-        <p className="text-xs text-muted">Across lease #{lease.id}</p>
       </div>
       <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
         <dt className="text-xs font-medium tracking-wide text-muted uppercase">Current balance</dt>
-        <dd className="mt-1 text-2xl font-semibold tabular-nums text-ink">
-          {paymentsQuery.isLoading
-            ? "Loading…"
-            : paymentsQuery.isError
-              ? "—"
-              : formatCurrency(balance)}
+        <dd className="mt-1">
+          <span className="block text-2xl font-semibold tabular-nums text-ink">
+            {paymentsQuery.isLoading
+              ? "Loading…"
+              : paymentsQuery.isError
+                ? "—"
+                : formatCurrency(balance)}
+          </span>
+          <span className="block text-xs text-muted">This month</span>
         </dd>
-        <p className="text-xs text-muted">This month</p>
       </div>
     </>
+  );
+}
+
+function LeaseTotalPaidLine({ lease }: { lease: Lease }) {
+  const { data, isLoading, isError } = useTotalPaidForLeaseQuery(lease.id);
+  return (
+    <span className="block text-base font-semibold tabular-nums text-ink">
+      Lease #{lease.id}: {isLoading ? "Loading…" : isError ? "—" : formatCurrency(data ?? 0)}
+    </span>
+  );
+}
+
+function LeaseMonthBalanceLine({ lease }: { lease: Lease }) {
+  const { data, isLoading, isError } = useListPaymentsForLeaseQuery({
+    leaseId: lease.id,
+    pageSize: 200,
+  });
+  const balance = Math.max(0, lease.monthlyRent - currentMonthPaid(data?.items ?? []));
+  return (
+    <span className="block text-base font-semibold tabular-nums text-ink">
+      Lease #{lease.id}: {isLoading ? "Loading…" : isError ? "—" : formatCurrency(balance)}
+    </span>
+  );
+}
+
+function TenantPaymentSummary({ leases }: { leases: Lease[] }) {
+  if (leases.length === 0) {
+    return (
+      <>
+        <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
+          <dt className="text-xs font-medium tracking-wide text-muted uppercase">Total paid</dt>
+          <dd className="mt-1">
+            <span className="block text-2xl font-semibold tabular-nums text-ink">—</span>
+            <span className="block text-xs text-muted">No active lease</span>
+          </dd>
+        </div>
+        <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
+          <dt className="text-xs font-medium tracking-wide text-muted uppercase">
+            Current balance
+          </dt>
+          <dd className="mt-1">
+            <span className="block text-2xl font-semibold tabular-nums text-ink">—</span>
+            <span className="block text-xs text-muted">No active lease</span>
+          </dd>
+        </div>
+      </>
+    );
+  }
+
+  if (leases.length === 1 && leases[0]) {
+    return <SingleLeasePaymentSummary lease={leases[0]} />;
+  }
+
+  return (
+    <>
+      <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
+        <dt className="text-xs font-medium tracking-wide text-muted uppercase">Total paid</dt>
+        <dd className="mt-1 space-y-1">
+          {leases.map((lease) => (
+            <LeaseTotalPaidLine key={lease.id} lease={lease} />
+          ))}
+          <span className="block text-xs text-muted">Per active lease</span>
+        </dd>
+      </div>
+      <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
+        <dt className="text-xs font-medium tracking-wide text-muted uppercase">Current balance</dt>
+        <dd className="mt-1 space-y-1">
+          {leases.map((lease) => (
+            <LeaseMonthBalanceLine key={lease.id} lease={lease} />
+          ))}
+          <span className="block text-xs text-muted">This month · per lease</span>
+        </dd>
+      </div>
+    </>
+  );
+}
+
+function DetailLoadingSkeleton() {
+  return (
+    <div className="w-full px-4 py-6 sm:px-6 lg:px-8" role="status">
+      <span className="sr-only">Loading tenant…</span>
+      <Skeleton className="mb-4 h-4 w-40" />
+      <Card className="mb-6 space-y-4 p-5">
+        <div className="flex items-start gap-3">
+          <Skeleton className="h-12 w-12 shrink-0 rounded-full" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-8 w-64" />
+            <Skeleton className="h-4 w-80 max-w-full" />
+            <Skeleton className="h-4 w-56 max-w-full" />
+          </div>
+        </div>
+        <div className="grid gap-4 pt-2 sm:grid-cols-2 xl:grid-cols-4">
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      </Card>
+      <Skeleton className="mb-3 h-10 w-full max-w-xl" />
+      <Skeleton className="h-64 w-full" />
+    </div>
   );
 }
 
@@ -415,13 +505,7 @@ export default function TenantDetailPage() {
   if (!validId) return <NotFoundCard />;
 
   if (tenantQuery.isLoading) {
-    return (
-      <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
-        <p role="status" className="text-sm text-muted">
-          Loading tenant…
-        </p>
-      </div>
-    );
+    return <DetailLoadingSkeleton />;
   }
 
   if (tenantQuery.isError) {
@@ -455,22 +539,16 @@ export default function TenantDetailPage() {
 
   const fullName = `${tenant.firstName} ${tenant.lastName}`;
 
-  const propertyAndUnitLabel = (lease: Lease | null) => {
-    if (!lease) return "No active lease";
-    const unit = unitById.get(lease.unitId);
-    const property = unit ? propertyById.get(unit.propertyId) : undefined;
-    const propertyLabel = property ? property.name : `Property #${unit?.propertyId ?? ""}`;
-    const unitLabel = unit ? `Unit ${unit.unitNumber}` : `Unit #${lease.unitId}`;
-    return `${propertyLabel} · ${unitLabel}`;
-  };
-
   const leaseUnitLabel = (lease: Lease) => {
     const unit = unitById.get(lease.unitId);
-    const property = unit ? propertyById.get(unit.propertyId) : undefined;
-    const propertyName = property ? property.name : `Property #${unit?.propertyId ?? "?"}`;
-    const unitNumber = unit ? `Unit ${unit.unitNumber}` : `Unit #${lease.unitId}`;
-    return `${propertyName} · ${unitNumber}`;
+    if (!unit) return `Unit #${lease.unitId}`;
+    const property = propertyById.get(unit.propertyId);
+    const propertyName = property ? property.name : `Property #${unit.propertyId}`;
+    return `${propertyName} · Unit ${unit.unitNumber}`;
   };
+
+  const activeUnitLabel = (lease: Lease | null) =>
+    lease ? leaseUnitLabel(lease) : "No active lease";
 
   const openEdit = () => {
     setTenantForm({
@@ -741,7 +819,7 @@ export default function TenantDetailPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant={activeLease ? "success" : "secondary"}>
                     <Building2 className="h-3 w-3" aria-hidden="true" />
-                    {propertyAndUnitLabel(activeLease)}
+                    {activeUnitLabel(activeLease)}
                   </Badge>
                   <Badge variant={portalStatus.variant}>{portalStatus.label}</Badge>
                 </div>
@@ -788,28 +866,30 @@ export default function TenantDetailPage() {
               <dt className="text-xs font-medium tracking-wide text-muted uppercase">
                 Monthly rent
               </dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums text-ink">
-                {formatCurrency(activeRent)}
+              <dd className="mt-1">
+                <span className="block text-2xl font-semibold tabular-nums text-ink">
+                  {formatCurrency(activeRent)}
+                </span>
+                <span className="block text-xs text-muted">
+                  {activeLeases.length} active lease{activeLeases.length === 1 ? "" : "s"}
+                </span>
               </dd>
-              <p className="text-xs text-muted">
-                {activeLeases.length} active lease{activeLeases.length === 1 ? "" : "s"}
-              </p>
             </div>
-            <TenantPaymentSummary lease={primaryLease} />
+            <TenantPaymentSummary leases={activeLeases} />
             <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
               <dt className="text-xs font-medium tracking-wide text-muted uppercase">
                 Invitation / portal
               </dt>
               <dd className="mt-2">
                 <Badge variant={portalStatus.variant}>{portalStatus.label}</Badge>
+                <span className="mt-1 block text-xs text-muted">
+                  {latestInvitation
+                    ? `Latest invitation ${formatUtcDate(latestInvitation.createdAtUtc)}`
+                    : canManage
+                      ? "No invitations sent yet"
+                      : "Managed by Admin or Manager"}
+                </span>
               </dd>
-              <p className="mt-1 text-xs text-muted">
-                {latestInvitation
-                  ? `Latest invitation ${formatUtcDate(latestInvitation.createdAtUtc)}`
-                  : canManage
-                    ? "No invitations sent yet"
-                    : "Managed by Admin or Manager"}
-              </p>
             </div>
           </dl>
         </CardContent>
@@ -863,7 +943,7 @@ export default function TenantDetailPage() {
                     <dt className="text-xs font-medium tracking-wide text-muted uppercase">
                       Current property
                     </dt>
-                    <dd className="mt-1 text-sm text-ink">{propertyAndUnitLabel(activeLease)}</dd>
+                    <dd className="mt-1 text-sm text-ink">{activeUnitLabel(activeLease)}</dd>
                   </div>
                 </dl>
               </CardContent>
@@ -998,7 +1078,7 @@ export default function TenantDetailPage() {
               <Button variant="secondary" type="button" onClick={closeSheet}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={updatingTenant} aria-label="Save Tenant">
+              <Button type="submit" disabled={updatingTenant}>
                 {updatingTenant ? "Saving..." : "Save Changes"}
               </Button>
             </div>
@@ -1126,11 +1206,7 @@ export default function TenantDetailPage() {
               <Button variant="secondary" type="button" onClick={closeSheet}>
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                disabled={creatingPayment || !effectiveLeaseId}
-                aria-label="Save Payment"
-              >
+              <Button type="submit" disabled={creatingPayment || !effectiveLeaseId}>
                 {creatingPayment ? "Saving..." : "Save Payment"}
               </Button>
             </div>

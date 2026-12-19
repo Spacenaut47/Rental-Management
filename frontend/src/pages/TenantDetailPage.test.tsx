@@ -166,6 +166,59 @@ describe("TenantDetailPage", () => {
     expect(screen.getByRole("button", { name: "Record Payment" })).toBeInTheDocument();
   });
 
+  it("does not compute a current balance from an inactive lease", async () => {
+    const fetchMock = stubApi({
+      "/api/tenants/1": tenant,
+      "/api/leases": paged([{ ...lease, isActive: false }]),
+      "/api/units": paged([unit]),
+      "/api/properties": paged([property]),
+      "/api/maintenance": paged([]),
+      "/api/documents": paged([]),
+      "/api/tenant-invitations": paged([invitation]),
+    });
+    renderTenant();
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Ada Lovelace" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("No active lease").length).toBeGreaterThan(0);
+    expect(screen.getByText("0 active leases")).toBeInTheDocument();
+    expect(screen.getByText("$0.00")).toBeInTheDocument();
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
+    const urls = fetchMock.mock.calls.map(([input]) =>
+      typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+    );
+    expect(urls.some((url) => url.includes("/api/payments"))).toBe(false);
+  });
+
+  it("summarizes payments per active lease when a tenant has multiple active leases", async () => {
+    const secondLease = { ...lease, id: 2, unitId: 2, monthlyRent: 1000 };
+    const secondUnit = { ...unit, id: 2, unitNumber: "3B" };
+    stubApi({
+      "/api/tenants/1": tenant,
+      "/api/leases": paged([lease, secondLease]),
+      "/api/units": paged([unit, secondUnit]),
+      "/api/properties": paged([property]),
+      "/api/maintenance": paged([]),
+      "/api/documents": paged([]),
+      "/api/tenant-invitations": paged([invitation]),
+      "/api/payments/lease/1/total": 1250,
+      "/api/payments/lease/1": paged([payment]),
+      "/api/payments/lease/2/total": 500,
+      "/api/payments/lease/2": paged([]),
+    });
+    renderTenant();
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Ada Lovelace" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("$2,250.00")).toBeInTheDocument();
+    expect(await screen.findByText("Lease #2: $500.00")).toBeInTheDocument();
+    expect(screen.getByText("Lease #1: $1,250.00")).toBeInTheDocument();
+    expect(screen.getByText("Lease #2: $1,000.00")).toBeInTheDocument();
+    expect(screen.getByText("Per active lease")).toBeInTheDocument();
+  });
+
   it("switches tabs and syncs the selected tab with the URL", async () => {
     stubTenant();
     const { user } = renderTenant();
@@ -216,7 +269,7 @@ describe("TenantDetailPage", () => {
     expect(within(editDialog).getByLabelText("First Name")).toHaveValue("Ada");
     await user.clear(within(editDialog).getByLabelText("First Name"));
     await user.type(within(editDialog).getByLabelText("First Name"), "Grace");
-    await user.click(within(editDialog).getByRole("button", { name: "Save Tenant" }));
+    await user.click(within(editDialog).getByRole("button", { name: "Save Changes" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     await user.click(screen.getByRole("button", { name: "Record Payment" }));

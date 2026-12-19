@@ -109,7 +109,6 @@ function stubProperty() {
     "/api/leases": paged([lease]),
     "/api/tenants": paged([tenant]),
     "/api/maintenance": paged([maintenance]),
-    "/api/payments/lease/1/total": 1250,
     "/api/payments/lease/1": paged([payment]),
   });
 }
@@ -181,7 +180,7 @@ describe("PropertyDetailPage", () => {
     expect(within(editDialog).getByLabelText("Name")).toHaveValue("Alpha Property");
     await user.clear(within(editDialog).getByLabelText("Name"));
     await user.type(within(editDialog).getByLabelText("Name"), "Renamed Property");
-    await user.click(within(editDialog).getByRole("button", { name: "Save Property" }));
+    await user.click(within(editDialog).getByRole("button", { name: "Save Changes" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     await user.click(screen.getByRole("button", { name: "Add Unit" }));

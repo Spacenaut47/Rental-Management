@@ -17,6 +17,7 @@ import Button from "../components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader } from "../components/ui/card";
 import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
 import FormSheet from "../components/ui/FormSheet";
+import { Skeleton } from "../components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { formatCurrency } from "../lib/currency";
 import { formatUtcDate } from "../lib/dates";
@@ -39,10 +40,7 @@ import {
   type MaintenanceItem,
 } from "../services/endpoints/maintenanceApi";
 import { useListTenantsQuery } from "../services/endpoints/tenantsApi";
-import {
-  useListPaymentsForLeaseQuery,
-  useTotalPaidForLeaseQuery,
-} from "../services/endpoints/paymentsApi";
+import { useListPaymentsForLeaseQuery } from "../services/endpoints/paymentsApi";
 import type { PropertyCreate } from "../types/property";
 
 const tabValues = ["units", "leases", "maintenance", "financial"] as const;
@@ -266,24 +264,41 @@ function UnitFields({ form, setForm }: { form: UnitCreate; setForm: (next: UnitC
   );
 }
 
-function LeaseCollectedAmount({ leaseId }: { leaseId: number }) {
-  const { data, isLoading, isError } = useTotalPaidForLeaseQuery(leaseId);
+function LeasePaymentSummary({ leaseId }: { leaseId: number }) {
+  const { data, isLoading, isError } = useListPaymentsForLeaseQuery({ leaseId, pageSize: 200 });
   if (isLoading) return <span className="text-muted">Loading…</span>;
   if (isError) return <span className="text-muted">—</span>;
-  return <span>{formatCurrency(data ?? 0)}</span>;
-}
-
-function LeasePaymentPreview({ leaseId }: { leaseId: number }) {
-  const { data, isLoading } = useListPaymentsForLeaseQuery({ leaseId, pageSize: 100 });
-  if (isLoading) return <span className="text-muted">Loading…</span>;
   const payments = data?.items ?? [];
   if (payments.length === 0) return <span className="text-muted">No payments</span>;
   const total = payments.reduce((sum, payment) => sum + payment.amount, 0);
   return (
-    <span>
-      {formatCurrency(total)} across {payments.length} payment{payments.length === 1 ? "" : "s"}
-      {payments[0] ? ` · latest ${paymentMethodLabel(payments[0].method)}` : ""}
-    </span>
+    <div className="min-w-0">
+      <p className="font-medium tabular-nums text-ink">{formatCurrency(total)}</p>
+      <p className="text-xs text-muted">
+        across {payments.length} payment{payments.length === 1 ? "" : "s"}
+        {payments[0] ? ` · latest ${paymentMethodLabel(payments[0].method)}` : ""}
+      </p>
+    </div>
+  );
+}
+
+function DetailLoadingSkeleton() {
+  return (
+    <div className="w-full px-4 py-6 sm:px-6 lg:px-8" role="status">
+      <span className="sr-only">Loading property…</span>
+      <Skeleton className="mb-4 h-4 w-40" />
+      <Card className="mb-6 space-y-4 p-5">
+        <Skeleton className="h-8 w-64" />
+        <Skeleton className="h-4 w-80 max-w-full" />
+        <div className="grid gap-4 pt-2 sm:grid-cols-3">
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      </Card>
+      <Skeleton className="mb-3 h-10 w-full max-w-xl" />
+      <Skeleton className="h-64 w-full" />
+    </div>
   );
 }
 
@@ -387,13 +402,7 @@ export default function PropertyDetailPage() {
   if (!validId) return <NotFoundCard />;
 
   if (propertyQuery.isLoading) {
-    return (
-      <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
-        <p role="status" className="text-sm text-muted">
-          Loading property…
-        </p>
-      </div>
-    );
+    return <DetailLoadingSkeleton />;
   }
 
   if (propertyQuery.isError) {
@@ -645,16 +654,10 @@ export default function PropertyDetailPage() {
       cell: (lease) => formatCurrency(lease.monthlyRent),
     },
     {
-      id: "paid",
-      header: "Total paid",
-      align: "right",
-      cell: (lease) => <LeaseCollectedAmount leaseId={lease.id} />,
-    },
-    {
       id: "payments",
-      header: "Payments",
-      hideOnMobile: true,
-      cell: (lease) => <LeasePaymentPreview leaseId={lease.id} />,
+      header: "Payments collected",
+      align: "right",
+      cell: (lease) => <LeasePaymentSummary leaseId={lease.id} />,
     },
   ];
 
@@ -710,31 +713,37 @@ export default function PropertyDetailPage() {
           <dl className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
               <dt className="text-xs font-medium tracking-wide text-muted uppercase">Occupancy</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums text-ink">
-                {occupancyPercent}%
+              <dd className="mt-1">
+                <span className="block text-2xl font-semibold tabular-nums text-ink">
+                  {occupancyPercent}%
+                </span>
+                <span className="block text-xs text-muted">
+                  {occupiedUnits.length} of {units.length} unit{units.length === 1 ? "" : "s"}{" "}
+                  occupied
+                </span>
               </dd>
-              <p className="text-xs text-muted">
-                {occupiedUnits.length} of {units.length} unit{units.length === 1 ? "" : "s"}{" "}
-                occupied
-              </p>
             </div>
             <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
               <dt className="text-xs font-medium tracking-wide text-muted uppercase">
                 Monthly rent roll
               </dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums text-ink">
-                {formatCurrency(monthlyRentRoll)}
+              <dd className="mt-1">
+                <span className="block text-2xl font-semibold tabular-nums text-ink">
+                  {formatCurrency(monthlyRentRoll)}
+                </span>
+                <span className="block text-xs text-muted">From active leases</span>
               </dd>
-              <p className="text-xs text-muted">From active leases</p>
             </div>
             <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
               <dt className="text-xs font-medium tracking-wide text-muted uppercase">
                 Active leases
               </dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums text-ink">
-                {activeLeases.length}
+              <dd className="mt-1">
+                <span className="block text-2xl font-semibold tabular-nums text-ink">
+                  {activeLeases.length}
+                </span>
+                <span className="block text-xs text-muted">Currently in effect</span>
               </dd>
-              <p className="text-xs text-muted">Currently in effect</p>
             </div>
           </dl>
         </CardContent>
@@ -796,46 +805,21 @@ export default function PropertyDetailPage() {
         </TabsContent>
 
         <TabsContent value="financial">
-          <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Card className="p-4">
-                <p className="text-xs font-medium tracking-wide text-muted uppercase">
-                  Monthly rent roll
-                </p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">
-                  {formatCurrency(monthlyRentRoll)}
-                </p>
-              </Card>
-              <Card className="p-4">
-                <p className="text-xs font-medium tracking-wide text-muted uppercase">
-                  Active leases
-                </p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">
-                  {activeLeases.length}
-                </p>
-              </Card>
-              <Card className="p-4">
-                <p className="text-xs font-medium tracking-wide text-muted uppercase">
-                  Occupied units
-                </p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">
-                  {occupiedUnits.length} / {units.length}
-                </p>
-              </Card>
-            </div>
-            <DataTable
-              title="Lease financial summary"
-              tableLabel="Property lease financial summary"
-              columns={financialColumns}
-              data={activeLeases}
-              isLoading={leasesQuery.isLoading || unitsQuery.isLoading}
-              isError={leasesQuery.isError}
-              errorMessage="Failed to load financial summary."
-              onRetry={() => void leasesQuery.refetch()}
-              emptyTitle="No active lease financials"
-              emptyDescription="Payments collected against active leases will appear here."
-            />
-          </div>
+          <DataTable
+            title="Lease financial summary"
+            description={`${activeLeases.length} active lease${
+              activeLeases.length === 1 ? "" : "s"
+            } · ${formatCurrency(monthlyRentRoll)} monthly rent roll`}
+            tableLabel="Property lease financial summary"
+            columns={financialColumns}
+            data={activeLeases}
+            isLoading={leasesQuery.isLoading || unitsQuery.isLoading}
+            isError={leasesQuery.isError}
+            errorMessage="Failed to load financial summary."
+            onRetry={() => void leasesQuery.refetch()}
+            emptyTitle="No active lease financials"
+            emptyDescription="Payments collected against active leases will appear here."
+          />
         </TabsContent>
       </Tabs>
 
@@ -857,7 +841,7 @@ export default function PropertyDetailPage() {
               <Button variant="secondary" type="button" onClick={closeSheet}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={updatingProperty} aria-label="Save Property">
+              <Button type="submit" disabled={updatingProperty}>
                 {updatingProperty ? "Saving..." : "Save Changes"}
               </Button>
             </div>
@@ -881,7 +865,7 @@ export default function PropertyDetailPage() {
               <Button variant="secondary" type="button" onClick={closeSheet}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={creatingUnit} aria-label="Create Unit">
+              <Button type="submit" disabled={creatingUnit}>
                 {creatingUnit ? (
                   "Saving..."
                 ) : (
