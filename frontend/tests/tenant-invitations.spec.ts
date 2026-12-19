@@ -19,6 +19,7 @@ test.describe("Tenant invitations", () => {
 
     await uiLogin(page);
     await page.goto("/invitations");
+    await page.getByRole("button", { name: "Add invitation" }).click();
     await page.locator("#invitation-tenant").selectOption(String(tenant.id));
     await page.getByRole("button", { name: "Send invitation", exact: true }).click();
 
@@ -28,7 +29,7 @@ test.describe("Tenant invitations", () => {
     ).toBeVisible();
     const link = page.getByLabel("Invitation link", { exact: true });
     await expect(link).toHaveValue(/\/accept-invitation\?token=.+/);
-    await expect(page.getByRole("button", { name: "Copy link" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy Invite Link" })).toBeVisible();
 
     const row = page.locator("tr", { hasText: tenant.email });
     await expect(row).toContainText("Pending");
@@ -219,6 +220,7 @@ test.describe("Tenant invitations", () => {
     const row = page.locator("tr", { hasText: signup.tenant.email });
     await expect(row).toContainText("Pending");
 
+    await page.getByRole("button", { name: "Add invitation" }).click();
     await page.locator("#invitation-tenant").selectOption(String(signup.tenant.id));
     await page.getByRole("button", { name: "Send invitation", exact: true }).click();
 

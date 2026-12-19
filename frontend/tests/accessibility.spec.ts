@@ -341,9 +341,11 @@ test.describe("Accessibility", () => {
 
     await uiLogin(page);
     await page.goto("/invitations");
+    await page.getByRole("button", { name: "Add invitation" }).click();
     await page.locator("#invitation-tenant").selectOption(String(tenant.id));
     await page.getByRole("button", { name: "Send invitation", exact: true }).click();
     await expect(page.getByLabel("Invitation link", { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expectNoSeriousViolations(page, "Invitations page with issued link panel");
   });
 

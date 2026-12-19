@@ -319,6 +319,29 @@ describe("admin pages", () => {
     await dialogClosed();
   });
 
+  it("opens a printable payment receipt for a payment", async () => {
+    stubApi({
+      "/api/payments/lease/1/total": 1250,
+      "/api/payments/lease/1": paged([payment]),
+      "/api/payments": paged([payment]),
+      "/api/leases": paged([lease]),
+      "/api/units": paged([unit]),
+      "/api/tenants": paged([tenant]),
+      "/api/properties": paged([property]),
+    });
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Staff") });
+
+    await user.click(await screen.findByRole("button", { name: "View Receipt" }));
+    const dialog = await screen.findByRole("dialog", { name: "Payment Receipt" });
+    expect(within(dialog).getByText("REC-1")).toBeInTheDocument();
+    expect(within(dialog).getByText("Ada Lovelace")).toBeInTheDocument();
+    expect(within(dialog).getByText("ada@test.local")).toBeInTheDocument();
+    expect(within(dialog).getByText("Alpha Property · Unit 2A")).toBeInTheDocument();
+    expect(within(dialog).getByText("$1,250.00")).toBeInTheDocument();
+    expect(within(dialog).getByText("Bank transfer")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Print Receipt" })).toBeInTheDocument();
+  });
+
   it("switches leases from the payments header without opening filters", async () => {
     const secondLease = { ...lease, id: 2, unitId: 2, tenantId: 2 };
     const firstPayment = { ...payment, id: 1, leaseId: 1, reference: "LEASE-ONE" };

@@ -1,7 +1,15 @@
 import { useMemo, useState } from "react";
 import Button from "../components/ui/Button";
 import UserAvatar from "../components/ui/UserAvatar";
+import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
+import FilterBar, { FilterSelect, type ActiveFilterChip } from "../components/ui/FilterBar";
+import FormSheet from "../components/ui/FormSheet";
+import PageToolbar from "../components/ui/PageToolbar";
+import { Badge } from "../components/ui/badge";
 import PaginationControls from "./PaginationControls";
+import { useAppDispatch } from "../app/hooks";
+import { toastAdded } from "../features/toasts/toastSlice";
+import useListState from "../hooks/useListState";
 import { formatUtcDate } from "../lib/dates";
 import { getErrorMessage } from "../lib/errors";
 import { useListTenantsQuery } from "../services/endpoints/tenantsApi";
@@ -11,34 +19,90 @@ import {
   useResendTenantInvitationMutation,
   useRevokeTenantInvitationMutation,
 } from "../services/endpoints/tenantInvitationsApi";
-import type { TenantInvitationCreated } from "../services/endpoints/tenantInvitationsApi";
+import type {
+  TenantInvitation,
+  TenantInvitationCreated,
+} from "../services/endpoints/tenantInvitationsApi";
 
-const statusStyles: Record<string, string> = {
-  Pending: "bg-warning-soft text-warning-dark",
-  Accepted: "bg-success-soft text-success-dark",
-  Revoked: "bg-surface-muted text-muted",
-  Expired: "bg-danger-soft text-danger-dark",
+type InvitationFilterState = {
+  status?: string;
 };
 
+const defaultFilters: InvitationFilterState = { status: undefined };
+const pageSize = 20;
+
+const statusMeta: Record<
+  string,
+  { label: string; variant: "warning" | "success" | "destructive" | "secondary" }
+> = {
+  Pending: { label: "Pending", variant: "warning" },
+  Accepted: { label: "Accepted", variant: "success" },
+  Expired: { label: "Expired", variant: "destructive" },
+  Revoked: { label: "Revoked", variant: "secondary" },
+};
+
+const statusOptions = [
+  { value: "Pending", label: "Pending" },
+  { value: "Accepted", label: "Accepted" },
+  { value: "Expired", label: "Expired" },
+  { value: "Revoked", label: "Revoked" },
+];
+
+function statusLabel(status: string): string {
+  return statusMeta[status]?.label ?? status;
+}
+
+function statusVariant(status: string): "warning" | "success" | "destructive" | "secondary" {
+  return statusMeta[status]?.variant ?? "secondary";
+}
+
 export default function InvitationsPage() {
+  const dispatch = useAppDispatch();
+  const { page, search, filters, setPage, applyFilters, clearFilters } =
+    useListState<InvitationFilterState>({
+      pageSize,
+      sortBy: "createdAtUtc",
+      sortDir: "desc",
+      filters: defaultFilters,
+    });
+  const [createOpen, setCreateOpen] = useState(false);
   const [tenantId, setTenantId] = useState("");
-  const [page, setPage] = useState(1);
   const [notice, setNotice] = useState<string | null>(null);
   const [created, setCreated] = useState<TenantInvitationCreated | null>(null);
   const [copied, setCopied] = useState(false);
 
   const tenants = useListTenantsQuery({ pageSize: 100, sortBy: "lastName", sortDir: "asc" });
-  const invitations = useListTenantInvitationsQuery({ page, pageSize: 20 });
+  const invitations = useListTenantInvitationsQuery({
+    page,
+    pageSize,
+    search: search.trim() || undefined,
+  });
   const [createInvitation, createState] = useCreateTenantInvitationMutation();
   const [resendInvitation, resendState] = useResendTenantInvitationMutation();
   const [revokeInvitation, revokeState] = useRevokeTenantInvitationMutation();
 
   const tenantOptions = useMemo(() => tenants.data?.items ?? [], [tenants.data]);
+  const allItems = invitations.data?.items ?? [];
+  const items = filters.status
+    ? allItems.filter((invitation) => invitation.status === filters.status)
+    : allItems;
 
   const showCreated = (invitation: TenantInvitationCreated, message: string) => {
     setCreated(invitation);
     setCopied(false);
     setNotice(message);
+  };
+
+  const openCreate = () => {
+    setTenantId("");
+    createState.reset();
+    setCreateOpen(true);
+  };
+
+  const closeCreate = () => {
+    setCreateOpen(false);
+    setTenantId("");
+    createState.reset();
   };
 
   const submit = async (event: React.FormEvent) => {
@@ -48,10 +112,11 @@ export default function InvitationsPage() {
 
     try {
       const invitation = await createInvitation({ tenantId: Number(tenantId) }).unwrap();
+      setCreateOpen(false);
       showCreated(invitation, "Invitation created.");
       setTenantId("");
     } catch {
-      // Mutation state renders the error below.
+      // Mutation state renders the error inside the create sheet.
     }
   };
 
@@ -59,6 +124,8 @@ export default function InvitationsPage() {
     setNotice(null);
     try {
       const invitation = await resendInvitation(id).unwrap();
+      createState.reset();
+      setCreateOpen(false);
       showCreated(invitation, "Invitation reissued. The previous link no longer works.");
     } catch {
       // Mutation state renders the error below.
@@ -81,80 +148,132 @@ export default function InvitationsPage() {
     try {
       await navigator.clipboard.writeText(created.acceptUrl);
       setCopied(true);
+      dispatch(toastAdded("Invite link copied to clipboard.", "success"));
     } catch {
       setCopied(false);
       setNotice("Copy failed. Select the link and copy it manually.");
     }
   };
 
-  const mutationError = createState.error ?? resendState.error ?? revokeState.error ?? null;
-  const mutationErrorMessage = mutationError
-    ? getErrorMessage(mutationError, "The invitation action failed.")
+  const createErrorMessage = createState.error
+    ? getErrorMessage(createState.error, "The invitation action failed.")
     : null;
+  const rowError = resendState.error ?? revokeState.error ?? null;
   const selectedTenant = tenantOptions.find((tenant) => String(tenant.id) === tenantId);
   const pendingDuplicate =
-    createState.error && mutationErrorMessage?.includes("already pending") && selectedTenant
-      ? invitations.data?.items.find(
+    createErrorMessage?.includes("already pending") && selectedTenant
+      ? allItems.find(
           (invitation) =>
             invitation.status === "Pending" &&
             invitation.email.toLowerCase() === selectedTenant.email.toLowerCase(),
         )
       : undefined;
 
+  const activeFilters: ActiveFilterChip[] = [];
+  if (filters.status) {
+    activeFilters.push({
+      key: "status",
+      label: "Status",
+      value: statusLabel(filters.status),
+      onRemove: () => applyFilters({ filters: { status: undefined } }),
+    });
+  }
+
+  const clearAll = () => clearFilters();
+
+  const columns: DataTableColumn<TenantInvitation>[] = [
+    {
+      id: "tenant",
+      header: "Tenant",
+      cell: (invitation) => (
+        <div className="flex min-w-0 items-center gap-2.5">
+          <UserAvatar name={invitation.email} seed={invitation.email} size="sm" />
+          <span className="font-medium break-all text-ink">{invitation.email}</span>
+        </div>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (invitation) => (
+        <Badge variant={statusVariant(invitation.status)}>{statusLabel(invitation.status)}</Badge>
+      ),
+    },
+    {
+      id: "created",
+      header: "Created",
+      hideOnMobile: true,
+      cell: (invitation) => formatUtcDate(invitation.createdAtUtc),
+    },
+    {
+      id: "expires",
+      header: "Expires",
+      hideOnMobile: true,
+      cell: (invitation) => formatUtcDate(invitation.expiresAtUtc),
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      align: "right",
+      cell: (invitation) =>
+        invitation.status === "Accepted" ? (
+          <span className="text-xs text-muted">Account linked</span>
+        ) : (
+          <div className="flex flex-wrap justify-end gap-1">
+            {invitation.status !== "Revoked" ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Resend invitation for ${invitation.email}`}
+                disabled={resendState.isLoading}
+                onClick={() => void resend(invitation.id)}
+              >
+                Resend
+              </Button>
+            ) : null}
+            {invitation.status !== "Revoked" ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-danger hover:bg-danger-soft"
+                aria-label={`Revoke invitation for ${invitation.email}`}
+                disabled={revokeState.isLoading}
+                onClick={() => void revoke(invitation.id)}
+              >
+                Revoke
+              </Button>
+            ) : null}
+          </div>
+        ),
+    },
+  ];
+
   return (
     <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
-        <div>
-          <h1 className="page-title">Tenant invitations</h1>
-          <p className="text-sm text-muted">
-            Invite a tenant to create a portal account. Links are single-use and expire
-            automatically.
-          </p>
-        </div>
-      </div>
+      <PageToolbar title="Tenant invitations" addLabel="Invitation" onAdd={openCreate} />
+      <p className="-mt-4 mb-6 text-sm text-muted">
+        Invite a tenant to create a portal account. Links are single-use and expire automatically.
+      </p>
 
-      <section className="panel mb-6" aria-labelledby="invitation-create-title">
-        <h2 id="invitation-create-title" className="panel-title">
-          Send an invitation
-        </h2>
-        <form onSubmit={submit} className="flex flex-wrap items-end gap-3 p-5">
-          <div className="field min-w-64 flex-1">
-            <label htmlFor="invitation-tenant" className="field-label">
-              Tenant
-            </label>
-            <select
-              id="invitation-tenant"
-              className="field-input"
-              value={tenantId}
-              onChange={(event) => setTenantId(event.target.value)}
-              disabled={tenants.isLoading || tenantOptions.length === 0}
-              required
-            >
-              <option value="">
-                {tenants.isLoading ? "Loading tenants..." : "Select a tenant"}
-              </option>
-              {tenantOptions.map((tenant) => (
-                <option key={tenant.id} value={tenant.id}>
-                  {tenant.lastName}, {tenant.firstName} ({tenant.email})
-                </option>
-              ))}
-            </select>
-          </div>
-          <Button disabled={createState.isLoading || !tenantId}>
-            {createState.isLoading ? "Sending..." : "Send invitation"}
-          </Button>
-        </form>
-        {tenants.isError ? (
-          <p role="alert" className="px-5 pb-5 text-sm text-danger-dark">
-            {getErrorMessage(tenants.error, "Tenants could not be loaded.")}
-          </p>
-        ) : null}
-        {tenantOptions.length === 0 && !tenants.isLoading ? (
-          <p className="px-5 pb-5 text-sm text-muted">
-            No tenants are available yet. Add a tenant before sending an invitation.
-          </p>
-        ) : null}
-      </section>
+      <FilterBar
+        searchValue={search}
+        onSearchChange={(value) => applyFilters({ search: value })}
+        searchPlaceholder="Tenant email"
+        activeFilters={activeFilters}
+        onClearAll={clearAll}
+      >
+        <FilterSelect
+          label="Status"
+          value={filters.status ?? "all"}
+          onValueChange={(value) =>
+            applyFilters({ filters: { status: value === "all" ? undefined : value } })
+          }
+          options={statusOptions}
+          allLabel="All statuses"
+        />
+      </FilterBar>
 
       {notice ? (
         <p
@@ -165,24 +284,12 @@ export default function InvitationsPage() {
         </p>
       ) : null}
 
-      {mutationError ? (
+      {rowError ? (
         <p
           role="alert"
           className="mb-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-dark"
         >
-          {mutationErrorMessage}{" "}
-          {pendingDuplicate ? (
-            <Button
-              type="button"
-              variant="secondary"
-              className="ml-2 px-2 py-1 text-xs"
-              aria-label={`Resend invitation for ${pendingDuplicate.email}`}
-              disabled={resendState.isLoading}
-              onClick={() => void resend(pendingDuplicate.id)}
-            >
-              Resend invitation
-            </Button>
-          ) : null}
+          {getErrorMessage(rowError, "The invitation action failed.")}
         </p>
       ) : null}
 
@@ -212,121 +319,114 @@ export default function InvitationsPage() {
                   onFocus={(event) => event.target.select()}
                 />
               </div>
-              <Button type="button" variant="secondary" onClick={copyLink}>
-                {copied ? "Copied" : "Copy link"}
+              <Button type="button" variant="secondary" onClick={() => void copyLink()}>
+                {copied ? "Copied" : "Copy Invite Link"}
               </Button>
             </div>
           </div>
         </section>
       ) : null}
 
-      <section className="panel" aria-labelledby="invitation-list-title">
-        <h2 id="invitation-list-title" className="panel-title">
-          Invitation history
-        </h2>
-        <div className="p-5">
-          {invitations.isLoading ? (
-            <p className="text-sm text-muted">Loading invitations...</p>
-          ) : null}
-          {invitations.isError ? (
+      <DataTable
+        title="Invitation history"
+        tableLabel="Tenant invitations"
+        columns={columns}
+        data={items}
+        isLoading={invitations.isLoading}
+        isError={invitations.isError}
+        errorMessage={getErrorMessage(invitations.error, "Invitations could not be loaded.")}
+        onRetry={() => void invitations.refetch()}
+        emptyTitle={
+          search || activeFilters.length > 0
+            ? "No invitations match these filters."
+            : "No invitations have been sent yet."
+        }
+        emptyDescription={
+          search || activeFilters.length > 0
+            ? "Try different filters or clear them to see every invitation."
+            : "Send an invitation to get a tenant started on the portal."
+        }
+        emptyActionLabel="Send an invitation"
+        onEmptyAction={openCreate}
+      />
+
+      <PaginationControls
+        page={page}
+        pageSize={pageSize}
+        total={invitations.data?.total ?? 0}
+        onPageChange={setPage}
+      />
+
+      <FormSheet
+        open={createOpen}
+        title="Send an invitation"
+        description="Invite a tenant to create their portal account."
+        onClose={closeCreate}
+      >
+        <form onSubmit={(event) => void submit(event)} className="space-y-4">
+          <div className="field">
+            <label htmlFor="invitation-tenant" className="field-label">
+              Tenant
+            </label>
+            <select
+              id="invitation-tenant"
+              className="field-input"
+              value={tenantId}
+              onChange={(event) => setTenantId(event.target.value)}
+              disabled={tenants.isLoading || tenantOptions.length === 0}
+              required
+            >
+              <option value="">
+                {tenants.isLoading ? "Loading tenants..." : "Select a tenant"}
+              </option>
+              {tenantOptions.map((tenant) => (
+                <option key={tenant.id} value={tenant.id}>
+                  {tenant.lastName}, {tenant.firstName} ({tenant.email})
+                </option>
+              ))}
+            </select>
+          </div>
+          {tenants.isError ? (
             <p role="alert" className="text-sm text-danger-dark">
-              {getErrorMessage(invitations.error, "Invitations could not be loaded.")}
+              {getErrorMessage(tenants.error, "Tenants could not be loaded.")}
             </p>
           ) : null}
-          {invitations.data && invitations.data.items.length === 0 ? (
-            <p className="text-sm text-muted">No invitations have been sent yet.</p>
+          {tenantOptions.length === 0 && !tenants.isLoading ? (
+            <p className="text-sm text-muted">
+              No tenants are available yet. Add a tenant before sending an invitation.
+            </p>
           ) : null}
-          {invitations.data && invitations.data.items.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line text-muted">
-                    <th scope="col" className="py-2 pr-4 font-medium">
-                      Tenant
-                    </th>
-                    <th scope="col" className="py-2 pr-4 font-medium">
-                      Status
-                    </th>
-                    <th scope="col" className="py-2 pr-4 font-medium">
-                      Created
-                    </th>
-                    <th scope="col" className="py-2 pr-4 font-medium">
-                      Expires
-                    </th>
-                    <th scope="col" className="py-2 font-medium">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {invitations.data.items.map((invitation) => (
-                    <tr key={invitation.id} className="border-b border-line/70">
-                      <td className="py-2 pr-4">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <UserAvatar name={invitation.email} seed={invitation.email} size="sm" />
-                          <span className="break-all">{invitation.email}</span>
-                        </div>
-                      </td>
-                      <td className="py-2 pr-4">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                            statusStyles[invitation.status] ?? "bg-surface-muted text-muted"
-                          }`}
-                        >
-                          {invitation.status}
-                        </span>
-                      </td>
-                      <td className="py-2 pr-4">{formatUtcDate(invitation.createdAtUtc)}</td>
-                      <td className="py-2 pr-4">{formatUtcDate(invitation.expiresAtUtc)}</td>
-                      <td className="py-2">
-                        {invitation.status === "Accepted" ? (
-                          <span className="text-xs text-muted">Account linked</span>
-                        ) : (
-                          <div className="flex flex-wrap gap-2">
-                            {invitation.status !== "Revoked" ? (
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                className="px-2 py-1 text-xs"
-                                aria-label={`Resend invitation for ${invitation.email}`}
-                                disabled={resendState.isLoading}
-                                onClick={() => resend(invitation.id)}
-                              >
-                                Resend
-                              </Button>
-                            ) : null}
-                            {invitation.status !== "Revoked" ? (
-                              <Button
-                                type="button"
-                                variant="danger"
-                                className="px-2 py-1 text-xs"
-                                aria-label={`Revoke invitation for ${invitation.email}`}
-                                disabled={revokeState.isLoading}
-                                onClick={() => revoke(invitation.id)}
-                              >
-                                Revoke
-                              </Button>
-                            ) : null}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          {createState.error ? (
+            <p
+              role="alert"
+              className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-dark"
+            >
+              {createErrorMessage}{" "}
+              {pendingDuplicate ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="ml-2"
+                  aria-label={`Resend invitation for ${pendingDuplicate.email}`}
+                  disabled={resendState.isLoading}
+                  onClick={() => void resend(pendingDuplicate.id)}
+                >
+                  Resend invitation
+                </Button>
+              ) : null}
+            </p>
           ) : null}
-
-          {invitations.data && invitations.data.total > invitations.data.pageSize ? (
-            <PaginationControls
-              page={invitations.data.page}
-              pageSize={invitations.data.pageSize}
-              total={invitations.data.total}
-              onPageChange={setPage}
-            />
-          ) : null}
-        </div>
-      </section>
+          <div className="form-actions">
+            <Button type="button" variant="secondary" onClick={closeCreate}>
+              Cancel
+            </Button>
+            <Button disabled={createState.isLoading || !tenantId} type="submit">
+              {createState.isLoading ? "Sending..." : "Send invitation"}
+            </Button>
+          </div>
+        </form>
+      </FormSheet>
     </div>
   );
 }
