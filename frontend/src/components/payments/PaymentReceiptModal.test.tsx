@@ -80,4 +80,13 @@ describe("PaymentReceiptModal", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("shows loading status and disables printing while receipt details are loading", () => {
+    renderWithProviders(
+      <PaymentReceiptModal open receipt={receipt} isLoadingDetails onClose={() => undefined} />,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading receipt details…");
+    expect(screen.getByRole("button", { name: "Print Receipt" })).toBeDisabled();
+  });
 });

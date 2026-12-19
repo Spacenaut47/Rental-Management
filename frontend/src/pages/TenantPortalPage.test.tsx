@@ -237,4 +237,37 @@ describe("TenantPortalPage", () => {
       await screen.findByText("The agreement PDF could not be downloaded. Please try again."),
     ).toBeInTheDocument();
   });
+
+  it("updates open receipt details once profile and leases finish loading", async () => {
+    let resolveProfile: ((value: Response) => void) | undefined;
+    const fetchMock = stubPortal();
+    const baseImpl = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/api/tenant-portal/profile")) {
+        return new Promise<Response>((resolve) => {
+          resolveProfile = resolve;
+        });
+      }
+      return baseImpl(input);
+    });
+    const { user } = renderPage();
+
+    await screen.findByText("REF-1");
+    await user.click(screen.getByRole("button", { name: "View Receipt" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Payment Receipt" });
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Loading receipt details…");
+    expect(within(dialog).getByRole("button", { name: "Print Receipt" })).toBeDisabled();
+
+    resolveProfile?.(
+      new Response(JSON.stringify(profile), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    expect(await within(dialog).findByText("Test Tenant")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Print Receipt" })).toBeEnabled();
+  });
 });

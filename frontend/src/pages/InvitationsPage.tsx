@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Button from "../components/ui/Button";
 import UserAvatar from "../components/ui/UserAvatar";
 import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
@@ -71,10 +71,12 @@ export default function InvitationsPage() {
   const [created, setCreated] = useState<TenantInvitationCreated | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const createSessionRef = useRef(0);
   const tenants = useListTenantsQuery({ pageSize: 100, sortBy: "lastName", sortDir: "asc" });
+  const hasStatusFilter = Boolean(filters.status);
   const invitations = useListTenantInvitationsQuery({
-    page,
-    pageSize,
+    page: hasStatusFilter ? 1 : page,
+    pageSize: hasStatusFilter ? 100 : pageSize,
     search: search.trim() || undefined,
   });
   const [createInvitation, createState] = useCreateTenantInvitationMutation();
@@ -83,9 +85,13 @@ export default function InvitationsPage() {
 
   const tenantOptions = useMemo(() => tenants.data?.items ?? [], [tenants.data]);
   const allItems = invitations.data?.items ?? [];
-  const items = filters.status
+  const filteredItems = filters.status
     ? allItems.filter((invitation) => invitation.status === filters.status)
     : allItems;
+  const items = hasStatusFilter
+    ? filteredItems.slice((page - 1) * pageSize, page * pageSize)
+    : filteredItems;
+  const totalInvitations = hasStatusFilter ? filteredItems.length : (invitations.data?.total ?? 0);
 
   const showCreated = (invitation: TenantInvitationCreated, message: string) => {
     setCreated(invitation);
@@ -94,12 +100,14 @@ export default function InvitationsPage() {
   };
 
   const openCreate = () => {
+    createSessionRef.current += 1;
     setTenantId("");
     createState.reset();
     setCreateOpen(true);
   };
 
   const closeCreate = () => {
+    createSessionRef.current += 1;
     setCreateOpen(false);
     setTenantId("");
     createState.reset();
@@ -109,9 +117,11 @@ export default function InvitationsPage() {
     event.preventDefault();
     setNotice(null);
     if (!tenantId) return;
+    const session = createSessionRef.current;
 
     try {
       const invitation = await createInvitation({ tenantId: Number(tenantId) }).unwrap();
+      if (createSessionRef.current !== session) return;
       setCreateOpen(false);
       showCreated(invitation, "Invitation created.");
       setTenantId("");
@@ -124,6 +134,7 @@ export default function InvitationsPage() {
     setNotice(null);
     try {
       const invitation = await resendInvitation(id).unwrap();
+      createSessionRef.current += 1;
       createState.reset();
       setCreateOpen(false);
       showCreated(invitation, "Invitation reissued. The previous link no longer works.");
@@ -160,9 +171,14 @@ export default function InvitationsPage() {
     : null;
   const rowError = resendState.error ?? revokeState.error ?? null;
   const selectedTenant = tenantOptions.find((tenant) => String(tenant.id) === tenantId);
+  const hasDuplicateError = Boolean(createErrorMessage?.includes("already pending"));
+  const duplicateLookup = useListTenantInvitationsQuery(
+    { tenantId: selectedTenant?.id, pageSize: 20 },
+    { skip: !createOpen || !hasDuplicateError || !selectedTenant },
+  );
   const pendingDuplicate =
-    createErrorMessage?.includes("already pending") && selectedTenant
-      ? allItems.find(
+    hasDuplicateError && selectedTenant
+      ? (duplicateLookup.data?.items ?? allItems).find(
           (invitation) =>
             invitation.status === "Pending" &&
             invitation.email.toLowerCase() === selectedTenant.email.toLowerCase(),
@@ -353,7 +369,7 @@ export default function InvitationsPage() {
       <PaginationControls
         page={page}
         pageSize={pageSize}
-        total={invitations.data?.total ?? 0}
+        total={totalInvitations}
         onPageChange={setPage}
       />
 

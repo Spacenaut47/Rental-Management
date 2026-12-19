@@ -244,4 +244,99 @@ describe("InvitationsPage", () => {
       screen.queryByRole("button", { name: "Revoke invitation for tenant@test.local" }),
     ).not.toBeInTheDocument();
   });
+
+  it("paginates filtered invitations using the filtered total when status filter is active", async () => {
+    const manyRevoked: Invitation[] = Array.from({ length: 22 }, (_, index) => ({
+      ...invitation,
+      id: 200 + index,
+      email: `revoked-${index + 1}@test.local`,
+      status: "Revoked",
+      revokedAtUtc: "2026-03-02T00:00:00Z",
+    }));
+    stubInvitations({ invitations: [invitation, ...manyRevoked] });
+    const { user } = renderPage();
+
+    await screen.findByText("tenant@test.local");
+    await user.click(screen.getByRole("combobox", { name: "Status" }));
+    await user.click(await screen.findByRole("option", { name: "Revoked" }));
+
+    expect(await screen.findByText("revoked-1@test.local")).toBeInTheDocument();
+    expect(screen.queryByText("revoked-21@test.local")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("revoked-21@test.local")).toBeInTheDocument();
+    expect(screen.getByText("revoked-22@test.local")).toBeInTheDocument();
+  });
+
+  it("looks up duplicate pending invitations by tenantId when not on the current page", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const url = new URL(raw, "http://localhost");
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+
+      if (url.pathname === "/api/tenants") return jsonResponse(paged([tenant]));
+      if (url.pathname === "/api/tenant-invitations" && method === "GET") {
+        if (url.searchParams.get("tenantId") === "5") {
+          return jsonResponse(paged([invitation]));
+        }
+        return jsonResponse(paged([]));
+      }
+      if (url.pathname === "/api/tenant-invitations" && method === "POST") {
+        return jsonResponse(
+          { detail: "An invitation is already pending for this tenant. Resend it instead." },
+          409,
+        );
+      }
+      return jsonResponse({ message: "Not found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { user } = renderPage();
+
+    const tenantSelect = await openCreate(user);
+    await user.selectOptions(tenantSelect, "5");
+    await user.click(screen.getByRole("button", { name: "Send invitation" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      await within(alert).findByRole("button", {
+        name: "Resend invitation for tenant@test.local",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("ignores a late create response after the create sheet is closed", async () => {
+    let resolveCreate: ((value: Response) => void) | undefined;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const url = new URL(raw, "http://localhost");
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+
+      if (url.pathname === "/api/tenants") return jsonResponse(paged([tenant]));
+      if (url.pathname === "/api/tenant-invitations" && method === "GET") {
+        return jsonResponse(paged([]));
+      }
+      if (url.pathname === "/api/tenant-invitations" && method === "POST") {
+        return new Promise<Response>((resolve) => {
+          resolveCreate = resolve;
+        });
+      }
+      return jsonResponse({ message: "Not found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { user } = renderPage();
+
+    const tenantSelect = await openCreate(user);
+    await user.selectOptions(tenantSelect, "5");
+    await user.click(screen.getByRole("button", { name: "Send invitation" }));
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Send an invitation" })).not.toBeInTheDocument(),
+    );
+
+    resolveCreate?.(jsonResponse(createdInvitation, 201));
+    await waitFor(() => {
+      expect(screen.queryByText("Invitation created.")).not.toBeInTheDocument();
+    });
+  });
 });

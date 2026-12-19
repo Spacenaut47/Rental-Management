@@ -33,6 +33,7 @@ export type PaymentReceiptData = {
 type PaymentReceiptModalProps = {
   open: boolean;
   receipt: PaymentReceiptData | null;
+  isLoadingDetails?: boolean;
   onClose: () => void;
 };
 
@@ -40,7 +41,12 @@ function formatReceiptNumber(paymentId: number): string {
   return `REC-${paymentId}`;
 }
 
-export function PaymentReceiptModal({ open, receipt, onClose }: PaymentReceiptModalProps) {
+export function PaymentReceiptModal({
+  open,
+  receipt,
+  isLoadingDetails = false,
+  onClose,
+}: PaymentReceiptModalProps) {
   const payment = receipt?.payment;
   const receiptNumber = payment ? formatReceiptNumber(payment.id) : "";
   const propertyUnit = [
@@ -149,6 +155,12 @@ export function PaymentReceiptModal({ open, receipt, onClose }: PaymentReceiptMo
               Thank you for your payment. Keep this receipt for your records.
             </p>
 
+            {isLoadingDetails ? (
+              <p role="status" className="text-xs text-muted">
+                Loading receipt details…
+              </p>
+            ) : null}
+
             <DialogFooter className="print-hide">
               <Button
                 type="button"
@@ -158,7 +170,7 @@ export function PaymentReceiptModal({ open, receipt, onClose }: PaymentReceiptMo
               >
                 Close
               </Button>
-              <Button type="button" onClick={() => window.print()}>
+              <Button type="button" disabled={isLoadingDetails} onClick={() => window.print()}>
                 Print Receipt
               </Button>
             </DialogFooter>

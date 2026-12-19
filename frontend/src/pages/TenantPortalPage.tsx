@@ -1,9 +1,7 @@
 import { useMemo, useState } from "react";
 import Button from "../components/ui/Button";
 import UserAvatar from "../components/ui/UserAvatar";
-import PaymentReceiptModal, {
-  type PaymentReceiptData,
-} from "../components/payments/PaymentReceiptModal";
+import PaymentReceiptModal from "../components/payments/PaymentReceiptModal";
 import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
 import PaginationControls from "./PaginationControls";
@@ -24,7 +22,9 @@ import {
 
 export default function TenantPortalPage() {
   const [paymentsPage, setPaymentsPage] = useState(1);
-  const [receipt, setReceipt] = useState<PaymentReceiptData | null>(null);
+  const [receiptPayment, setReceiptPayment] = useState<
+    NonNullable<typeof payments.data>["items"][number] | null
+  >(null);
   const [maintenancePage, setMaintenancePage] = useState(1);
   const [agreementsPage, setAgreementsPage] = useState(1);
 
@@ -61,15 +61,26 @@ export default function TenantPortalPage() {
   const phone = phoneEdit ?? profile.data?.phone ?? "";
   const unitId = unitEdit || (activeUnits[0] ? String(activeUnits[0].unitId) : "");
 
+  const receiptLease = receiptPayment
+    ? (leases.data ?? []).find((item) => item.id === receiptPayment.leaseId)
+    : undefined;
+  const isLoadingReceiptDetails = Boolean(
+    receiptPayment && ((profile.isLoading && !profile.data) || (leases.isLoading && !leases.data)),
+  );
+  const receipt = receiptPayment
+    ? {
+        payment: receiptPayment,
+        tenantName: profile.data
+          ? `${profile.data.firstName} ${profile.data.lastName}`.trim()
+          : null,
+        tenantEmail: profile.data?.email ?? null,
+        propertyName: receiptLease?.propertyName ?? null,
+        unitNumber: receiptPayment.unitNumber || receiptLease?.unitNumber || null,
+      }
+    : null;
+
   const openReceipt = (payment: NonNullable<typeof payments.data>["items"][number]) => {
-    const lease = (leases.data ?? []).find((item) => item.id === payment.leaseId);
-    setReceipt({
-      payment,
-      tenantName: profile.data ? `${profile.data.firstName} ${profile.data.lastName}`.trim() : null,
-      tenantEmail: profile.data?.email ?? null,
-      propertyName: lease?.propertyName ?? null,
-      unitNumber: payment.unitNumber || lease?.unitNumber || null,
-    });
+    setReceiptPayment(payment);
   };
 
   const downloadAgreementPdf = async (agreementId: number) => {
@@ -668,7 +679,8 @@ export default function TenantPortalPage() {
       <PaymentReceiptModal
         open={receipt !== null}
         receipt={receipt}
-        onClose={() => setReceipt(null)}
+        isLoadingDetails={isLoadingReceiptDetails}
+        onClose={() => setReceiptPayment(null)}
       />
     </div>
   );

@@ -367,4 +367,27 @@ describe("DocumentsPage", () => {
       await screen.findByText("The PDF could not be loaded. Please try again."),
     ).toBeInTheDocument();
   });
+
+  it("does not mark unreached Issued or Signed steps complete when voided from Draft", async () => {
+    const voidedFromDraft: LeaseAgreement = {
+      ...draftAgreement,
+      id: 14,
+      status: "Void",
+      issuedAtUtc: null,
+      tenantSignedAtUtc: null,
+      voidedAtUtc: "2026-01-05T00:00:00Z",
+      voidReason: "Cancelled before issue",
+    };
+    stubDocumentsApi([voidedFromDraft]);
+    const { user } = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Open agreement 14" }));
+
+    const lifecycle = await screen.findByRole("region", { name: "Agreement lifecycle" });
+    const steps = within(lifecycle).getAllByRole("listitem");
+    expect(steps[0]).toHaveClass("border-success-line");
+    expect(steps[1]).not.toHaveClass("border-success-line");
+    expect(steps[2]).not.toHaveClass("border-success-line");
+    expect(steps[3]).toHaveAttribute("aria-current", "step");
+  });
 });

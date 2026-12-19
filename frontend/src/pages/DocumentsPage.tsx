@@ -157,7 +157,14 @@ function LifecycleStepper({ agreement }: { agreement: LeaseAgreement }) {
     <section aria-label="Agreement lifecycle" className="space-y-2">
       <ol className={cn("grid gap-2", isTerminal ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
         {steps.map((step, index) => {
-          const isComplete = index < activeIndex || (status === "Signed" && index === activeIndex);
+          const isComplete =
+            step.key === "Draft"
+              ? status !== "Draft"
+              : step.key === "Issued"
+                ? Boolean(agreement.issuedAtUtc) && status !== "PendingSignature"
+                : step.key === "Signed"
+                  ? Boolean(agreement.tenantSignedAtUtc)
+                  : false;
           const isCurrent = index === activeIndex && !isComplete;
           const isStopped = isCurrent && isTerminal;
           return (
@@ -648,7 +655,7 @@ export default function DocumentsPage() {
 
       <PaginationControls
         page={page}
-        pageSize={pageSize}
+        pageSize={documents.data?.pageSize ?? listParams.pageSize ?? pageSize}
         total={documents.data?.total ?? 0}
         onPageChange={setPage}
       />
