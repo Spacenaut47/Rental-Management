@@ -27,6 +27,7 @@ export interface MaintenanceUpdate {
   description?: string;
   priority: number;
   status: number;
+  updatedAtUtc?: string | null;
 }
 
 export const maintenanceApi = baseApi.injectEndpoints({

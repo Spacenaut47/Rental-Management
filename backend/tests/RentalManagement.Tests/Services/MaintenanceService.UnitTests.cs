@@ -165,6 +165,76 @@ public class MaintenanceServiceUnitTests
     }
 
     [Fact]
+    public async Task UpdateAsync_Updates_WhenConcurrencyTokenMatches()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        SeedProperty(database.Db);
+        var previousUpdate = Now.UtcDateTime.AddMinutes(-5);
+        database.Db.MaintenanceRequests.Add(new MaintenanceRequest
+        {
+            Id = 12,
+            PropertyId = 1,
+            Title = "Old",
+            UpdatedAtUtc = previousUpdate
+        });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+
+        var updated = await service.UpdateAsync(
+            12,
+            new MaintenanceUpdateDto
+            {
+                Title = "Updated",
+                Status = MaintenanceStatus.Resolved,
+                UpdatedAtUtc = previousUpdate
+            },
+            Actor,
+            TestContext.Current.CancellationToken);
+
+        updated.Should().NotBeNull();
+        updated!.Title.Should().Be("Updated");
+        updated.Status.Should().Be(MaintenanceStatus.Resolved);
+        updated.UpdatedAtUtc.Should().Be(Now.UtcDateTime);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_Throws_WhenConcurrencyTokenIsStale()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        SeedProperty(database.Db);
+        database.Db.MaintenanceRequests.Add(new MaintenanceRequest
+        {
+            Id = 13,
+            PropertyId = 1,
+            Title = "Current title",
+            UpdatedAtUtc = Now.UtcDateTime
+        });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+
+        var act = () => service.UpdateAsync(
+            13,
+            new MaintenanceUpdateDto
+            {
+                Title = "Stale edit",
+                Status = MaintenanceStatus.InProgress,
+                UpdatedAtUtc = Now.UtcDateTime.AddMinutes(-5)
+            },
+            Actor);
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Maintenance request was modified by another user.*");
+
+        var persisted = await database.Db.MaintenanceRequests
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        persisted.Title.Should().Be("Current title");
+        persisted.Status.Should().Be(MaintenanceStatus.Open);
+    }
+
+    [Fact]
     public async Task UpdateAsync_Throws_WhenReopeningClosedRequest()
     {
         await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);

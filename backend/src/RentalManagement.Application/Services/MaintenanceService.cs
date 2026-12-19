@@ -115,6 +115,10 @@ public sealed class MaintenanceService : IMaintenanceService
             var existing = await _store.GetByIdAsync(id, ct);
             if (existing is null) return null;
 
+            if (dto.UpdatedAtUtc != existing.UpdatedAtUtc)
+                throw new InvalidOperationException(
+                    "Maintenance request was modified by another user. Refresh and try again.");
+
             if (existing.Status == MaintenanceStatus.Closed && dto.Status != MaintenanceStatus.Closed)
                 throw new InvalidOperationException("Closed maintenance requests cannot be reopened.");
 

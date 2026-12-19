@@ -8,4 +8,5 @@ public class MaintenanceUpdateDto
     public string? Description { get; set; }
     public MaintenancePriority Priority { get; set; }
     public MaintenanceStatus Status { get; set; }
+    public DateTime? UpdatedAtUtc { get; set; }
 }

@@ -227,6 +227,7 @@ export type MaintenanceUpdateDto = {
     description?: null | string;
     priority?: MaintenancePriority;
     status?: MaintenanceStatus;
+    updatedAtUtc?: null | string;
 };
 
 export type PagedResultOfAuditLogReadDto = {
