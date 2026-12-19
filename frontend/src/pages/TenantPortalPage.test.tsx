@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import TenantPortalPage from "./TenantPortalPage";
 import { stubApi } from "../test/apiStub";
 import { authState, renderWithProviders } from "../test/utils";
@@ -178,6 +178,21 @@ describe("TenantPortalPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens a printable receipt from payment history", async () => {
+    stubPortal();
+    const { user } = renderPage();
+
+    await screen.findByText("REF-1");
+    await user.click(screen.getByRole("button", { name: "View Receipt" }));
+    const dialog = await screen.findByRole("dialog", { name: "Payment Receipt" });
+    expect(within(dialog).getByText("REC-1")).toBeInTheDocument();
+    expect(within(dialog).getByText("Test Tenant")).toBeInTheDocument();
+    expect(within(dialog).getByText("Alpha · Unit 1A")).toBeInTheDocument();
+    expect(within(dialog).getByText("$1,000.00")).toBeInTheDocument();
+    expect(within(dialog).getByText("Mar 1, 2026")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Print Receipt" })).toBeInTheDocument();
+  });
+
   it("lets the tenant review and sign a pending agreement", async () => {
     stubPortal();
     const { user } = renderPage();
@@ -221,5 +236,38 @@ describe("TenantPortalPage", () => {
     expect(
       await screen.findByText("The agreement PDF could not be downloaded. Please try again."),
     ).toBeInTheDocument();
+  });
+
+  it("updates open receipt details once profile and leases finish loading", async () => {
+    let resolveProfile: ((value: Response) => void) | undefined;
+    const fetchMock = stubPortal();
+    const baseImpl = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/api/tenant-portal/profile")) {
+        return new Promise<Response>((resolve) => {
+          resolveProfile = resolve;
+        });
+      }
+      return baseImpl(input);
+    });
+    const { user } = renderPage();
+
+    await screen.findByText("REF-1");
+    await user.click(screen.getByRole("button", { name: "View Receipt" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Payment Receipt" });
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Loading receipt details…");
+    expect(within(dialog).getByRole("button", { name: "Print Receipt" })).toBeDisabled();
+
+    resolveProfile?.(
+      new Response(JSON.stringify(profile), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    expect(await within(dialog).findByText("Test Tenant")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Print Receipt" })).toBeEnabled();
   });
 });

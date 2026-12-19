@@ -19,6 +19,7 @@ type FilterBarProps = {
   searchValue: string;
   onSearchChange: (value: string) => void;
   searchPlaceholder?: string;
+  searchInputId?: string;
   debounceMs?: number;
   children?: ReactNode;
   activeFilters?: ActiveFilterChip[];
@@ -31,6 +32,7 @@ export default function FilterBar({
   searchValue,
   onSearchChange,
   searchPlaceholder,
+  searchInputId,
   debounceMs = 250,
   children,
   activeFilters,
@@ -38,7 +40,8 @@ export default function FilterBar({
   clearAllLabel = "Clear all",
   className,
 }: FilterBarProps) {
-  const searchId = useId();
+  const generatedSearchId = useId();
+  const searchId = searchInputId ?? generatedSearchId;
   const [draft, setDraft] = useState(searchValue);
   const [prevSearchValue, setPrevSearchValue] = useState(searchValue);
   if (searchValue !== prevSearchValue) {

@@ -26,6 +26,7 @@ export interface TenantInvitationCreated {
 export interface TenantInvitationListParams {
   page?: number;
   pageSize?: number;
+  search?: string;
   tenantId?: number;
 }
 

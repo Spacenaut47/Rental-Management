@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import DocumentsPage from "./DocumentsPage";
+import type { LeaseAgreement } from "../services/endpoints/documentsApi";
 import { authState, renderWithProviders } from "../test/utils";
 import { paged } from "../test/apiStub";
 
-const agreement = {
+const agreement: LeaseAgreement = {
   id: 1,
   leaseId: 7,
   tenantId: 3,
@@ -38,12 +39,21 @@ const agreement = {
   updatedAtUtc: null,
 };
 
-const draftAgreement = { ...agreement, id: 9, status: "Draft" };
+const draftAgreement: LeaseAgreement = {
+  ...agreement,
+  id: 9,
+  status: "Draft",
+  issuedAtUtc: null,
+};
 
 type RecordedCall = { url: string; method: string; body?: string };
 
-function stubDocumentsApi(agreements: Array<typeof agreement>) {
+function stubDocumentsApi(agreements: LeaseAgreement[], options: { pdfStatus?: number } = {}) {
   const calls: RecordedCall[] = [];
+  const items = agreements.map((item) => ({ ...item }));
+  let nextId = Math.max(20, ...items.map((item) => item.id)) + 1;
+  let nextVersion = 2;
+
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const parsed = new URL(raw, "http://localhost");
@@ -83,19 +93,85 @@ function stubDocumentsApi(agreements: Array<typeof agreement>) {
       );
     if (parsed.pathname === "/api/documents" && method === "GET") {
       const status = parsed.searchParams.get("status");
-      const filtered = status ? agreements.filter((a) => a.status === status) : agreements;
+      const filtered = status ? items.filter((a) => a.status === status) : items;
       return route(paged(filtered));
     }
-    if (parsed.pathname === "/api/documents" && method === "POST")
-      return route(draftAgreement, 201);
+    if (parsed.pathname === "/api/documents" && method === "POST") {
+      const created = { ...draftAgreement };
+      if (!items.some((item) => item.id === created.id)) items.push(created);
+      return route(created, 201);
+    }
     const byId = parsed.pathname.match(/^\/api\/documents\/(\d+)$/);
     if (byId && method === "GET") {
-      const found = agreements.find((a) => a.id === Number(byId[1])) ?? draftAgreement;
+      const found = items.find((a) => a.id === Number(byId[1])) ?? draftAgreement;
       return route(found);
     }
     if (byId && method === "PUT") {
-      const body = JSON.parse(calls[calls.length - 1]?.body ?? "{}") as Record<string, unknown>;
-      return route({ ...draftAgreement, ...body, id: Number(byId[1]) });
+      const body = JSON.parse(bodyText ?? "{}") as Record<string, unknown>;
+      const index = items.findIndex((a) => a.id === Number(byId[1]));
+      const updated = {
+        ...(index >= 0 ? items[index] : draftAgreement),
+        ...body,
+        id: Number(byId[1]),
+      };
+      if (index >= 0) items[index] = updated;
+      return route(updated);
+    }
+    const action = parsed.pathname.match(/^\/api\/documents\/(\d+)\/(issue|void|renew)$/);
+    if (action && method === "POST") {
+      const target = items.find((a) => a.id === Number(action[1]));
+      if (!target) return route({ message: "Not found" }, 404);
+      if (action[2] === "issue") {
+        const body = JSON.parse(bodyText ?? "{}") as { managerSignerName?: string };
+        const updated = {
+          ...target,
+          status: "PendingSignature",
+          issuedAtUtc: "2026-01-02T00:00:00Z",
+          managerSignerName: body.managerSignerName ?? null,
+          managerSignedAtUtc: "2026-01-02T00:00:00Z",
+        };
+        target.status = updated.status;
+        target.issuedAtUtc = updated.issuedAtUtc;
+        target.managerSignerName = updated.managerSignerName;
+        target.managerSignedAtUtc = updated.managerSignedAtUtc;
+        return route(updated);
+      }
+      if (action[2] === "void") {
+        const body = JSON.parse(bodyText ?? "{}") as { reason?: string };
+        const updated = {
+          ...target,
+          status: "Void",
+          voidedAtUtc: "2026-01-03T00:00:00Z",
+          voidReason: body.reason ?? null,
+        };
+        Object.assign(target, updated);
+        return route(updated);
+      }
+      const renewed = {
+        ...target,
+        id: nextId++,
+        version: nextVersion++,
+        status: "Draft",
+        issuedAtUtc: null,
+        expiresAtUtc: null,
+        managerSignerName: null,
+        managerSignedAtUtc: null,
+        tenantSignerName: null,
+        tenantSignedAtUtc: null,
+        voidedAtUtc: null,
+        voidReason: null,
+      };
+      items.push(renewed);
+      return route(renewed);
+    }
+    if (parsed.pathname.match(/^\/api\/documents\/\d+\/pdf$/)) {
+      if (options.pdfStatus && options.pdfStatus >= 400) {
+        return route({ detail: "PDF service unavailable." }, options.pdfStatus);
+      }
+      return new Response(new Blob(["%PDF-1.4"], { type: "application/pdf" }), {
+        status: 200,
+        headers: { "Content-Type": "application/pdf" },
+      });
     }
 
     return route({ message: "Not found" }, 404);
@@ -104,20 +180,25 @@ function stubDocumentsApi(agreements: Array<typeof agreement>) {
   return { fetchMock, calls };
 }
 
-function renderPage() {
-  return renderWithProviders(<DocumentsPage />, { auth: authState("Admin") });
+function renderPage(role: "Admin" | "Manager" | "Staff" = "Admin") {
+  return renderWithProviders(<DocumentsPage />, { auth: authState(role) });
+}
+
+async function selectStatus(user: ReturnType<typeof renderWithProviders>["user"], label: string) {
+  await user.click(screen.getByRole("combobox", { name: "Status" }));
+  await user.click(await screen.findByRole("option", { name: label }));
 }
 
 describe("DocumentsPage", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("lists agreements with their status and PDF actions", async () => {
+  it("lists agreements with their lifecycle status and PDF actions", async () => {
     stubDocumentsApi([agreement]);
     renderPage();
 
     expect(await screen.findByText("Test Tenant")).toBeInTheDocument();
-    // Matches both the status filter option and the row badge.
-    expect(screen.getAllByText("Pending signature").length).toBeGreaterThan(0);
+    const table = screen.getByRole("table", { name: "Agreements" });
+    expect(within(table).getByText("Issued")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Download PDF agreement 1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Preview agreement 1 PDF" })).toBeInTheDocument();
   });
@@ -134,10 +215,25 @@ describe("DocumentsPage", () => {
     const { user } = renderPage();
 
     await screen.findAllByText("Test Tenant");
-    await user.selectOptions(screen.getByLabelText("Status"), "Draft");
+    await selectStatus(user, "Draft");
 
     expect(await screen.findByRole("cell", { name: "Draft" })).toBeInTheDocument();
     expect(calls.some((c) => c.url.includes("status=Draft"))).toBe(true);
+  });
+
+  it("shows the document lifecycle stepper in the detail sheet", async () => {
+    stubDocumentsApi([agreement]);
+    const { user } = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Open agreement 1" }));
+    const lifecycle = await screen.findByRole("region", { name: "Agreement lifecycle" });
+    expect(within(lifecycle).getByText("Draft")).toBeInTheDocument();
+    expect(within(lifecycle).getByText("Issued")).toBeInTheDocument();
+    expect(within(lifecycle).getByText("Signed")).toBeInTheDocument();
+    expect(within(lifecycle).getByText("Issued").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
   });
 
   it("preserves exact UTC instants when saving an unchanged draft", async () => {
@@ -165,6 +261,7 @@ describe("DocumentsPage", () => {
     stubDocumentsApi([]);
     const { user } = renderPage();
 
+    await user.click(await screen.findByRole("button", { name: "Add agreement" }));
     const leaseOption = await screen.findByRole("option", { name: /Lease #7/ });
     await user.selectOptions(screen.getByLabelText("Lease"), leaseOption);
     await user.click(screen.getByRole("button", { name: "Generate draft" }));
@@ -175,6 +272,65 @@ describe("DocumentsPage", () => {
     expect(await screen.findByRole("button", { name: "Save draft" })).toBeInTheDocument();
     expect(screen.getByLabelText("Terms")).toHaveValue("Default terms.");
     expect(screen.getByLabelText("Manager signature (typed name)")).toHaveValue("admin");
+  });
+
+  it("issues a draft agreement to the tenant for signature", async () => {
+    const { calls } = stubDocumentsApi([draftAgreement]);
+    const { user } = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Open agreement 9" }));
+    await user.click(await screen.findByRole("button", { name: "Sign & issue to tenant" }));
+
+    expect(
+      await screen.findByText("Agreement issued to the tenant for signature."),
+    ).toBeInTheDocument();
+    const issue = calls.find((c) => c.url.endsWith("/api/documents/9/issue"));
+    expect(issue).toBeTruthy();
+    expect(JSON.parse(issue!.body!)).toEqual({ managerSignerName: "admin" });
+  });
+
+  it("voids an agreement after a reason is provided in the alert dialog", async () => {
+    const { calls } = stubDocumentsApi([agreement]);
+    const { user } = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Void agreement 1" }));
+    expect(
+      await screen.findByRole("alertdialog", { name: "Void agreement #1" }),
+    ).toBeInTheDocument();
+    const confirm = screen.getByRole("button", { name: "Confirm void" });
+    expect(confirm).toBeDisabled();
+
+    const reason = screen.getByLabelText("Reason for voiding agreement #1");
+    await user.type(reason, "ab");
+    expect(confirm).toBeDisabled();
+
+    await user.clear(reason);
+    await user.type(reason, "Duplicate agreement");
+    expect(confirm).toBeEnabled();
+    await user.click(confirm);
+
+    expect(await screen.findByText("Agreement voided.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("alertdialog", { name: "Void agreement #1" }),
+      ).not.toBeInTheDocument(),
+    );
+    const voidCall = calls.find((c) => c.url.endsWith("/api/documents/1/void"));
+    expect(voidCall).toBeTruthy();
+    expect(JSON.parse(voidCall!.body!)).toEqual({ reason: "Duplicate agreement" });
+  });
+
+  it("renews a signed agreement into a new draft version", async () => {
+    const signed = { ...agreement, status: "Signed" };
+    stubDocumentsApi([signed]);
+    const { user } = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Renew agreement 1" }));
+
+    expect(
+      await screen.findByText("Renewal agreement generated as a new draft."),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /version 2 \(Draft\)/ })).toBeInTheDocument();
   });
 
   it("shows a validation error instead of throwing when draft dates are cleared", async () => {
@@ -193,10 +349,45 @@ describe("DocumentsPage", () => {
     stubDocumentsApi([draftAgreement]);
     const { user } = renderWithProviders(<DocumentsPage />, { auth: authState("Staff") });
 
+    expect(screen.queryByRole("button", { name: "Add agreement" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Open agreement 9" }));
 
     expect(await screen.findByText("Term")).toBeInTheDocument();
     expect(screen.queryByLabelText("Lease start")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save draft" })).not.toBeInTheDocument();
+  });
+
+  it("surfaces an alert when a document PDF cannot be loaded", async () => {
+    stubDocumentsApi([agreement], { pdfStatus: 500 });
+    const { user } = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Download PDF agreement 1" }));
+
+    expect(
+      await screen.findByText("The PDF could not be loaded. Please try again."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not mark unreached Issued or Signed steps complete when voided from Draft", async () => {
+    const voidedFromDraft: LeaseAgreement = {
+      ...draftAgreement,
+      id: 14,
+      status: "Void",
+      issuedAtUtc: null,
+      tenantSignedAtUtc: null,
+      voidedAtUtc: "2026-01-05T00:00:00Z",
+      voidReason: "Cancelled before issue",
+    };
+    stubDocumentsApi([voidedFromDraft]);
+    const { user } = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Open agreement 14" }));
+
+    const lifecycle = await screen.findByRole("region", { name: "Agreement lifecycle" });
+    const steps = within(lifecycle).getAllByRole("listitem");
+    expect(steps[0]).toHaveClass("border-success-line");
+    expect(steps[1]).not.toHaveClass("border-success-line");
+    expect(steps[2]).not.toHaveClass("border-success-line");
+    expect(steps[3]).toHaveAttribute("aria-current", "step");
   });
 });

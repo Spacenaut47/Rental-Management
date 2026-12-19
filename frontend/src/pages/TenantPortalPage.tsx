@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import Button from "../components/ui/Button";
 import UserAvatar from "../components/ui/UserAvatar";
+import PaymentReceiptModal from "../components/payments/PaymentReceiptModal";
 import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
 import PaginationControls from "./PaginationControls";
@@ -21,6 +22,9 @@ import {
 
 export default function TenantPortalPage() {
   const [paymentsPage, setPaymentsPage] = useState(1);
+  const [receiptPayment, setReceiptPayment] = useState<
+    NonNullable<typeof payments.data>["items"][number] | null
+  >(null);
   const [maintenancePage, setMaintenancePage] = useState(1);
   const [agreementsPage, setAgreementsPage] = useState(1);
 
@@ -56,6 +60,28 @@ export default function TenantPortalPage() {
 
   const phone = phoneEdit ?? profile.data?.phone ?? "";
   const unitId = unitEdit || (activeUnits[0] ? String(activeUnits[0].unitId) : "");
+
+  const receiptLease = receiptPayment
+    ? (leases.data ?? []).find((item) => item.id === receiptPayment.leaseId)
+    : undefined;
+  const isLoadingReceiptDetails = Boolean(
+    receiptPayment && ((profile.isLoading && !profile.data) || (leases.isLoading && !leases.data)),
+  );
+  const receipt = receiptPayment
+    ? {
+        payment: receiptPayment,
+        tenantName: profile.data
+          ? `${profile.data.firstName} ${profile.data.lastName}`.trim()
+          : null,
+        tenantEmail: profile.data?.email ?? null,
+        propertyName: receiptLease?.propertyName ?? null,
+        unitNumber: receiptPayment.unitNumber || receiptLease?.unitNumber || null,
+      }
+    : null;
+
+  const openReceipt = (payment: NonNullable<typeof payments.data>["items"][number]) => {
+    setReceiptPayment(payment);
+  };
 
   const downloadAgreementPdf = async (agreementId: number) => {
     setAgreementPdfError(null);
@@ -341,8 +367,11 @@ export default function TenantPortalPage() {
                     <th scope="col" className="py-2 pr-4 font-medium">
                       Method
                     </th>
-                    <th scope="col" className="py-2 font-medium">
+                    <th scope="col" className="py-2 pr-4 font-medium">
                       Reference
+                    </th>
+                    <th scope="col" className="py-2 font-medium">
+                      Actions
                     </th>
                   </tr>
                 </thead>
@@ -355,7 +384,17 @@ export default function TenantPortalPage() {
                       <td className="py-2 pr-4">{payment.unitNumber}</td>
                       <td className="py-2 pr-4">{formatCurrency(payment.amount)}</td>
                       <td className="py-2 pr-4">{paymentMethodLabel(payment.method, "Other")}</td>
-                      <td className="py-2">{payment.reference || "—"}</td>
+                      <td className="py-2 pr-4">{payment.reference || "—"}</td>
+                      <td className="py-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openReceipt(payment)}
+                        >
+                          View Receipt
+                        </Button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -636,6 +675,13 @@ export default function TenantPortalPage() {
           </form>
         </div>
       </section>
+
+      <PaymentReceiptModal
+        open={receipt !== null}
+        receipt={receipt}
+        isLoadingDetails={isLoadingReceiptDetails}
+        onClose={() => setReceiptPayment(null)}
+      />
     </div>
   );
 }

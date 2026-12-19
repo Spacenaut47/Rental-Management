@@ -9,10 +9,10 @@ import {
   useDeletePaymentMutation,
 } from "../services/endpoints/paymentsApi";
 import type { Payment, PaymentUpdate } from "../services/endpoints/paymentsApi";
-import { useListLeasesQuery } from "../services/endpoints/leasesApi";
-import { useListTenantsQuery } from "../services/endpoints/tenantsApi";
-import { useListUnitsQuery } from "../services/endpoints/unitsApi";
-import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
+import { useGetLeaseQuery, useListLeasesQuery } from "../services/endpoints/leasesApi";
+import { useGetTenantQuery, useListTenantsQuery } from "../services/endpoints/tenantsApi";
+import { useGetUnitQuery, useListUnitsQuery } from "../services/endpoints/unitsApi";
+import { useGetPropertyQuery, useListPropertiesQuery } from "../services/endpoints/propertiesApi";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import Button from "../components/ui/Button";
@@ -22,6 +22,7 @@ import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
 import FilterBar from "../components/ui/FilterBar";
 import FormSheet from "../components/ui/FormSheet";
 import PageToolbar from "../components/ui/PageToolbar";
+import PaymentReceiptModal from "../components/payments/PaymentReceiptModal";
 import PaginationControls from "./PaginationControls";
 import RoleGate from "../features/auth/RoleGate";
 import { formatCurrency } from "../lib/currency";
@@ -161,14 +162,17 @@ export default function PaymentsPage() {
     { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
   >(null);
   const [editing, setEditing] = useState<Payment | "new" | null>(null);
+  const [receiptPayment, setReceiptPayment] = useState<Payment | null>(null);
   const [form, setForm] = useState<PaymentUpdate>(emptyForm);
   const [paidOn, setPaidOn] = useState(todayInputValue);
   const [error, setError] = useState("");
 
-  const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
-  const { data: tenantsData } = useListTenantsQuery({ pageSize: 200 });
-  const { data: unitsData } = useListUnitsQuery({ pageSize: 200 });
-  const { data: propertiesData } = useListPropertiesQuery({ pageSize: 200 });
+  const { data: leasesData, isLoading: leasesLoading } = useListLeasesQuery({ pageSize: 200 });
+  const { data: tenantsData, isLoading: tenantsLoading } = useListTenantsQuery({ pageSize: 200 });
+  const { data: unitsData, isLoading: unitsLoading } = useListUnitsQuery({ pageSize: 200 });
+  const { data: propertiesData, isLoading: propertiesLoading } = useListPropertiesQuery({
+    pageSize: 200,
+  });
   const leases = leasesData?.items ?? [];
   const tenants = tenantsData?.items ?? [];
   const units = unitsData?.items ?? [];
@@ -223,6 +227,68 @@ export default function PaymentsPage() {
     setEditing(null);
     setError("");
     clearEditParam();
+  };
+
+  const listReceiptLease = receiptPayment
+    ? leases.find((item) => item.id === receiptPayment.leaseId)
+    : undefined;
+  const receiptLeaseQuery = useGetLeaseQuery(receiptPayment?.leaseId ?? 0, {
+    skip: !receiptPayment || Boolean(listReceiptLease),
+  });
+  const receiptLease = listReceiptLease ?? receiptLeaseQuery.data;
+
+  const listReceiptUnit = receiptLease
+    ? units.find((item) => item.id === receiptLease.unitId)
+    : undefined;
+  const receiptUnitQuery = useGetUnitQuery(receiptLease?.unitId ?? 0, {
+    skip: !receiptPayment || !receiptLease || Boolean(listReceiptUnit),
+  });
+  const receiptUnit = listReceiptUnit ?? receiptUnitQuery.data;
+
+  const listReceiptProperty = receiptUnit
+    ? properties.find((item) => item.id === receiptUnit.propertyId)
+    : undefined;
+  const receiptPropertyQuery = useGetPropertyQuery(receiptUnit?.propertyId ?? 0, {
+    skip: !receiptPayment || !receiptUnit || Boolean(listReceiptProperty),
+  });
+  const receiptProperty = listReceiptProperty ?? receiptPropertyQuery.data;
+
+  const listReceiptTenant = receiptLease
+    ? tenants.find((item) => item.id === receiptLease.tenantId)
+    : undefined;
+  const receiptTenantQuery = useGetTenantQuery(receiptLease?.tenantId ?? 0, {
+    skip: !receiptPayment || !receiptLease || Boolean(listReceiptTenant),
+  });
+  const receiptTenant = listReceiptTenant ?? receiptTenantQuery.data;
+
+  const isLoadingReceiptDetails = Boolean(
+    receiptPayment &&
+    ((!listReceiptLease &&
+      (leasesLoading || receiptLeaseQuery.isLoading || receiptLeaseQuery.isFetching)) ||
+      (!listReceiptUnit &&
+        receiptLease &&
+        (unitsLoading || receiptUnitQuery.isLoading || receiptUnitQuery.isFetching)) ||
+      (!listReceiptProperty &&
+        receiptUnit &&
+        (propertiesLoading || receiptPropertyQuery.isLoading || receiptPropertyQuery.isFetching)) ||
+      (!listReceiptTenant &&
+        receiptLease &&
+        (tenantsLoading || receiptTenantQuery.isLoading || receiptTenantQuery.isFetching))),
+  );
+
+  const receipt = receiptPayment
+    ? {
+        payment: receiptPayment,
+        tenantName: receiptTenant ? `${receiptTenant.firstName} ${receiptTenant.lastName}` : null,
+        tenantEmail: receiptTenant?.email ?? null,
+        propertyName:
+          receiptProperty?.name ?? (receiptUnit ? `Property #${receiptUnit.propertyId}` : null),
+        unitNumber: receiptUnit?.unitNumber ?? null,
+      }
+    : null;
+
+  const openReceipt = (payment: Payment) => {
+    setReceiptPayment(payment);
   };
 
   useDeepLinkEditor(editId, deepLinkPayment, openEdit, (payment) => {
@@ -360,40 +426,43 @@ export default function PaymentsPage() {
       hideOnMobile: true,
       cell: (payment) => [payment.reference, payment.notes].filter(Boolean).join(" • ") || "—",
     },
-    ...(canManage
-      ? [
-          {
-            id: "actions",
-            header: "Actions",
-            align: "right" as const,
-            cell: (payment: Payment) => (
-              <div className="flex flex-wrap justify-end gap-1">
+    {
+      id: "actions",
+      header: "Actions",
+      align: "right",
+      cell: (payment: Payment) => (
+        <div className="flex flex-wrap justify-end gap-1">
+          <Button type="button" variant="ghost" size="sm" onClick={() => openReceipt(payment)}>
+            View Receipt
+          </Button>
+          {canManage ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Edit payment ${payment.id}`}
+                onClick={() => openEdit(payment)}
+              >
+                Edit
+              </Button>
+              <RoleGate allow={["Admin"]}>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  aria-label={`Edit payment ${payment.id}`}
-                  onClick={() => openEdit(payment)}
+                  aria-label={`Delete payment ${payment.id}`}
+                  className="text-danger hover:bg-danger-soft"
+                  onClick={() => setPendingDelete({ kind: "single", id: payment.id })}
                 >
-                  Edit
+                  Delete
                 </Button>
-                <RoleGate allow={["Admin"]}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Delete payment ${payment.id}`}
-                    className="text-danger hover:bg-danger-soft"
-                    onClick={() => setPendingDelete({ kind: "single", id: payment.id })}
-                  >
-                    Delete
-                  </Button>
-                </RoleGate>
-              </div>
-            ),
-          },
-        ]
-      : []),
+              </RoleGate>
+            </>
+          ) : null}
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -506,6 +575,13 @@ export default function PaymentsPage() {
         message={`${pendingCount} ${pendingLabel} will be permanently removed. This action cannot be undone.`}
         onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
+      />
+
+      <PaymentReceiptModal
+        open={receipt !== null}
+        receipt={receipt}
+        isLoadingDetails={isLoadingReceiptDetails}
+        onClose={() => setReceiptPayment(null)}
       />
 
       <RoleGate allow={["Admin", "Manager"]}>
