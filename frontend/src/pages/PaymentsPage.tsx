@@ -22,6 +22,9 @@ import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
 import FilterBar from "../components/ui/FilterBar";
 import FormSheet from "../components/ui/FormSheet";
 import PageToolbar from "../components/ui/PageToolbar";
+import PaymentReceiptModal, {
+  type PaymentReceiptData,
+} from "../components/payments/PaymentReceiptModal";
 import PaginationControls from "./PaginationControls";
 import RoleGate from "../features/auth/RoleGate";
 import { formatCurrency } from "../lib/currency";
@@ -161,6 +164,7 @@ export default function PaymentsPage() {
     { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
   >(null);
   const [editing, setEditing] = useState<Payment | "new" | null>(null);
+  const [receipt, setReceipt] = useState<PaymentReceiptData | null>(null);
   const [form, setForm] = useState<PaymentUpdate>(emptyForm);
   const [paidOn, setPaidOn] = useState(todayInputValue);
   const [error, setError] = useState("");
@@ -223,6 +227,20 @@ export default function PaymentsPage() {
     setEditing(null);
     setError("");
     clearEditParam();
+  };
+
+  const openReceipt = (payment: Payment) => {
+    const lease = leases.find((item) => item.id === payment.leaseId);
+    const unit = lease ? units.find((item) => item.id === lease.unitId) : undefined;
+    const property = unit ? properties.find((item) => item.id === unit.propertyId) : undefined;
+    const tenant = lease ? tenants.find((item) => item.id === lease.tenantId) : undefined;
+    setReceipt({
+      payment,
+      tenantName: tenant ? `${tenant.firstName} ${tenant.lastName}` : null,
+      tenantEmail: tenant?.email ?? null,
+      propertyName: property?.name ?? (unit ? `Property #${unit.propertyId}` : null),
+      unitNumber: unit?.unitNumber ?? (lease ? `Unit #${lease.unitId}` : null),
+    });
   };
 
   useDeepLinkEditor(editId, deepLinkPayment, openEdit, (payment) => {
@@ -360,40 +378,43 @@ export default function PaymentsPage() {
       hideOnMobile: true,
       cell: (payment) => [payment.reference, payment.notes].filter(Boolean).join(" • ") || "—",
     },
-    ...(canManage
-      ? [
-          {
-            id: "actions",
-            header: "Actions",
-            align: "right" as const,
-            cell: (payment: Payment) => (
-              <div className="flex flex-wrap justify-end gap-1">
+    {
+      id: "actions",
+      header: "Actions",
+      align: "right",
+      cell: (payment: Payment) => (
+        <div className="flex flex-wrap justify-end gap-1">
+          <Button type="button" variant="ghost" size="sm" onClick={() => openReceipt(payment)}>
+            View Receipt
+          </Button>
+          {canManage ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Edit payment ${payment.id}`}
+                onClick={() => openEdit(payment)}
+              >
+                Edit
+              </Button>
+              <RoleGate allow={["Admin"]}>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  aria-label={`Edit payment ${payment.id}`}
-                  onClick={() => openEdit(payment)}
+                  aria-label={`Delete payment ${payment.id}`}
+                  className="text-danger hover:bg-danger-soft"
+                  onClick={() => setPendingDelete({ kind: "single", id: payment.id })}
                 >
-                  Edit
+                  Delete
                 </Button>
-                <RoleGate allow={["Admin"]}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Delete payment ${payment.id}`}
-                    className="text-danger hover:bg-danger-soft"
-                    onClick={() => setPendingDelete({ kind: "single", id: payment.id })}
-                  >
-                    Delete
-                  </Button>
-                </RoleGate>
-              </div>
-            ),
-          },
-        ]
-      : []),
+              </RoleGate>
+            </>
+          ) : null}
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -506,6 +527,12 @@ export default function PaymentsPage() {
         message={`${pendingCount} ${pendingLabel} will be permanently removed. This action cannot be undone.`}
         onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
+      />
+
+      <PaymentReceiptModal
+        open={receipt !== null}
+        receipt={receipt}
+        onClose={() => setReceipt(null)}
       />
 
       <RoleGate allow={["Admin", "Manager"]}>

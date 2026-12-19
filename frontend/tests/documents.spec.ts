@@ -19,6 +19,7 @@ test.describe("Lease agreements", () => {
     await page.goto("/documents");
     await expect(page.getByRole("heading", { name: "Documents" })).toBeVisible();
 
+    await page.getByRole("button", { name: "Add agreement" }).click();
     await page.locator("#document-lease").selectOption(String(fixture.lease.id));
     await page.getByRole("button", { name: "Generate draft" }).click();
 
@@ -172,6 +173,7 @@ test.describe("Lease agreements", () => {
 
     await uiLogin(page);
     await page.goto("/documents");
+    await page.getByRole("button", { name: "Add agreement" }).click();
     await page.locator("#document-lease").selectOption(String(fixture.lease.id));
     await page.getByRole("button", { name: "Generate draft" }).click();
     await expect(page.getByText("Draft agreement generated from the lease terms.")).toBeVisible();

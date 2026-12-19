@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import TenantPortalPage from "./TenantPortalPage";
 import { stubApi } from "../test/apiStub";
 import { authState, renderWithProviders } from "../test/utils";
@@ -176,6 +176,21 @@ describe("TenantPortalPage", () => {
     expect(
       screen.getByText("A request can be submitted when you have an active lease."),
     ).toBeInTheDocument();
+  });
+
+  it("opens a printable receipt from payment history", async () => {
+    stubPortal();
+    const { user } = renderPage();
+
+    await screen.findByText("REF-1");
+    await user.click(screen.getByRole("button", { name: "View Receipt" }));
+    const dialog = await screen.findByRole("dialog", { name: "Payment Receipt" });
+    expect(within(dialog).getByText("REC-1")).toBeInTheDocument();
+    expect(within(dialog).getByText("Test Tenant")).toBeInTheDocument();
+    expect(within(dialog).getByText("Alpha · Unit 1A")).toBeInTheDocument();
+    expect(within(dialog).getByText("$1,000.00")).toBeInTheDocument();
+    expect(within(dialog).getByText("Mar 1, 2026")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Print Receipt" })).toBeInTheDocument();
   });
 
   it("lets the tenant review and sign a pending agreement", async () => {
