@@ -34,7 +34,7 @@ on every merge.
    the production frontend with `VITE_API_BASE` derived from the
    `RAILWAY_API_URL` repository variable, publishes API and
    frontend images tagged `sha-<commit>`, scans those published image digests,
-   and uploads the `frontend-dist`, `backend-publish`, and
+   and uploads the `frontend-dist`, `openapi-v1`, and
    `release-metadata` artifacts.
 2. Artifacts from main CI runs are retained for 30 days. Create the release tag
    while the matching CI artifacts are available.
