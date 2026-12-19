@@ -322,6 +322,20 @@ describe("Dashboard", () => {
     expect(await screen.findByText("No revenue data for this period.")).toBeInTheDocument();
   });
 
+  it("opens the lease renewal wizard from an expiring lease action for managers", async () => {
+    stubDashboard();
+    const { user } = renderWithProviders(<Dashboard />, { auth: authState("Admin") });
+
+    const inbox = await screen.findByRole("region", { name: "Action needed" });
+    await user.click(await within(inbox).findByRole("button", { name: "Renew lease 1" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Renew Lease" });
+    expect(within(dialog).getByRole("heading", { name: "Term & Dates" })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Next term start date")).toHaveValue(
+      isoDaysFromNow(10).slice(0, 10),
+    );
+  });
+
   it("lists pending rent, expiring leases, and urgent maintenance in Action Needed without extra list fetches", async () => {
     const fetchMock = stubDashboard();
     renderWithProviders(<Dashboard />);
