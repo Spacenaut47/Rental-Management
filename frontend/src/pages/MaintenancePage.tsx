@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { LayoutGrid, List as ListIcon } from "lucide-react";
 import {
   useListMaintenanceQuery,
@@ -6,6 +6,9 @@ import {
   useCreateMaintenanceMutation,
   useUpdateMaintenanceMutation,
   useDeleteMaintenanceMutation,
+  useListMaintenanceAttachmentsQuery,
+  useUploadMaintenanceAttachmentMutation,
+  useDeleteMaintenanceAttachmentMutation,
 } from "../services/endpoints/maintenanceApi";
 import type {
   MaintenanceCreate,
@@ -23,6 +26,7 @@ import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
 import FilterBar, { FilterSelect, type ActiveFilterChip } from "../components/ui/FilterBar";
 import FormSheet from "../components/ui/FormSheet";
 import MaintenanceBoard from "../components/maintenance/MaintenanceBoard";
+import MaintenanceAttachments from "../components/maintenance/MaintenanceAttachments";
 import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
@@ -38,6 +42,7 @@ import {
 } from "../lib/labels";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 import useDownloadCsv from "../hooks/useDownloadCsv";
+import useAuthHttp from "../hooks/useAuthHttp";
 import { useEditParam } from "../hooks/useEditParam";
 import { useDeepLinkEditor } from "../hooks/useDeepLinkEditor";
 import useListState from "../hooks/useListState";
@@ -232,6 +237,31 @@ export default function MaintenancePage() {
   const { dismiss, isDismissed } = useDismissedIds();
   const { selected, toggle, selectAll, clear } = useSelection(JSON.stringify(listParams));
   const downloadCsv = useDownloadCsv();
+  const http = useAuthHttp();
+
+  const editingItem = editing !== null && editing !== "new" ? editing : null;
+  const {
+    data: attachments = [],
+    isLoading: attachmentsLoading,
+    isError: attachmentsError,
+  } = useListMaintenanceAttachmentsQuery(editingItem?.id ?? 0, {
+    skip: editingItem === null,
+  });
+  const [uploadAttachment, { isLoading: uploadingAttachment }] =
+    useUploadMaintenanceAttachmentMutation();
+  const [deleteAttachment] = useDeleteMaintenanceAttachmentMutation();
+
+  const loadAttachmentPreview = useCallback(
+    async (attachmentId: number) => {
+      if (!editingItem) throw new Error("No maintenance request selected.");
+      const response = await http<Blob>({
+        url: `/maintenance/${editingItem.id}/attachments/${attachmentId}`,
+        responseType: "blob",
+      });
+      return response.data;
+    },
+    [editingItem, http],
+  );
 
   const properties = propsData?.items ?? [];
   const units = unitsData?.items ?? [];
@@ -749,6 +779,27 @@ export default function MaintenancePage() {
               units={units}
               editing={editing !== "new"}
             />
+            {editingItem ? (
+              <div className="mt-4 border-t border-line pt-4">
+                <MaintenanceAttachments
+                  attachments={attachments}
+                  loadPreview={loadAttachmentPreview}
+                  onUpload={(file) => uploadAttachment({ id: editingItem.id, file }).unwrap()}
+                  onDelete={
+                    canUpdate
+                      ? (attachmentId) =>
+                          deleteAttachment({
+                            id: editingItem.id,
+                            attachmentId,
+                          }).unwrap()
+                      : undefined
+                  }
+                  isLoading={attachmentsLoading}
+                  isError={attachmentsError}
+                  uploading={uploadingAttachment}
+                />
+              </div>
+            ) : null}
             {error && (
               <p role="alert" className="mt-3 text-sm text-danger">
                 {error}

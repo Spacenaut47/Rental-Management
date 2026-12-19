@@ -44,6 +44,7 @@ public class MappingProfile : Profile
         CreateMap<MaintenanceRequest, MaintenanceReadDto>();
         CreateMap<MaintenanceCreateDto, MaintenanceRequest>();
         CreateMap<MaintenanceUpdateDto, MaintenanceRequest>();
+        CreateMap<MaintenanceAttachment, MaintenanceAttachmentDto>();
 
         // Audit
         CreateMap<AuditLog, AuditLogReadDto>();

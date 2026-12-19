@@ -196,6 +196,16 @@ export type LoginRequest = {
     password: string;
 };
 
+export type MaintenanceAttachmentDto = {
+    id?: number | string;
+    maintenanceRequestId?: number | string;
+    fileName?: string;
+    contentType?: string;
+    sizeBytes?: number | string;
+    uploadedBy?: null | string;
+    createdAtUtc?: string;
+};
+
 export type MaintenanceCreateDto = {
     propertyId: number | string;
     unitId?: null | number | string;
@@ -1198,6 +1208,107 @@ export type PutApiMaintenanceByIdResponses = {
 
 export type PutApiMaintenanceByIdResponse = PutApiMaintenanceByIdResponses[keyof PutApiMaintenanceByIdResponses];
 
+export type GetApiMaintenanceByIdAttachmentsData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/Maintenance/{id}/attachments';
+};
+
+export type GetApiMaintenanceByIdAttachmentsResponses = {
+    /**
+     * OK
+     */
+    200: Array<MaintenanceAttachmentDto>;
+};
+
+export type GetApiMaintenanceByIdAttachmentsResponse = GetApiMaintenanceByIdAttachmentsResponses[keyof GetApiMaintenanceByIdAttachmentsResponses];
+
+export type PostApiMaintenanceByIdAttachmentsData = {
+    body: {
+        ContentType?: string;
+        ContentDisposition?: string;
+        Headers?: {
+            [key: string]: Array<string>;
+        };
+        Length?: number | string;
+        Name?: string;
+        FileName?: string;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/Maintenance/{id}/attachments';
+};
+
+export type PostApiMaintenanceByIdAttachmentsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+};
+
+export type PostApiMaintenanceByIdAttachmentsError = PostApiMaintenanceByIdAttachmentsErrors[keyof PostApiMaintenanceByIdAttachmentsErrors];
+
+export type PostApiMaintenanceByIdAttachmentsResponses = {
+    /**
+     * Created
+     */
+    201: MaintenanceAttachmentDto;
+};
+
+export type PostApiMaintenanceByIdAttachmentsResponse = PostApiMaintenanceByIdAttachmentsResponses[keyof PostApiMaintenanceByIdAttachmentsResponses];
+
+export type DeleteApiMaintenanceByIdAttachmentsByAttachmentIdData = {
+    body?: never;
+    path: {
+        id: number;
+        attachmentId: number;
+    };
+    query?: never;
+    url: '/api/Maintenance/{id}/attachments/{attachmentId}';
+};
+
+export type DeleteApiMaintenanceByIdAttachmentsByAttachmentIdResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type GetApiMaintenanceByIdAttachmentsByAttachmentIdData = {
+    body?: never;
+    path: {
+        id: number;
+        attachmentId: number;
+    };
+    query?: never;
+    url: '/api/Maintenance/{id}/attachments/{attachmentId}';
+};
+
+export type GetApiMaintenanceByIdAttachmentsByAttachmentIdErrors = {
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+};
+
+export type GetApiMaintenanceByIdAttachmentsByAttachmentIdError = GetApiMaintenanceByIdAttachmentsByAttachmentIdErrors[keyof GetApiMaintenanceByIdAttachmentsByAttachmentIdErrors];
+
+export type GetApiMaintenanceByIdAttachmentsByAttachmentIdResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
 export type GetApiPaymentsLeaseByLeaseIdData = {
     body?: never;
     path: {
@@ -1748,6 +1859,103 @@ export type PostApiTenantPortalAgreementsByIdSignResponses = {
 };
 
 export type PostApiTenantPortalAgreementsByIdSignResponse = PostApiTenantPortalAgreementsByIdSignResponses[keyof PostApiTenantPortalAgreementsByIdSignResponses];
+
+export type GetApiTenantPortalMaintenanceByIdAttachmentsData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/tenant-portal/maintenance/{id}/attachments';
+};
+
+export type GetApiTenantPortalMaintenanceByIdAttachmentsResponses = {
+    /**
+     * OK
+     */
+    200: Array<MaintenanceAttachmentDto>;
+};
+
+export type GetApiTenantPortalMaintenanceByIdAttachmentsResponse = GetApiTenantPortalMaintenanceByIdAttachmentsResponses[keyof GetApiTenantPortalMaintenanceByIdAttachmentsResponses];
+
+export type PostApiTenantPortalMaintenanceByIdAttachmentsData = {
+    body: {
+        ContentType?: string;
+        ContentDisposition?: string;
+        Headers?: {
+            [key: string]: Array<string>;
+        };
+        Length?: number | string;
+        Name?: string;
+        FileName?: string;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/tenant-portal/maintenance/{id}/attachments';
+};
+
+export type PostApiTenantPortalMaintenanceByIdAttachmentsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+};
+
+export type PostApiTenantPortalMaintenanceByIdAttachmentsError = PostApiTenantPortalMaintenanceByIdAttachmentsErrors[keyof PostApiTenantPortalMaintenanceByIdAttachmentsErrors];
+
+export type PostApiTenantPortalMaintenanceByIdAttachmentsResponses = {
+    /**
+     * Created
+     */
+    201: MaintenanceAttachmentDto;
+};
+
+export type PostApiTenantPortalMaintenanceByIdAttachmentsResponse = PostApiTenantPortalMaintenanceByIdAttachmentsResponses[keyof PostApiTenantPortalMaintenanceByIdAttachmentsResponses];
+
+export type DeleteApiTenantPortalMaintenanceByIdAttachmentsByAttachmentIdData = {
+    body?: never;
+    path: {
+        id: number;
+        attachmentId: number;
+    };
+    query?: never;
+    url: '/api/tenant-portal/maintenance/{id}/attachments/{attachmentId}';
+};
+
+export type DeleteApiTenantPortalMaintenanceByIdAttachmentsByAttachmentIdResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type GetApiTenantPortalMaintenanceByIdAttachmentsByAttachmentIdData = {
+    body?: never;
+    path: {
+        id: number;
+        attachmentId: number;
+    };
+    query?: never;
+    url: '/api/tenant-portal/maintenance/{id}/attachments/{attachmentId}';
+};
+
+export type GetApiTenantPortalMaintenanceByIdAttachmentsByAttachmentIdErrors = {
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+};
+
+export type GetApiTenantPortalMaintenanceByIdAttachmentsByAttachmentIdError = GetApiTenantPortalMaintenanceByIdAttachmentsByAttachmentIdErrors[keyof GetApiTenantPortalMaintenanceByIdAttachmentsByAttachmentIdErrors];
+
+export type GetApiTenantPortalMaintenanceByIdAttachmentsByAttachmentIdResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
 
 export type GetApiTenantsData = {
     body?: never;

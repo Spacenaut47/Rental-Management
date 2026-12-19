@@ -30,6 +30,16 @@ export interface MaintenanceUpdate {
   updatedAtUtc?: string | null;
 }
 
+export interface MaintenanceAttachment {
+  id: number;
+  maintenanceRequestId: number;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedBy?: string | null;
+  createdAtUtc: string;
+}
+
 export const maintenanceApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
     listMaintenance: b.query<
@@ -72,6 +82,31 @@ export const maintenanceApi = baseApi.injectEndpoints({
         { type: "Audit", id: "LIST" },
       ],
     }),
+    listMaintenanceAttachments: b.query<MaintenanceAttachment[], number>({
+      query: (id) => ({ url: `/maintenance/${id}/attachments` }),
+      providesTags: (_r, _e, id) => [{ type: "Maintenance", id: `ATTACHMENTS-${id}` }],
+    }),
+    uploadMaintenanceAttachment: b.mutation<MaintenanceAttachment, { id: number; file: File }>({
+      query: ({ id, file }) => {
+        const body = new FormData();
+        body.append("file", file);
+        return { url: `/maintenance/${id}/attachments`, method: "POST", body };
+      },
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: "Maintenance", id: `ATTACHMENTS-${id}` },
+        { type: "Audit", id: "LIST" },
+      ],
+    }),
+    deleteMaintenanceAttachment: b.mutation<void, { id: number; attachmentId: number }>({
+      query: ({ id, attachmentId }) => ({
+        url: `/maintenance/${id}/attachments/${attachmentId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: "Maintenance", id: `ATTACHMENTS-${id}` },
+        { type: "Audit", id: "LIST" },
+      ],
+    }),
   }),
 });
 
@@ -81,4 +116,7 @@ export const {
   useCreateMaintenanceMutation,
   useUpdateMaintenanceMutation,
   useDeleteMaintenanceMutation,
+  useListMaintenanceAttachmentsQuery,
+  useUploadMaintenanceAttachmentMutation,
+  useDeleteMaintenanceAttachmentMutation,
 } = maintenanceApi;

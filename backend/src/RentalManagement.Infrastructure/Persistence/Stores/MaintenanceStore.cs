@@ -30,4 +30,35 @@ public sealed class MaintenanceStore : IMaintenanceStore
     public void Add(MaintenanceRequest request) => _db.MaintenanceRequests.Add(request);
 
     public void Remove(MaintenanceRequest request) => _db.MaintenanceRequests.Remove(request);
+
+    public async Task<IReadOnlyList<MaintenanceAttachment>> GetAttachmentsAsync(
+        int maintenanceRequestId,
+        CancellationToken cancellationToken = default)
+        => await _db.MaintenanceAttachments
+            .AsNoTracking()
+            .Where(a => a.MaintenanceRequestId == maintenanceRequestId)
+            .OrderBy(a => a.CreatedAtUtc)
+            .ThenBy(a => a.Id)
+            .ToListAsync(cancellationToken);
+
+    public Task<MaintenanceAttachment?> GetAttachmentAsync(
+        int maintenanceRequestId,
+        int attachmentId,
+        CancellationToken cancellationToken = default)
+        => _db.MaintenanceAttachments.FirstOrDefaultAsync(
+            a => a.Id == attachmentId && a.MaintenanceRequestId == maintenanceRequestId,
+            cancellationToken);
+
+    public Task<int> CountAttachmentsAsync(
+        int maintenanceRequestId,
+        CancellationToken cancellationToken = default)
+        => _db.MaintenanceAttachments.CountAsync(
+            a => a.MaintenanceRequestId == maintenanceRequestId,
+            cancellationToken);
+
+    public void AddAttachment(MaintenanceAttachment attachment)
+        => _db.MaintenanceAttachments.Add(attachment);
+
+    public void RemoveAttachment(MaintenanceAttachment attachment)
+        => _db.MaintenanceAttachments.Remove(attachment);
 }

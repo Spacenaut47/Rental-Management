@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Building2, ChevronDown, Compass, LogIn, LogOut, Mail, Menu } from "lucide-react";
 import Button from "../ui/Button";
@@ -14,16 +14,22 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import CommandPalette from "./CommandPalette";
+import CurrencySelect from "./CurrencySelect";
+import KeyboardShortcutsModal from "./KeyboardShortcutsModal";
 import SiteClock from "./SiteClock";
 import ThemeSwitcher from "./ThemeSwitcher";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { logout } from "../../features/auth/authSlice";
+import useKeyboardShortcuts from "../../hooks/useKeyboardShortcuts";
 import { navigationSectionsFor } from "../../lib/navigation";
 
 export default function Navbar() {
   const { user } = useAppSelector((s) => s.auth);
   const dispatch = useAppDispatch();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
+  useKeyboardShortcuts({ onOpenHelp: openShortcuts });
 
   return (
     <header
@@ -59,7 +65,7 @@ export default function Navbar() {
             >
               <Building2 className="h-4 w-4" aria-hidden="true" />
             </Link>
-            <CommandPalette />
+            <CommandPalette onShowShortcuts={openShortcuts} />
           </div>
         ) : (
           <Link
@@ -80,6 +86,7 @@ export default function Navbar() {
             <>
               <span className="hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
               <ThemeSwitcher />
+              <CurrencySelect />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
@@ -191,6 +198,7 @@ export default function Navbar() {
           </nav>
         </Modal>
       ) : null}
+      <KeyboardShortcutsModal open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </header>
   );
 }

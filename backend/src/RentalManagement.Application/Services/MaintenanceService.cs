@@ -1,4 +1,5 @@
 using AutoMapper;
+using RentalManagement.Application.Common;
 using RentalManagement.Application.Contracts;
 using RentalManagement.Application.Dtos.Common;
 using RentalManagement.Application.Dtos.Maintenance;
@@ -156,6 +157,102 @@ public sealed class MaintenanceService : IMaintenanceService
                 ct);
             await _uow.SaveChangesAsync(ct);
 
+            return true;
+        }, cancellationToken);
+
+    public Task<IReadOnlyList<MaintenanceAttachmentDto>> GetAttachmentsAsync(
+        int maintenanceRequestId,
+        CancellationToken cancellationToken = default)
+        => _uow.ExecuteInReadTransactionAsync<IReadOnlyList<MaintenanceAttachmentDto>>(async ct =>
+        {
+            if (await _store.GetByIdAsync(maintenanceRequestId, ct) is null)
+                return [];
+
+            var attachments = await _store.GetAttachmentsAsync(maintenanceRequestId, ct);
+            return attachments.Select(_mapper.Map<MaintenanceAttachmentDto>).ToList();
+        }, cancellationToken);
+
+    public Task<MaintenanceAttachmentDto?> UploadAttachmentAsync(
+        int maintenanceRequestId,
+        MaintenanceAttachmentUploadDto dto,
+        string actor,
+        CancellationToken cancellationToken = default)
+        => _uow.ExecuteInTransactionAsync<MaintenanceAttachmentDto?>(async ct =>
+        {
+            if (await _store.GetByIdAsync(maintenanceRequestId, ct) is null)
+                return null;
+
+            var contentType = MaintenanceAttachmentRules.Validate(dto);
+
+            var existing = await _store.CountAttachmentsAsync(maintenanceRequestId, ct);
+            if (existing >= MaintenanceAttachmentRules.MaxAttachmentsPerRequest)
+                throw new ArgumentException(
+                    $"A maintenance request can have at most {MaintenanceAttachmentRules.MaxAttachmentsPerRequest} photos.");
+
+            var attachment = new MaintenanceAttachment
+            {
+                MaintenanceRequestId = maintenanceRequestId,
+                FileName = MaintenanceAttachmentRules.NormalizeFileName(dto.FileName),
+                ContentType = contentType,
+                SizeBytes = dto.Content.Length,
+                Content = dto.Content,
+                UploadedBy = actor,
+                CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime
+            };
+
+            _store.AddAttachment(attachment);
+            await _uow.SaveChangesAsync(ct);
+
+            await _audit.AddAsync(
+                actor,
+                "AttachmentAdded",
+                nameof(MaintenanceRequest),
+                maintenanceRequestId,
+                attachment.FileName,
+                ct);
+            await _uow.SaveChangesAsync(ct);
+
+            return _mapper.Map<MaintenanceAttachmentDto>(attachment);
+        }, cancellationToken);
+
+    public Task<MaintenanceAttachmentContentDto?> GetAttachmentContentAsync(
+        int maintenanceRequestId,
+        int attachmentId,
+        CancellationToken cancellationToken = default)
+        => _uow.ExecuteInReadTransactionAsync<MaintenanceAttachmentContentDto?>(async ct =>
+        {
+            var attachment = await _store.GetAttachmentAsync(
+                maintenanceRequestId, attachmentId, ct);
+            return attachment is null
+                ? null
+                : new MaintenanceAttachmentContentDto
+                {
+                    Content = attachment.Content,
+                    ContentType = attachment.ContentType,
+                    FileName = attachment.FileName
+                };
+        }, cancellationToken);
+
+    public Task<bool> DeleteAttachmentAsync(
+        int maintenanceRequestId,
+        int attachmentId,
+        string actor,
+        CancellationToken cancellationToken = default)
+        => _uow.ExecuteInTransactionAsync(async ct =>
+        {
+            var attachment = await _store.GetAttachmentAsync(
+                maintenanceRequestId, attachmentId, ct);
+            if (attachment is null) return false;
+
+            _store.RemoveAttachment(attachment);
+            await _audit.AddAsync(
+                actor,
+                "AttachmentDeleted",
+                nameof(MaintenanceRequest),
+                maintenanceRequestId,
+                attachment.FileName,
+                ct);
+            await _uow.SaveChangesAsync(ct);
             return true;
         }, cancellationToken);
 }

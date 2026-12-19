@@ -12,6 +12,19 @@ public interface IMaintenanceStore
     Task<bool> HasForTenantAsync(int tenantId, CancellationToken cancellationToken = default);
     void Add(MaintenanceRequest request);
     void Remove(MaintenanceRequest request);
+
+    Task<IReadOnlyList<MaintenanceAttachment>> GetAttachmentsAsync(
+        int maintenanceRequestId,
+        CancellationToken cancellationToken = default);
+    Task<MaintenanceAttachment?> GetAttachmentAsync(
+        int maintenanceRequestId,
+        int attachmentId,
+        CancellationToken cancellationToken = default);
+    Task<int> CountAttachmentsAsync(
+        int maintenanceRequestId,
+        CancellationToken cancellationToken = default);
+    void AddAttachment(MaintenanceAttachment attachment);
+    void RemoveAttachment(MaintenanceAttachment attachment);
 }
 
 public interface IMaintenanceQueries

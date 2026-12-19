@@ -4,6 +4,7 @@ import {
   Building2,
   DoorOpen,
   FileText,
+  Keyboard,
   Monitor,
   Moon,
   Search,
@@ -39,7 +40,7 @@ function isSafeRelativePath(href: string): boolean {
   return href.startsWith("/") && !href.startsWith("//") && !href.startsWith("/\\");
 }
 
-export default function CommandPalette() {
+export default function CommandPalette({ onShowShortcuts }: { onShowShortcuts?: () => void }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [debouncedTerm, setDebouncedTerm] = useState("");
@@ -62,7 +63,7 @@ export default function CommandPalette() {
   });
 
   const results = useMemo<PaletteItem[]>(() => {
-    const sections = navigationFor(role)
+    const sections: PaletteItem[] = navigationFor(role)
       .filter(
         (item) => !term || `${item.label} ${item.to}`.toLowerCase().includes(term.toLowerCase()),
       )
@@ -73,6 +74,16 @@ export default function CommandPalette() {
         to: item.to,
         icon: item.icon,
       }));
+
+    if (onShowShortcuts && (!term || "keyboard shortcuts ?".includes(term.toLowerCase()))) {
+      sections.push({
+        key: "keyboard-shortcuts",
+        label: "Keyboard shortcuts",
+        hint: "?",
+        icon: Keyboard,
+        onSelect: onShowShortcuts,
+      });
+    }
 
     if (!term) return sections;
 
@@ -125,7 +136,7 @@ export default function CommandPalette() {
         })),
       ...themeActions,
     ];
-  }, [canSearchRecords, records, role, setTheme, term]);
+  }, [canSearchRecords, onShowShortcuts, records, role, setTheme, term]);
 
   useEffect(() => {
     const handleKey = (event: globalThis.KeyboardEvent) => {

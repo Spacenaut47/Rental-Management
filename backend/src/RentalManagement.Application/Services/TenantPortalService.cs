@@ -1,5 +1,7 @@
 using RentalManagement.Application.Contracts;
+using RentalManagement.Application.Common;
 using RentalManagement.Application.Dtos.Common;
+using RentalManagement.Application.Dtos.Maintenance;
 using RentalManagement.Application.Dtos.TenantPortal;
 using RentalManagement.Application.Persistence;
 using RentalManagement.Domain.Entities;
@@ -172,6 +174,128 @@ public sealed class TenantPortalService : ITenantPortalService
                 UpdatedAtUtc = entity.UpdatedAtUtc
             };
         }, cancellationToken);
+
+    public Task<IReadOnlyList<MaintenanceAttachmentDto>> GetMaintenanceAttachmentsAsync(
+        int userId,
+        int maintenanceRequestId,
+        CancellationToken cancellationToken = default)
+        => _uow.ExecuteInReadTransactionAsync<IReadOnlyList<MaintenanceAttachmentDto>>(async ct =>
+        {
+            await ResolveOwnedMaintenanceAsync(userId, maintenanceRequestId, ct);
+            var attachments = await _maintenance.GetAttachmentsAsync(maintenanceRequestId, ct);
+            return attachments.Select(MapAttachment).ToList();
+        }, cancellationToken);
+
+    public Task<MaintenanceAttachmentDto?> UploadMaintenanceAttachmentAsync(
+        int userId,
+        int maintenanceRequestId,
+        MaintenanceAttachmentUploadDto dto,
+        string actor,
+        CancellationToken cancellationToken = default)
+        => _uow.ExecuteInTransactionAsync<MaintenanceAttachmentDto?>(async ct =>
+        {
+            await ResolveOwnedMaintenanceAsync(userId, maintenanceRequestId, ct);
+
+            var contentType = MaintenanceAttachmentRules.Validate(dto);
+            var existing = await _maintenance.CountAttachmentsAsync(maintenanceRequestId, ct);
+            if (existing >= MaintenanceAttachmentRules.MaxAttachmentsPerRequest)
+                throw new ArgumentException(
+                    $"A maintenance request can have at most {MaintenanceAttachmentRules.MaxAttachmentsPerRequest} photos.");
+
+            var attachment = new MaintenanceAttachment
+            {
+                MaintenanceRequestId = maintenanceRequestId,
+                FileName = MaintenanceAttachmentRules.NormalizeFileName(dto.FileName),
+                ContentType = contentType,
+                SizeBytes = dto.Content.Length,
+                Content = dto.Content,
+                UploadedBy = actor,
+                CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime
+            };
+
+            _maintenance.AddAttachment(attachment);
+            await _uow.SaveChangesAsync(ct);
+
+            await _audit.AddAsync(
+                actor,
+                "AttachmentAdded",
+                nameof(MaintenanceRequest),
+                maintenanceRequestId,
+                attachment.FileName,
+                ct);
+            await _uow.SaveChangesAsync(ct);
+
+            return MapAttachment(attachment);
+        }, cancellationToken);
+
+    public Task<MaintenanceAttachmentContentDto?> GetMaintenanceAttachmentContentAsync(
+        int userId,
+        int maintenanceRequestId,
+        int attachmentId,
+        CancellationToken cancellationToken = default)
+        => _uow.ExecuteInReadTransactionAsync<MaintenanceAttachmentContentDto?>(async ct =>
+        {
+            await ResolveOwnedMaintenanceAsync(userId, maintenanceRequestId, ct);
+            var attachment = await _maintenance.GetAttachmentAsync(
+                maintenanceRequestId, attachmentId, ct);
+            return attachment is null
+                ? null
+                : new MaintenanceAttachmentContentDto
+                {
+                    Content = attachment.Content,
+                    ContentType = attachment.ContentType,
+                    FileName = attachment.FileName
+                };
+        }, cancellationToken);
+
+    public Task<bool> DeleteMaintenanceAttachmentAsync(
+        int userId,
+        int maintenanceRequestId,
+        int attachmentId,
+        string actor,
+        CancellationToken cancellationToken = default)
+        => _uow.ExecuteInTransactionAsync(async ct =>
+        {
+            await ResolveOwnedMaintenanceAsync(userId, maintenanceRequestId, ct);
+            var attachment = await _maintenance.GetAttachmentAsync(
+                maintenanceRequestId, attachmentId, ct);
+            if (attachment is null) return false;
+
+            _maintenance.RemoveAttachment(attachment);
+            await _audit.AddAsync(
+                actor,
+                "AttachmentDeleted",
+                nameof(MaintenanceRequest),
+                maintenanceRequestId,
+                attachment.FileName,
+                ct);
+            await _uow.SaveChangesAsync(ct);
+            return true;
+        }, cancellationToken);
+
+    private async Task<MaintenanceRequest> ResolveOwnedMaintenanceAsync(
+        int userId,
+        int maintenanceRequestId,
+        CancellationToken cancellationToken)
+    {
+        var (_, tenant) = await ResolveUserAndTenantAsync(userId, cancellationToken);
+        var request = await _maintenance.GetByIdAsync(maintenanceRequestId, cancellationToken)
+            ?? throw new KeyNotFoundException();
+        if (request.TenantId != tenant.Id)
+            throw new UnauthorizedAccessException();
+        return request;
+    }
+
+    private static MaintenanceAttachmentDto MapAttachment(MaintenanceAttachment attachment) => new()
+    {
+        Id = attachment.Id,
+        MaintenanceRequestId = attachment.MaintenanceRequestId,
+        FileName = attachment.FileName,
+        ContentType = attachment.ContentType,
+        SizeBytes = attachment.SizeBytes,
+        UploadedBy = attachment.UploadedBy,
+        CreatedAtUtc = attachment.CreatedAtUtc
+    };
 
     private static TenantPortalProfileDto MapProfile(User user, Tenant tenant) => new()
     {

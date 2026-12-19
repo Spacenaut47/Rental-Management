@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import PaymentReceiptModal from "../components/payments/PaymentReceiptModal";
+import MaintenanceAttachments from "../components/maintenance/MaintenanceAttachments";
 import { Badge } from "../components/ui/badge";
 import Button from "../components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
@@ -42,20 +43,60 @@ import {
 import { cn } from "../lib/utils";
 import {
   useCreateTenantMaintenanceMutation,
+  useDeleteTenantMaintenanceAttachmentMutation,
   useGetTenantAgreementsQuery,
   useGetTenantLeasesQuery,
   useGetTenantMaintenanceQuery,
   useGetTenantPaymentsQuery,
   useGetTenantProfileQuery,
   useGetTenantRentSummaryQuery,
+  useListTenantMaintenanceAttachmentsQuery,
   useSignTenantAgreementMutation,
   useUpdateTenantProfileMutation,
+  useUploadTenantMaintenanceAttachmentMutation,
 } from "../services/endpoints/tenantPortalApi";
 import type { TenantMaintenance, TenantPayment } from "../services/endpoints/tenantPortalApi";
 import type { LeaseAgreement } from "../services/endpoints/documentsApi";
 import PaginationControls from "./PaginationControls";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const MAX_PHOTOS = 5;
+const ACCEPTED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+function TenantRequestAttachments({ requestId }: { requestId: number }) {
+  const http = useAuthHttp();
+  const {
+    data: attachments = [],
+    isLoading,
+    isError,
+  } = useListTenantMaintenanceAttachmentsQuery(requestId);
+  const [upload, uploadState] = useUploadTenantMaintenanceAttachmentMutation();
+  const [remove] = useDeleteTenantMaintenanceAttachmentMutation();
+
+  const loadPreview = useCallback(
+    async (attachmentId: number) => {
+      const response = await http<Blob>({
+        url: `/tenant-portal/maintenance/${requestId}/attachments/${attachmentId}`,
+        responseType: "blob",
+      });
+      return response.data;
+    },
+    [http, requestId],
+  );
+
+  return (
+    <MaintenanceAttachments
+      attachments={attachments}
+      loadPreview={loadPreview}
+      onUpload={(file) => upload({ id: requestId, file }).unwrap()}
+      onDelete={(attachmentId) => remove({ id: requestId, attachmentId }).unwrap()}
+      isLoading={isLoading}
+      isError={isError}
+      uploading={uploadState.isLoading}
+    />
+  );
+}
 
 const maintenanceSteps = ["Submitted", "In progress", "Resolved"] as const;
 const closedMaintenanceSteps = ["Submitted", "In progress", "Closed"] as const;
@@ -180,6 +221,7 @@ export default function TenantPortalPage() {
   const http = useAuthHttp();
   const [updateProfile, updateState] = useUpdateTenantProfileMutation();
   const [createMaintenance, createState] = useCreateTenantMaintenanceMutation();
+  const [uploadTenantAttachment] = useUploadTenantMaintenanceAttachmentMutation();
 
   const [agreementDialogOpen, setAgreementDialogOpen] = useState(false);
   const [selectedAgreementId, setSelectedAgreementId] = useState<number | null>(null);
@@ -196,6 +238,10 @@ export default function TenantPortalPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [maintenanceNotice, setMaintenanceNotice] = useState<string | null>(null);
+  const [pendingPhotos, setPendingPhotos] = useState<File[]>([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [savingRequest, setSavingRequest] = useState(false);
+  const [openPhotoIds, setOpenPhotoIds] = useState<Set<number>>(() => new Set());
 
   const activeLeases = useMemo(
     () => (leases.data ?? []).filter((lease) => lease.isActive),
@@ -341,6 +387,10 @@ export default function TenantPortalPage() {
   const handleMaintenanceOpenChange = (open: boolean) => {
     setMaintenanceOpen(open);
     createState.reset();
+    if (!open) {
+      setPendingPhotos([]);
+      setPhotoError(null);
+    }
   };
 
   const submitMaintenance = async (event: React.FormEvent) => {
@@ -348,20 +398,70 @@ export default function TenantPortalPage() {
     setMaintenanceNotice(null);
     if (!unitId || !title.trim()) return;
 
+    setSavingRequest(true);
     try {
-      await createMaintenance({
+      const created = await createMaintenance({
         unitId: Number(unitId),
         title: title.trim(),
         description: description.trim() || undefined,
       }).unwrap();
+
+      let failedPhotos = 0;
+      for (const file of pendingPhotos) {
+        try {
+          await uploadTenantAttachment({ id: created.id, file }).unwrap();
+        } catch {
+          failedPhotos += 1;
+        }
+      }
+
       setTitle("");
       setDescription("");
+      setPendingPhotos([]);
       setMaintenanceOpen(false);
-      setMaintenanceNotice("Maintenance request submitted.");
+      setMaintenanceNotice(
+        failedPhotos === 0
+          ? "Maintenance request submitted."
+          : `Maintenance request submitted, but ${failedPhotos} photo(s) could not be uploaded.`,
+      );
     } catch {
       // Mutation state renders the error in the sheet.
+    } finally {
+      setSavingRequest(false);
     }
   };
+
+  const addPendingPhotos = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setPhotoError(null);
+
+    const accepted: File[] = [];
+    for (const file of Array.from(files)) {
+      if (!ACCEPTED_PHOTO_TYPES.includes(file.type)) {
+        setPhotoError("Choose JPEG, PNG, or WebP images.");
+        continue;
+      }
+      if (file.size > MAX_PHOTO_BYTES) {
+        setPhotoError("Each photo must be 5 MB or smaller.");
+        continue;
+      }
+      accepted.push(file);
+    }
+
+    const room = MAX_PHOTOS - pendingPhotos.length;
+    if (accepted.length > room) {
+      setPhotoError(`You can attach at most ${MAX_PHOTOS} photos.`);
+    }
+    setPendingPhotos((current) => [...current, ...accepted].slice(0, MAX_PHOTOS));
+  };
+
+  const togglePhotos = (requestId: number) =>
+    setOpenPhotoIds((current) => {
+      const next = new Set(current);
+      if (next.has(requestId)) next.delete(requestId);
+      else next.add(requestId);
+      return next;
+    });
 
   return (
     <div className="w-full space-y-4 px-4 py-6 sm:px-6 lg:px-8">
@@ -859,6 +959,26 @@ export default function TenantPortalPage() {
                 <p className="mt-2 text-sm text-ink-soft">{request.description}</p>
               ) : null}
               <MaintenanceProgress request={request} />
+              <div className="mt-3">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={openPhotoIds.has(request.id)}
+                  aria-controls={`request-photos-${request.id}`}
+                  onClick={() => togglePhotos(request.id)}
+                >
+                  {openPhotoIds.has(request.id) ? "Hide photos" : "Photos"}
+                </Button>
+                {openPhotoIds.has(request.id) ? (
+                  <div
+                    id={`request-photos-${request.id}`}
+                    className="mt-2 border-t border-line pt-3"
+                  >
+                    <TenantRequestAttachments requestId={request.id} />
+                  </div>
+                ) : null}
+              </div>
             </article>
           ))}
           {maintenance.data && maintenance.data.total > maintenance.data.pageSize ? (
@@ -929,6 +1049,54 @@ export default function TenantPortalPage() {
                 maxLength={2000}
               />
             </div>
+            <div className="field">
+              <label htmlFor="maintenance-photos" className="field-label">
+                Photos (optional)
+              </label>
+              <input
+                id="maintenance-photos"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                className="field-input"
+                onChange={(event) => {
+                  addPendingPhotos(event.target.files);
+                  event.target.value = "";
+                }}
+              />
+              <p className="text-xs text-muted">
+                Up to {MAX_PHOTOS} photos, 5 MB each (JPEG, PNG, WebP).
+              </p>
+              {photoError ? (
+                <p role="alert" className="text-sm text-danger-dark">
+                  {photoError}
+                </p>
+              ) : null}
+              {pendingPhotos.length > 0 ? (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {pendingPhotos.map((file, index) => (
+                    <li
+                      key={`${file.name}-${index}`}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">{file.name}</span>
+                      <button
+                        type="button"
+                        className="text-danger"
+                        aria-label={`Remove ${file.name}`}
+                        onClick={() =>
+                          setPendingPhotos((current) =>
+                            current.filter((_, itemIndex) => itemIndex !== index),
+                          )
+                        }
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
             {createState.isError ? (
               <p role="alert" className="text-sm text-danger-dark">
                 {getErrorMessage(createState.error, "The request could not be submitted.")}
@@ -940,10 +1108,14 @@ export default function TenantPortalPage() {
               </Button>
               <Button
                 disabled={
-                  createState.isLoading || activeLeases.length === 0 || !title.trim() || !unitId
+                  createState.isLoading ||
+                  savingRequest ||
+                  activeLeases.length === 0 ||
+                  !title.trim() ||
+                  !unitId
                 }
               >
-                {createState.isLoading ? "Submitting..." : "Submit request"}
+                {createState.isLoading || savingRequest ? "Submitting..." : "Submit request"}
               </Button>
             </SheetFooter>
           </form>

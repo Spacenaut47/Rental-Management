@@ -6,6 +6,7 @@ import AppBreadcrumbs from "../components/layout/AppBreadcrumbs";
 import ProtectedRoute from "../features/auth/ProtectedRoute";
 import { useAppSelector } from "../app/hooks";
 import { useSidebarCollapsed } from "../hooks/useSidebarCollapsed";
+import { useCurrency } from "../lib/currency";
 import type { Role } from "../types/auth";
 
 // Page components are lazy-loaded so the initial bundle only carries the
@@ -45,6 +46,9 @@ export default function Router() {
   const authenticated = useAppSelector((s) => Boolean(s.auth.token && s.auth.user));
   const { collapsed } = useSidebarCollapsed();
   const location = useLocation();
+  // Subscribing here re-renders the whole shell when the display currency
+  // changes, so every formatted amount updates rather than just the selector.
+  useCurrency();
 
   return (
     <div className="min-h-screen bg-canvas">
