@@ -406,6 +406,134 @@ describe("admin pages", () => {
     await dialogClosed();
   });
 
+  it("toggles maintenance views, keeps active filters, and persists the choice", async () => {
+    const fetchMock = stubApi({
+      "/api/maintenance": paged([maintenance]),
+      "/api/properties": paged([property]),
+      "/api/units": paged([unit]),
+    });
+    const { user, unmount } = renderWithProviders(<MaintenancePage />, {
+      auth: authState("Admin"),
+      route: "/maintenance?propertyId=1&unitId=1&search=Leak",
+    });
+
+    expect(await screen.findByRole("button", { name: "Edit request 1" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "List" })).toHaveAttribute("aria-checked", "true");
+    expect(await screen.findByText("Property: #1 — Alpha Property")).toBeInTheDocument();
+    expect(await screen.findByText("Unit: #1 — 2A")).toBeInTheDocument();
+    expect(screen.getByText("Search: Leak")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search" })).toHaveValue("Leak");
+
+    await user.click(screen.getByRole("radio", { name: "Board" }));
+
+    expect(await screen.findByRole("region", { name: "Maintenance board" })).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Maintenance requests" })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Board" })).toHaveAttribute("aria-checked", "true");
+    expect(localStorage.getItem("rm_maintenance_view")).toBe("board");
+    expect(screen.getByText("Search: Leak")).toBeInTheDocument();
+    expect(screen.getByText("Property: #1 — Alpha Property")).toBeInTheDocument();
+    expect(screen.getByText("Unit: #1 — 2A")).toBeInTheDocument();
+
+    const open = screen.getByRole("region", { name: "Open column" });
+    expect(
+      within(open).getByRole("article", { name: "Request #1: Leaking tap" }),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      const listRequest = [...fetchMock.mock.calls]
+        .reverse()
+        .map(([input]) => requestUrl(input))
+        .find((url) => url.includes("/api/maintenance?"));
+      expect(listRequest).toBeDefined();
+      const query = new URL(listRequest ?? "").searchParams;
+      expect(query.get("search")).toBe("Leak");
+      expect(query.get("propertyId")).toBe("1");
+      expect(query.get("unitId")).toBe("1");
+    });
+
+    unmount();
+    renderWithProviders(<MaintenancePage />, {
+      auth: authState("Admin"),
+      route: "/maintenance",
+    });
+    expect(await screen.findByRole("region", { name: "Maintenance board" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Board" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("moves maintenance requests from the board and refreshes the cached list", async () => {
+    const mutable = { ...maintenance };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const request = input as Request;
+      const raw = requestUrl(input);
+      const parsed = new URL(raw, "http://localhost");
+      const url = parsed.pathname + parsed.search;
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        });
+
+      if (url.startsWith("/api/maintenance/1") && request.method === "PUT") {
+        const body = (await request.clone().json()) as { status: number };
+        mutable.status = body.status;
+        return json(mutable);
+      }
+      if (url.startsWith("/api/maintenance")) return json(paged([{ ...mutable }]));
+      if (url.startsWith("/api/properties")) return json(paged([property]));
+      if (url.startsWith("/api/units")) return json(paged([unit]));
+      return json({ message: "Not found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { user, store } = renderWithProviders(<MaintenancePage />, {
+      auth: authState("Admin"),
+    });
+
+    expect(await screen.findByRole("button", { name: "Edit request 1" })).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Board" }));
+
+    const open = await screen.findByRole("region", { name: "Open column" });
+    const card = within(open).getByRole("article", { name: "Request #1: Leaking tap" });
+    await user.click(
+      within(card).getByRole("button", { name: "Move request 1 to another status" }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: "Move to Resolved" }));
+
+    const resolved = screen.getByRole("region", { name: "Resolved column" });
+    await waitFor(() => {
+      expect(
+        within(resolved).getByRole("article", { name: "Request #1: Leaking tap" }),
+      ).toBeInTheDocument();
+    });
+
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(([input]) => {
+        const request = input as Request;
+        return request.method === "PUT" && requestUrl(input).includes("/api/maintenance/1");
+      });
+      expect(put).toBeDefined();
+    });
+    expect(
+      store
+        .getState()
+        .toasts.some(
+          (toast) => toast.kind === "success" && toast.message === "Request status updated",
+        ),
+    ).toBe(true);
+
+    await waitFor(() => {
+      const listRequests = fetchMock.mock.calls.filter(([input]) => {
+        const request = input as Request;
+        return request.method === "GET" && requestUrl(input).includes("/api/maintenance?");
+      });
+      expect(listRequests.length).toBeGreaterThanOrEqual(2);
+    });
+
+    await user.click(screen.getByRole("radio", { name: "List" }));
+    const table = await screen.findByRole("table", { name: "Maintenance requests" });
+    expect(within(table).getAllByText("Resolved").length).toBeGreaterThan(0);
+  });
+
   it("filters audit entries", async () => {
     stubApi({
       "/api/admin/audit": paged([

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LayoutGrid, List as ListIcon } from "lucide-react";
 import {
   useListMaintenanceQuery,
   useGetMaintenanceQuery,
@@ -21,8 +22,10 @@ import ConfirmDialog from "../components/ui/ConfirmDialog";
 import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
 import FilterBar, { FilterSelect, type ActiveFilterChip } from "../components/ui/FilterBar";
 import FormSheet from "../components/ui/FormSheet";
+import MaintenanceBoard from "../components/maintenance/MaintenanceBoard";
 import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
+import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import RoleGate from "../features/auth/RoleGate";
 import { Badge } from "../components/ui/badge";
 import { getErrorMessage } from "../lib/errors";
@@ -48,6 +51,17 @@ const emptyForm: FormState = { propertyId: 0, title: "", description: "", priori
 const defaultSort = { sortBy: "createdAtUtc", sortDir: "desc" } as const;
 const pageSize = 20;
 const defaultEntityFilters: MaintenanceFilters = { propertyId: undefined, unitId: undefined };
+const MAINTENANCE_VIEW_STORAGE_KEY = "rm_maintenance_view";
+
+type MaintenanceView = "list" | "board";
+
+function readMaintenanceView(): MaintenanceView {
+  try {
+    return window.localStorage.getItem(MAINTENANCE_VIEW_STORAGE_KEY) === "board" ? "board" : "list";
+  } catch {
+    return "list";
+  }
+}
 
 function MaintenanceFields({
   form,
@@ -201,6 +215,7 @@ export default function MaintenancePage() {
     { kind: "single"; id: number } | { kind: "bulk"; ids: number[] } | null
   >(null);
   const [editing, setEditing] = useState<MaintenanceItem | "new" | null>(null);
+  const [view, setView] = useState<MaintenanceView>(readMaintenanceView);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [error, setError] = useState("");
 
@@ -224,6 +239,16 @@ export default function MaintenancePage() {
 
   const clearAll = () => {
     clearFilters();
+  };
+
+  const changeView = (value: string) => {
+    if (value !== "list" && value !== "board") return;
+    setView(value);
+    try {
+      window.localStorage.setItem(MAINTENANCE_VIEW_STORAGE_KEY, value);
+    } catch {
+      // Storage may be unavailable in private browsing or tests.
+    }
   };
 
   const openCreate = () => {
@@ -282,6 +307,18 @@ export default function MaintenancePage() {
     } catch (err) {
       setError(getErrorMessage(err, "Failed to save maintenance request."));
     }
+  };
+
+  const changeStatus = async (item: MaintenanceItem, status: number) => {
+    await updateItem({
+      id: item.id,
+      body: {
+        title: item.title,
+        description: item.description ?? "",
+        priority: item.priority,
+        status,
+      },
+    }).unwrap();
   };
 
   const handleMark = async (item: MaintenanceItem, status: number) => {
@@ -530,14 +567,32 @@ export default function MaintenancePage() {
         addLabel="Request"
         onAdd={openCreate}
         actions={
-          <Button
-            type="button"
-            variant="secondary"
-            aria-label="Export maintenance CSV"
-            onClick={exportCsv}
-          >
-            Export maintenance CSV
-          </Button>
+          <>
+            <ToggleGroup
+              type="single"
+              value={view}
+              onValueChange={changeView}
+              aria-label="Maintenance view"
+              className="shrink-0"
+            >
+              <ToggleGroupItem value="list" title="List view">
+                <ListIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>List</span>
+              </ToggleGroupItem>
+              <ToggleGroupItem value="board" title="Board view">
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Board</span>
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <Button
+              type="button"
+              variant="secondary"
+              aria-label="Export maintenance CSV"
+              onClick={exportCsv}
+            >
+              Export maintenance CSV
+            </Button>
+          </>
         }
       />
 
@@ -588,51 +643,77 @@ export default function MaintenancePage() {
         />
       </FilterBar>
 
-      {showBulkBar ? (
-        <BulkActionBar
-          selectedCount={selected.size}
-          allSelected={allSelected}
-          onToggleAll={() => (allSelected ? clear() : selectAll(items.map((item) => item.id)))}
-          onClear={clear}
+      {view === "board" ? (
+        <MaintenanceBoard
+          items={items}
+          properties={properties}
+          units={units}
+          canUpdate={canUpdate}
+          onStatusChange={changeStatus}
+          onEdit={openEdit}
           onDelete={
-            canDelete
-              ? () => setPendingDelete({ kind: "bulk", ids: Array.from(selected) })
-              : undefined
+            canDelete ? (item) => setPendingDelete({ kind: "single", id: item.id }) : undefined
           }
-          onMarkInProgress={canUpdate ? () => void markSelected(2) : undefined}
-          onMarkResolved={canUpdate ? () => void markSelected(4) : undefined}
+          onAdd={openCreate}
+          isLoading={isLoading}
+          isError={isError}
+          onRetry={() => void refetch()}
+          errorMessage="Failed to load requests."
+          emptyDescription={
+            search || activeFilters.length > 0
+              ? "Try different filters or clear them to see every request."
+              : "Add a maintenance request to get started."
+          }
         />
-      ) : null}
-
-      <DataTable
-        title="Requests List"
-        tableLabel="Maintenance requests"
-        columns={columns}
-        data={items}
-        sort={{ sortBy, sortDir }}
-        onSortChange={(next) => applyFilters(next)}
-        selection={
-          showBulkBar
-            ? {
-                selected,
-                onToggle: toggle,
-                getRowLabel: (item) => `Select request ${item.id}`,
+      ) : (
+        <>
+          {showBulkBar ? (
+            <BulkActionBar
+              selectedCount={selected.size}
+              allSelected={allSelected}
+              onToggleAll={() => (allSelected ? clear() : selectAll(items.map((item) => item.id)))}
+              onClear={clear}
+              onDelete={
+                canDelete
+                  ? () => setPendingDelete({ kind: "bulk", ids: Array.from(selected) })
+                  : undefined
               }
-            : undefined
-        }
-        isLoading={isLoading}
-        isError={isError}
-        errorMessage="Failed to load requests."
-        onRetry={() => void refetch()}
-        emptyTitle="No maintenance requests found"
-        emptyDescription={
-          search || activeFilters.length > 0
-            ? "Try different filters or clear them to see every request."
-            : "Add a maintenance request to get started."
-        }
-        emptyActionLabel="Add your first request"
-        onEmptyAction={openCreate}
-      />
+              onMarkInProgress={canUpdate ? () => void markSelected(2) : undefined}
+              onMarkResolved={canUpdate ? () => void markSelected(4) : undefined}
+            />
+          ) : null}
+
+          <DataTable
+            title="Requests List"
+            tableLabel="Maintenance requests"
+            columns={columns}
+            data={items}
+            sort={{ sortBy, sortDir }}
+            onSortChange={(next) => applyFilters(next)}
+            selection={
+              showBulkBar
+                ? {
+                    selected,
+                    onToggle: toggle,
+                    getRowLabel: (item) => `Select request ${item.id}`,
+                  }
+                : undefined
+            }
+            isLoading={isLoading}
+            isError={isError}
+            errorMessage="Failed to load requests."
+            onRetry={() => void refetch()}
+            emptyTitle="No maintenance requests found"
+            emptyDescription={
+              search || activeFilters.length > 0
+                ? "Try different filters or clear them to see every request."
+                : "Add a maintenance request to get started."
+            }
+            emptyActionLabel="Add your first request"
+            onEmptyAction={openCreate}
+          />
+        </>
+      )}
 
       <PaginationControls
         page={page}
