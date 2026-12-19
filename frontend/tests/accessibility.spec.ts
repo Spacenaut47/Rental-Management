@@ -246,7 +246,10 @@ test.describe("Accessibility", () => {
       "My tenant portal",
     );
     await expect(
-      page.getByRole("heading", { name: new RegExp(`${property.name}.*${unit.unitNumber}`) }),
+      page.getByRole("heading", {
+        level: 2,
+        name: new RegExp(`${property.name}.*${unit.unitNumber}`),
+      }),
     ).toBeVisible();
     await expect(page.getByText("Calculated as of")).toBeVisible();
     await expect(page.getByText(payment.reference)).toBeVisible();

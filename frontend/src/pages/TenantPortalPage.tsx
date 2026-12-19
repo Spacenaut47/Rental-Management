@@ -345,7 +345,7 @@ export default function TenantPortalPage() {
         </p>
       </header>
 
-      <Card aria-labelledby="portal-hero-title" className="overflow-hidden">
+      <Card role="region" aria-labelledby="portal-hero-title" className="overflow-hidden">
         <CardHeader className="gap-4 bg-gradient-to-br from-brand-soft/60 via-card to-card sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 space-y-1">
             <p className="text-xs font-semibold tracking-wide text-brand-dark uppercase">
@@ -421,7 +421,7 @@ export default function TenantPortalPage() {
         </CardContent>
       </Card>
 
-      <Card aria-labelledby="portal-profile-title">
+      <Card role="region" aria-labelledby="portal-profile-title">
         <CardHeader>
           <CardTitle as="h2" id="portal-profile-title">
             My profile
@@ -491,7 +491,7 @@ export default function TenantPortalPage() {
         </CardContent>
       </Card>
 
-      <Card aria-labelledby="portal-lease-title">
+      <Card role="region" aria-labelledby="portal-lease-title">
         <CardHeader>
           <CardTitle as="h2" id="portal-lease-title">
             My lease
@@ -540,7 +540,7 @@ export default function TenantPortalPage() {
         </CardContent>
       </Card>
 
-      <Card aria-labelledby="portal-balance-title">
+      <Card role="region" aria-labelledby="portal-balance-title">
         <CardHeader>
           <CardTitle as="h2" id="portal-balance-title">
             Rent balance
@@ -601,7 +601,7 @@ export default function TenantPortalPage() {
         </CardContent>
       </Card>
 
-      <Card aria-labelledby="portal-payments-title">
+      <Card role="region" aria-labelledby="portal-payments-title">
         <CardHeader>
           <CardTitle as="h2" id="portal-payments-title">
             Payment history
@@ -682,7 +682,7 @@ export default function TenantPortalPage() {
         </CardContent>
       </Card>
 
-      <Card aria-labelledby="portal-agreements-title">
+      <Card role="region" aria-labelledby="portal-agreements-title">
         <CardHeader>
           <CardTitle as="h2" id="portal-agreements-title">
             Lease agreements
@@ -780,7 +780,7 @@ export default function TenantPortalPage() {
         </CardContent>
       </Card>
 
-      <Card aria-labelledby="portal-maintenance-title">
+      <Card role="region" aria-labelledby="portal-maintenance-title">
         <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1.5">
             <CardTitle as="h2" id="portal-maintenance-title">
