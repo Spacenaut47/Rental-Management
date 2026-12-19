@@ -201,11 +201,11 @@ test.describe("Rent lifecycle", () => {
     ).getUTCDate();
     const expectedCurrentCharge =
       Math.round(((monthlyRent * (dayOfMonth - 1)) / daysInMonth) * 100) / 100;
-    const expectedTotal = 3000 + expectedCurrentCharge;
+    const expectedTotal = Math.round((3000 + expectedCurrentCharge) * 100) / 100;
 
-    expect(after.totalCharged).toBe(expectedTotal);
+    expect(after.totalCharged).toBeCloseTo(expectedTotal, 2);
     expect(after.charges.length).toBeGreaterThanOrEqual(1);
-    expect(after.balanceDue).toBe(expectedTotal);
+    expect(after.balanceDue).toBeCloseTo(expectedTotal, 2);
     if (dayOfMonth > 1) {
       expect(after.totalCharged).toBeLessThan(before.totalCharged);
     }

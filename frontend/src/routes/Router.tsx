@@ -15,6 +15,7 @@ import type { Role } from "../types/auth";
 const Dashboard = lazy(() => import("../pages/Dashboard"));
 const OverviewPage = lazy(() => import("../pages/OverviewPage"));
 const PropertiesPage = lazy(() => import("../pages/PropertiesPage"));
+const PropertyDetailPage = lazy(() => import("../pages/PropertyDetailPage"));
 const LoginPage = lazy(() => import("../features/auth/LoginPage"));
 const RegisterPage = lazy(() => import("../features/auth/RegisterPage"));
 const AcceptInvitationPage = lazy(() => import("../features/auth/AcceptInvitationPage"));
@@ -22,6 +23,7 @@ const ForgotPasswordPage = lazy(() => import("../features/auth/ForgotPasswordPag
 const ResetPasswordPage = lazy(() => import("../features/auth/ResetPasswordPage"));
 
 const TenantsPage = lazy(() => import("../pages/TenantsPage"));
+const TenantDetailPage = lazy(() => import("../pages/TenantDetailPage"));
 const UnitsPage = lazy(() => import("../pages/UnitsPage"));
 const LeasesPage = lazy(() => import("../pages/LeasesPage"));
 const PaymentsPage = lazy(() => import("../pages/PaymentsPage"));
@@ -87,10 +89,26 @@ export default function Router() {
                   }
                 />
                 <Route
+                  path="/properties/:id"
+                  element={
+                    <ProtectedRoute roles={staffRoles}>
+                      <PropertyDetailPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
                   path="/tenants"
                   element={
                     <ProtectedRoute roles={staffRoles}>
                       <TenantsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/tenants/:id"
+                  element={
+                    <ProtectedRoute roles={staffRoles}>
+                      <TenantDetailPage />
                     </ProtectedRoute>
                   }
                 />

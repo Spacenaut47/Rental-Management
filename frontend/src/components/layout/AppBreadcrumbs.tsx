@@ -17,7 +17,11 @@ export default function AppBreadcrumbs() {
   const { pathname } = useLocation();
   const role = useAppSelector((s) => s.auth.user?.role);
 
-  if (pathname === "/" || (role === "Tenant" && pathname === "/tenant")) {
+  if (
+    pathname === "/" ||
+    (role === "Tenant" && pathname === "/tenant") ||
+    /^\/(properties|tenants)\/[^/]+$/.test(pathname)
+  ) {
     return null;
   }
 

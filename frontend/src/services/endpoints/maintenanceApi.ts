@@ -33,7 +33,7 @@ export const maintenanceApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
     listMaintenance: b.query<
       PagedResult<MaintenanceItem>,
-      (ListParams & { propertyId?: number; unitId?: number }) | void
+      (ListParams & { propertyId?: number; unitId?: number; tenantId?: number }) | void
     >({
       query: (params) => ({ url: `/maintenance${queryString({ ...(params || {}) })}` }),
       providesTags: (result) => [

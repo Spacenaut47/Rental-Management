@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   leasesApi,
   useListLeasesQuery,
@@ -420,13 +421,38 @@ export default function LeasesPage() {
     {
       id: "lease",
       header: "Lease",
-      cell: (lease) => (
-        <div className="min-w-0">
-          <p className="font-medium text-ink">
-            Lease #{lease.id} — Unit #{lease.unitId} • Tenant {tenantName(lease.tenantId)}
-          </p>
-        </div>
-      ),
+      cell: (lease) => {
+        const unit = units.find((item) => item.id === lease.unitId);
+        const tenant = tenants.find((item) => item.id === lease.tenantId);
+        return (
+          <div className="min-w-0">
+            <p className="font-medium text-ink">
+              Lease #{lease.id} —{" "}
+              {unit ? (
+                <Link
+                  to={`/properties/${unit.propertyId}`}
+                  className="rounded-sm text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                >
+                  Unit #{lease.unitId}
+                </Link>
+              ) : (
+                `Unit #${lease.unitId}`
+              )}{" "}
+              • Tenant{" "}
+              {tenant ? (
+                <Link
+                  to={`/tenants/${lease.tenantId}`}
+                  className="rounded-sm text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                >
+                  {tenant.firstName} {tenant.lastName}
+                </Link>
+              ) : (
+                tenantName(lease.tenantId)
+              )}
+            </p>
+          </div>
+        );
+      },
     },
     {
       id: "startDateUtc",
