@@ -61,7 +61,7 @@ jobs:
         if: steps.token-check.outputs.configured == 'true'
         working-directory: frontend
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm run test:coverage
 
       - name: Cache SonarCloud packages and scanner
