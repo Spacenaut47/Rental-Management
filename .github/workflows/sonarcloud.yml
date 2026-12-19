@@ -1,0 +1,100 @@
+name: SonarCloud
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonarcloud-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sonarcloud:
+    name: SonarCloud Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check SonarCloud token
+        id: token-check
+        env:
+          SONAR_TOKEN_VALUE: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [[ -n "${SONAR_TOKEN_VALUE}" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::SONAR_TOKEN secret is not configured yet; skipping SonarCloud scan."
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.token-check.outputs.configured == 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        if: steps.token-check.outputs.configured == 'true'
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-java@v4
+        if: steps.token-check.outputs.configured == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-node@v7
+        if: steps.token-check.outputs.configured == 'true'
+        with:
+          node-version: 26.x
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies and collect LCOV coverage
+        if: steps.token-check.outputs.configured == 'true'
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run test:coverage
+
+      - name: Cache SonarCloud packages and scanner
+        if: steps.token-check.outputs.configured == 'true'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.sonar/cache
+            ~/.nuget/packages
+          key: ${{ runner.os }}-sonar-${{ hashFiles('backend/Directory.Packages.props', 'backend/**/*.csproj') }}
+          restore-keys: ${{ runner.os }}-sonar-
+
+      - name: Install dotnet-sonarscanner
+        if: steps.token-check.outputs.configured == 'true'
+        run: dotnet tool install --global dotnet-sonarscanner || dotnet tool update --global dotnet-sonarscanner
+
+      - name: Run SonarCloud analysis
+        if: steps.token-check.outputs.configured == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          dotnet sonarscanner begin \
+            /k:"Spacenaut47_Rental-Management" \
+            /o:"spacenaut47" \
+            /d:sonar.host.url="https://sonarcloud.io" \
+            /d:sonar.token="${SONAR_TOKEN}" \
+            /d:sonar.exclusions="**/Migrations/**,frontend/src/types/api.generated.ts,frontend/dist/**,frontend/coverage/**" \
+            /d:sonar.cs.vscoveragexml.reportsPaths="**/coverage.xml" \
+            /d:sonar.javascript.lcov.reportPaths="frontend/coverage/lcov.info"
+          dotnet restore backend/rental-management.slnx
+          dotnet build backend/rental-management.slnx --configuration Release --no-restore
+          dotnet test backend/tests/RentalManagement.Tests/RentalManagement.Tests.csproj \
+            --configuration Release --no-build -- --coverage --coverage-output-format xml --coverage-output coverage.xml
+          dotnet sonarscanner end /d:sonar.token="${SONAR_TOKEN}"
