@@ -96,6 +96,43 @@ user's request first, preserve unrelated work, and keep each change focused.
   broad refactors, duplicate state, unnecessary abstractions, and unrelated
   formatting changes.
 
+## Code style and quality standards
+
+- **Formatting & linting:** Rely on Prettier (`npm run format`), ESLint, and
+  `dotnet format`; do not introduce unrelated formatting churn.
+- **Coverage gate:** Maintain `>= 80%` new-code line coverage for SonarCloud
+  (`npm run test:coverage` for frontend, `dotnet test` for backend).
+- **Frontend (React 19 + TypeScript):**
+  - Enforce WCAG 2.1 AA (valid landmarks, proper `<dl>` children, explicit
+    `aria-label` on icon/action buttons, `role="status"` / `role="alert"` for
+    async feedback).
+  - Prefer `shadcn/ui` primitives in `frontend/src/components/ui/` and RTK Query
+    endpoints over raw `fetch`.
+  - Follow React Compiler rules: never read or write `ref.current` during render
+    (`react-hooks/refs`); only inside event handlers or effects.
+  - Derive modal/detail views from live RTK Query results rather than
+    snapshotting async query data into `useState`; show loading states before
+    actions like printing.
+  - Guard async submit/create handlers against stale resolutions after a
+    sheet/dialog closes.
+  - Resolve detail records by ID (`useGet*Query`) instead of assuming a capped
+    lookup page (`pageSize: 100/200`) contains every entity; keep
+    `PaginationControls` totals and page sizes aligned with filtered or server
+    results.
+  - Scope `@media print` isolation to open printable containers (e.g.,
+    `body:has(.print-receipt)`) and avoid `position: fixed` on printable
+    content.
+- **Backend (.NET / C#):**
+  - Use `AsNoTracking()` on read queries and explicit UTC `DateTime` handling.
+  - Enforce role-based authorization checks at the API boundary.
+  - Use FluentAssertions (`.Should()`) in xUnit tests.
+- **Security & tests:**
+  - Never hardcode password, token, or secret literals even in unit or E2E
+    tests (GitGuardian scans test files too).
+  - In Playwright specs, wait for debounced `FilterBar` URL updates (e.g.,
+    `expect(page).toHaveURL(/search=/)`) before clicking table controls that
+    shift when filter chips mount.
+
 ## Security and configuration
 
 - Never add real secrets, credentials, private keys, or production data to
