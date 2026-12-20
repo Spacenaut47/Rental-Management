@@ -28,8 +28,17 @@ export default function Navbar() {
   const dispatch = useAppDispatch();
   const [menuOpen, setMenuOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
-  useKeyboardShortcuts({ onOpenHelp: openShortcuts });
+  const [returnFocusTo, setReturnFocusTo] = useState<HTMLElement | null>(null);
+  const openShortcuts = useCallback(() => {
+    const active = document.activeElement;
+    setReturnFocusTo(active instanceof HTMLElement ? active : null);
+    setShortcutsOpen(true);
+  }, []);
+  useKeyboardShortcuts({
+    onOpenHelp: openShortcuts,
+    enabled: Boolean(user),
+    role: user?.role,
+  });
 
   return (
     <header
@@ -198,7 +207,12 @@ export default function Navbar() {
           </nav>
         </Modal>
       ) : null}
-      <KeyboardShortcutsModal open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <KeyboardShortcutsModal
+        open={shortcutsOpen}
+        onOpenChange={setShortcutsOpen}
+        role={user?.role}
+        returnFocusTo={returnFocusTo}
+      />
     </header>
   );
 }

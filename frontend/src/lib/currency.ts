@@ -63,6 +63,23 @@ export function useCurrency(): CurrencyCode {
 
 const toAmount = (value: number) => (Number.isFinite(value) ? value : 0);
 
+/** Formats a monetary amount with cents in an explicit currency. */
+export const formatCurrencyIn = (currency: CurrencyCode, value: number) =>
+  buildFormatter(currency, false).format(toAmount(value));
+
+function currencySymbol(currency: CurrencyCode): string {
+  const parts = new Intl.NumberFormat("en-US", { style: "currency", currency }).formatToParts(0);
+  return parts.find((part) => part.type === "currency")?.value ?? currency;
+}
+
+/** Formats an axis tick compactly in the selected currency (e.g. `$1.2M`, `€5k`). */
+export function formatAxisCurrency(value: number, currency: CurrencyCode): string {
+  const symbol = currencySymbol(currency);
+  if (Math.abs(value) >= 1_000_000) return `${symbol}${(value / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(value) >= 1_000) return `${symbol}${Math.round(value / 1_000)}k`;
+  return `${symbol}${Math.round(value)}`;
+}
+
 /** Formats a monetary amount with cents. */
 export const formatCurrency = (value: number) => currencyFormatter.format(toAmount(value));
 

@@ -1,5 +1,11 @@
+import type { Role } from "../../types/auth";
+import { Checkbox } from "../ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
-import { NAVIGATION_CHORDS } from "../../hooks/useKeyboardShortcuts";
+import {
+  navigationChordsForRole,
+  setKeyboardShortcutsEnabled,
+  useKeyboardShortcutsEnabled,
+} from "../../hooks/useKeyboardShortcuts";
 
 const STATIC_SHORTCUTS = [
   { keys: ["?"], label: "Open keyboard shortcuts" },
@@ -9,13 +15,27 @@ const STATIC_SHORTCUTS = [
 export default function KeyboardShortcutsModal({
   open,
   onOpenChange,
+  role = null,
+  returnFocusTo = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  role?: Role | null;
+  returnFocusTo?: HTMLElement | null;
 }) {
+  const shortcutsEnabled = useKeyboardShortcutsEnabled();
+  const navigationChords = navigationChordsForRole(role);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          if (returnFocusTo?.isConnected) {
+            event.preventDefault();
+            returnFocusTo.focus();
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
           <DialogDescription>
@@ -42,11 +62,14 @@ export default function KeyboardShortcutsModal({
               </dd>
             </div>
           ))}
-          <div className="my-1 border-t border-line" aria-hidden="true" />
-          {NAVIGATION_CHORDS.map((chord) => (
+          {navigationChords.map((chord, index) => (
             <div
               key={chord.key}
-              className="flex items-center justify-between gap-3 rounded-md px-1 py-1.5"
+              className={
+                index === 0
+                  ? "mt-2 flex items-center justify-between gap-3 rounded-md border-t border-line px-1 pt-3 pb-1.5"
+                  : "flex items-center justify-between gap-3 rounded-md px-1 py-1.5"
+              }
             >
               <dt className="text-ink-soft">Go to {chord.label}</dt>
               <dd className="flex shrink-0 gap-1">
@@ -60,6 +83,17 @@ export default function KeyboardShortcutsModal({
             </div>
           ))}
         </dl>
+        <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+          <label htmlFor="keyboard-shortcuts-enabled" className="text-sm text-ink-soft">
+            Enable ? and g shortcuts
+          </label>
+          <Checkbox
+            id="keyboard-shortcuts-enabled"
+            aria-label="Enable ? and g shortcuts"
+            checked={shortcutsEnabled}
+            onCheckedChange={(checked) => setKeyboardShortcutsEnabled(checked === true)}
+          />
+        </div>
       </DialogContent>
     </Dialog>
   );

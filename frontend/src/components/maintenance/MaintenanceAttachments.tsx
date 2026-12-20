@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ImagePlus, Trash2 } from "lucide-react";
 import Button from "../ui/Button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
@@ -13,6 +13,7 @@ export type MaintenanceAttachmentItem = {
   createdAtUtc: string;
 };
 
+const MAX_ATTACHMENTS = 5;
 const MAX_SIZE_BYTES = 5 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -124,12 +125,33 @@ export default function MaintenanceAttachments({
   const [dragActive, setDragActive] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ url: string; name: string } | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
+  const previewRequestRef = useRef(0);
+  const mountedRef = useRef(true);
+  const atCapacity = attachments.length >= MAX_ATTACHMENTS;
+  const uploadDisabled = uploading || atCapacity;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      previewRequestRef.current += 1;
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+    };
+  }, []);
 
   const handleFiles = async (files: FileList | null) => {
     const file = files?.[0];
     if (!file) return;
     setLocalError(null);
 
+    if (atCapacity) {
+      setLocalError(`You can attach at most ${MAX_ATTACHMENTS} photos.`);
+      return;
+    }
     if (!ACCEPTED_TYPES.includes(file.type)) {
       setLocalError("Choose a JPEG, PNG, or WebP image.");
       return;
@@ -146,18 +168,38 @@ export default function MaintenanceAttachments({
     }
   };
 
-  const openPreview = async (attachment: MaintenanceAttachmentItem) => {
+  const handleDelete = async (attachmentId: number) => {
+    if (!onDelete) return;
     setLocalError(null);
     try {
-      const blob = await loadPreview(attachment.id);
-      setPreview({ url: URL.createObjectURL(blob), name: attachment.fileName });
+      await onDelete(attachmentId);
     } catch (error) {
+      setLocalError(getErrorMessage(error, "The photo could not be deleted."));
+    }
+  };
+
+  const openPreview = async (attachment: MaintenanceAttachmentItem) => {
+    setLocalError(null);
+    const requestId = ++previewRequestRef.current;
+    try {
+      const blob = await loadPreview(attachment.id);
+      if (!mountedRef.current || requestId !== previewRequestRef.current) return;
+      const url = URL.createObjectURL(blob);
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = url;
+      setPreview({ url, name: attachment.fileName });
+    } catch (error) {
+      if (!mountedRef.current || requestId !== previewRequestRef.current) return;
       setLocalError(getErrorMessage(error, "The photo could not be loaded."));
     }
   };
 
   const closePreview = () => {
-    if (preview) URL.revokeObjectURL(preview.url);
+    previewRequestRef.current += 1;
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
     setPreview(null);
   };
 
@@ -165,12 +207,15 @@ export default function MaintenanceAttachments({
     <section aria-label={heading} className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-ink">{heading}</h3>
-        <span className="text-xs text-muted">{attachments.length} / 5</span>
+        <span className="text-xs text-muted">
+          {attachments.length} / {MAX_ATTACHMENTS}
+        </span>
       </div>
 
       {canUpload ? (
         <div
           onDragOver={(event) => {
+            if (uploadDisabled) return;
             event.preventDefault();
             setDragActive(true);
           }}
@@ -178,21 +223,28 @@ export default function MaintenanceAttachments({
           onDrop={(event) => {
             event.preventDefault();
             setDragActive(false);
+            if (uploadDisabled) return;
             void handleFiles(event.dataTransfer.files);
           }}
-          className={`rounded-lg border border-dashed p-4 text-center text-sm transition ${
+          className={`rounded-lg border border-dashed p-4 text-center text-sm transition has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-brand/40 has-[input:focus-visible]:outline-none ${
             dragActive ? "border-brand bg-brand-soft" : "border-line bg-surface-muted/50"
-          }`}
+          } ${uploadDisabled ? "opacity-60" : ""}`}
         >
           <ImagePlus className="mx-auto mb-1 h-5 w-5 text-muted" aria-hidden="true" />
           <p className="text-muted">
-            Drag a photo here or{" "}
-            <label
-              htmlFor={inputId}
-              className="cursor-pointer font-medium text-brand-dark underline-offset-2 hover:underline"
-            >
-              choose a file
-            </label>
+            {atCapacity ? (
+              `Photo limit reached (${MAX_ATTACHMENTS} of ${MAX_ATTACHMENTS}).`
+            ) : (
+              <>
+                Drag a photo here or{" "}
+                <label
+                  htmlFor={inputId}
+                  className="cursor-pointer font-medium text-brand-dark underline-offset-2 hover:underline"
+                >
+                  choose a file
+                </label>
+              </>
+            )}
           </p>
           <p className="mt-1 text-xs text-muted">JPEG, PNG, or WebP · up to 5 MB each</p>
           <input
@@ -200,7 +252,7 @@ export default function MaintenanceAttachments({
             type="file"
             accept="image/jpeg,image/png,image/webp"
             className="sr-only"
-            disabled={uploading}
+            disabled={uploadDisabled}
             onChange={(event) => {
               void handleFiles(event.target.files);
               event.target.value = "";
@@ -235,7 +287,7 @@ export default function MaintenanceAttachments({
               attachment={attachment}
               loadPreview={loadPreview}
               onOpen={(item) => void openPreview(item)}
-              onDelete={onDelete ? (id) => void onDelete(id) : undefined}
+              onDelete={onDelete ? (id) => void handleDelete(id) : undefined}
             />
           ))}
         </ul>

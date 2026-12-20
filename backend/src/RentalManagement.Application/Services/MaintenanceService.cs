@@ -166,10 +166,9 @@ public sealed class MaintenanceService : IMaintenanceService
         => _uow.ExecuteInReadTransactionAsync<IReadOnlyList<MaintenanceAttachmentDto>>(async ct =>
         {
             if (await _store.GetByIdAsync(maintenanceRequestId, ct) is null)
-                return [];
+                throw new KeyNotFoundException();
 
-            var attachments = await _store.GetAttachmentsAsync(maintenanceRequestId, ct);
-            return attachments.Select(_mapper.Map<MaintenanceAttachmentDto>).ToList();
+            return await _store.GetAttachmentsAsync(maintenanceRequestId, ct);
         }, cancellationToken);
 
     public Task<MaintenanceAttachmentDto?> UploadAttachmentAsync(
@@ -221,7 +220,7 @@ public sealed class MaintenanceService : IMaintenanceService
         CancellationToken cancellationToken = default)
         => _uow.ExecuteInReadTransactionAsync<MaintenanceAttachmentContentDto?>(async ct =>
         {
-            var attachment = await _store.GetAttachmentAsync(
+            var attachment = await _store.GetAttachmentContentAsync(
                 maintenanceRequestId, attachmentId, ct);
             return attachment is null
                 ? null

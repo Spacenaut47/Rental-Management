@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useAppSelector } from "../../app/hooks";
 import { useTheme } from "../../hooks/useTheme";
+import { navigationChordsForRole } from "../../hooks/useKeyboardShortcuts";
 import { navigationFor } from "../../lib/navigation";
 import { useSearchQuery } from "../../services/endpoints/searchApi";
 import Modal from "../ui/Modal";
@@ -63,6 +64,9 @@ export default function CommandPalette({ onShowShortcuts }: { onShowShortcuts?: 
   });
 
   const results = useMemo<PaletteItem[]>(() => {
+    const chordHints = new Map(
+      navigationChordsForRole(role).map((chord) => [chord.to, `g ${chord.key}`]),
+    );
     const sections: PaletteItem[] = navigationFor(role)
       .filter(
         (item) => !term || `${item.label} ${item.to}`.toLowerCase().includes(term.toLowerCase()),
@@ -70,7 +74,7 @@ export default function CommandPalette({ onShowShortcuts }: { onShowShortcuts?: 
       .map((item) => ({
         key: `nav-${item.to}`,
         label: item.label,
-        hint: item.to,
+        hint: chordHints.get(item.to) ?? item.to,
         to: item.to,
         icon: item.icon,
       }));

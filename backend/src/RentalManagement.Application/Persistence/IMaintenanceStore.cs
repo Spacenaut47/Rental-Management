@@ -13,8 +13,12 @@ public interface IMaintenanceStore
     void Add(MaintenanceRequest request);
     void Remove(MaintenanceRequest request);
 
-    Task<IReadOnlyList<MaintenanceAttachment>> GetAttachmentsAsync(
+    Task<IReadOnlyList<MaintenanceAttachmentDto>> GetAttachmentsAsync(
         int maintenanceRequestId,
+        CancellationToken cancellationToken = default);
+    Task<MaintenanceAttachment?> GetAttachmentContentAsync(
+        int maintenanceRequestId,
+        int attachmentId,
         CancellationToken cancellationToken = default);
     Task<MaintenanceAttachment?> GetAttachmentAsync(
         int maintenanceRequestId,

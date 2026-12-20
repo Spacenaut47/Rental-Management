@@ -10,6 +10,7 @@ namespace RentalManagement.Application.Common;
 public static class MaintenanceAttachmentRules
 {
     public const int MaxAttachmentsPerRequest = 5;
+    public const int MaxFileNameLength = 200;
     public const long MaxSizeBytes = 5 * 1024 * 1024;
 
     public const string Jpeg = "image/jpeg";
@@ -40,7 +41,8 @@ public static class MaintenanceAttachmentRules
     public static string NormalizeFileName(string? fileName)
     {
         var name = Path.GetFileName(fileName ?? string.Empty).Trim();
-        return string.IsNullOrWhiteSpace(name) ? "photo" : name;
+        if (string.IsNullOrWhiteSpace(name)) return "photo";
+        return name.Length <= MaxFileNameLength ? name : name[..MaxFileNameLength];
     }
 
     public static string? DetectContentType(ReadOnlySpan<byte> content)

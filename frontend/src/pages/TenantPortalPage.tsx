@@ -417,8 +417,7 @@ export default function TenantPortalPage() {
 
       setTitle("");
       setDescription("");
-      setPendingPhotos([]);
-      setMaintenanceOpen(false);
+      handleMaintenanceOpenChange(false);
       setMaintenanceNotice(
         failedPhotos === 0
           ? "Maintenance request submitted."
@@ -1059,6 +1058,7 @@ export default function TenantPortalPage() {
                 accept="image/jpeg,image/png,image/webp"
                 multiple
                 className="field-input"
+                disabled={savingRequest}
                 onChange={(event) => {
                   addPendingPhotos(event.target.files);
                   event.target.value = "";
@@ -1082,8 +1082,9 @@ export default function TenantPortalPage() {
                       <span className="truncate">{file.name}</span>
                       <button
                         type="button"
-                        className="text-danger"
+                        className="text-danger disabled:opacity-50"
                         aria-label={`Remove ${file.name}`}
+                        disabled={savingRequest}
                         onClick={() =>
                           setPendingPhotos((current) =>
                             current.filter((_, itemIndex) => itemIndex !== index),
@@ -1103,7 +1104,11 @@ export default function TenantPortalPage() {
               </p>
             ) : null}
             <SheetFooter className="pt-2">
-              <Button type="button" variant="secondary" onClick={() => setMaintenanceOpen(false)}>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => handleMaintenanceOpenChange(false)}
+              >
                 Cancel
               </Button>
               <Button

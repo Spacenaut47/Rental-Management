@@ -132,7 +132,7 @@ public class MaintenanceController : ControllerBase
     }
 
     [HttpDelete("{id:int}/attachments/{attachmentId:int}")]
-    [Authorize(Policy = Policies.ManagerAndUp)]
+    [Authorize(Policy = Policies.StaffAndUp)]
     public async Task<IActionResult> DeleteAttachment(
         int id,
         int attachmentId,

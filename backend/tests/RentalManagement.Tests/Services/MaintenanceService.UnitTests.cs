@@ -519,6 +519,170 @@ public class MaintenanceServiceUnitTests
         deleted.Should().BeFalse();
     }
 
+    [Fact]
+    public async Task GetAttachmentsAsync_ReturnsMetadata_WithoutLoadingContent()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        SeedProperty(database.Db);
+        database.Db.MaintenanceRequests.Add(
+            new MaintenanceRequest { Id = 36, PropertyId = 1, Title = "Leak" });
+        database.Db.MaintenanceAttachments.AddRange(
+            new MaintenanceAttachment
+            {
+                Id = 5,
+                MaintenanceRequestId = 36,
+                FileName = "first.png",
+                ContentType = "image/png",
+                SizeBytes = PngBytes().Length,
+                Content = PngBytes(),
+                UploadedBy = Actor,
+                CreatedAtUtc = Now.UtcDateTime.AddMinutes(-1)
+            },
+            new MaintenanceAttachment
+            {
+                Id = 6,
+                MaintenanceRequestId = 36,
+                FileName = "second.jpg",
+                ContentType = "image/jpeg",
+                SizeBytes = JpegBytes().Length,
+                Content = JpegBytes(),
+                UploadedBy = "other",
+                CreatedAtUtc = Now.UtcDateTime
+            });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+
+        var attachments = await service.GetAttachmentsAsync(
+            36, TestContext.Current.CancellationToken);
+
+        attachments.Should().HaveCount(2);
+        attachments[0].MaintenanceRequestId.Should().Be(36);
+        attachments[0].FileName.Should().Be("first.png");
+        attachments[0].ContentType.Should().Be("image/png");
+        attachments[0].SizeBytes.Should().Be(PngBytes().Length);
+        attachments[0].UploadedBy.Should().Be(Actor);
+        attachments[1].FileName.Should().Be("second.jpg");
+        database.Db.ChangeTracker.Entries<MaintenanceAttachment>().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetAttachmentsAsync_ReturnsEmpty_WhenRequestHasNoAttachments()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        SeedProperty(database.Db);
+        database.Db.MaintenanceRequests.Add(
+            new MaintenanceRequest { Id = 37, PropertyId = 1, Title = "Leak" });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+
+        var attachments = await service.GetAttachmentsAsync(
+            37, TestContext.Current.CancellationToken);
+
+        attachments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetAttachmentsAsync_ThrowsNotFound_WhenRequestMissing()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var service = CreateService(database.Db);
+
+        var act = () => service.GetAttachmentsAsync(404, TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<KeyNotFoundException>();
+    }
+
+    [Fact]
+    public async Task UploadAttachmentAsync_DetectsContentTypeAndBoundsFileName()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        SeedProperty(database.Db);
+        database.Db.MaintenanceRequests.Add(
+            new MaintenanceRequest { Id = 38, PropertyId = 1, Title = "Leak" });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+        var longName = new string('a', 240) + ".png";
+
+        var created = await service.UploadAttachmentAsync(
+            38,
+            new MaintenanceAttachmentUploadDto
+            {
+                FileName = $"../{longName}",
+                ContentType = "text/plain",
+                Content = PngBytes()
+            },
+            Actor,
+            TestContext.Current.CancellationToken);
+
+        created.Should().NotBeNull();
+        created!.ContentType.Should().Be("image/png");
+        created.FileName.Should().HaveLength(MaintenanceAttachmentRules.MaxFileNameLength);
+        created.FileName.Should().Be(longName[..MaintenanceAttachmentRules.MaxFileNameLength]);
+    }
+
+    [Fact]
+    public async Task GetAttachmentContentAsync_ReturnsNull_WhenAttachmentMissingOrMismatched()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        SeedProperty(database.Db);
+        database.Db.MaintenanceRequests.AddRange(
+            new MaintenanceRequest { Id = 39, PropertyId = 1, Title = "Leak" },
+            new MaintenanceRequest { Id = 40, PropertyId = 1, Title = "Other leak" });
+        database.Db.MaintenanceAttachments.Add(new MaintenanceAttachment
+        {
+            Id = 7,
+            MaintenanceRequestId = 39,
+            FileName = "photo.jpg",
+            ContentType = "image/jpeg",
+            SizeBytes = JpegBytes().Length,
+            Content = JpegBytes()
+        });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+
+        var missing = await service.GetAttachmentContentAsync(
+            39, 404, TestContext.Current.CancellationToken);
+        var mismatched = await service.GetAttachmentContentAsync(
+            40, 7, TestContext.Current.CancellationToken);
+
+        missing.Should().BeNull();
+        mismatched.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task DeleteAttachmentAsync_ReturnsFalse_WhenAttachmentBelongsToAnotherRequest()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        SeedProperty(database.Db);
+        database.Db.MaintenanceRequests.AddRange(
+            new MaintenanceRequest { Id = 41, PropertyId = 1, Title = "Leak" },
+            new MaintenanceRequest { Id = 42, PropertyId = 1, Title = "Other leak" });
+        database.Db.MaintenanceAttachments.Add(new MaintenanceAttachment
+        {
+            Id = 8,
+            MaintenanceRequestId = 41,
+            FileName = "photo.webp",
+            ContentType = "image/webp",
+            SizeBytes = WebpBytes().Length,
+            Content = WebpBytes()
+        });
+        await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        database.Db.ChangeTracker.Clear();
+        var service = CreateService(database.Db);
+
+        var deleted = await service.DeleteAttachmentAsync(
+            42, 8, Actor, TestContext.Current.CancellationToken);
+
+        deleted.Should().BeFalse();
+        (await database.Db.MaintenanceAttachments
+            .AsNoTracking()
+            .CountAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
     private static byte[] PngBytes(int length = 32)
     {
         var bytes = new byte[length];

@@ -43,7 +43,14 @@ import { Skeleton } from "../components/ui/skeleton";
 import StatCard from "../components/ui/StatCard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import RoleGate from "../features/auth/RoleGate";
-import { formatCurrency, formatWholeCurrency } from "../lib/currency";
+import {
+  formatAxisCurrency,
+  formatCurrency,
+  formatCurrencyIn,
+  formatWholeCurrency,
+  useCurrency,
+  type CurrencyCode,
+} from "../lib/currency";
 import { formatUtcDate } from "../lib/dates";
 import { maintenancePriorityLabel, maintenanceStatusLabel } from "../lib/labels";
 import {
@@ -105,12 +112,6 @@ const dayFormatter = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   timeZone: "UTC",
 });
-
-function formatAxisCurrency(value: number): string {
-  if (Math.abs(value) >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
-  if (Math.abs(value) >= 1_000) return `$${Math.round(value / 1_000)}k`;
-  return `$${Math.round(value)}`;
-}
 
 const occupancyConfig = {
   occupied: {
@@ -229,6 +230,7 @@ function buildActionItems({
   leases,
   maintenance,
   nowMs,
+  currency,
 }: {
   analytics: DashboardAnalytics | undefined;
   monthlySeries: MonthlyRevenuePoint[];
@@ -248,8 +250,10 @@ function buildActionItems({
     createdAtUtc: string;
   }>;
   nowMs: number;
+  currency: CurrencyCode;
 }): ActionItem[] {
   const items: ActionItem[] = [];
+  const formatAmount = (value: number) => formatCurrencyIn(currency, value);
 
   if (analytics) {
     const currentMonth = monthlySeries[monthlySeries.length - 1];
@@ -260,8 +264,8 @@ function buildActionItems({
       items.push({
         key: "payment-current-month",
         category: "payment",
-        title: `Rent still to collect: ${formatCurrency(pending)}`,
-        detail: `${formatCurrency(collected)} collected toward ${formatCurrency(expected)} expected this month`,
+        title: `Rent still to collect: ${formatAmount(pending)}`,
+        detail: `${formatAmount(collected)} collected toward ${formatAmount(expected)} expected this month`,
         to: "/payments",
         badge: "Pending rent",
         tone: "warning",
@@ -286,7 +290,7 @@ function buildActionItems({
       key: `lease-${lease.id}`,
       category: "lease",
       title: `Lease #${lease.id} expires ${days === 0 ? "today" : `in ${days} ${days === 1 ? "day" : "days"}`}`,
-      detail: `Unit #${lease.unitId} · Tenant #${lease.tenantId} · ${formatCurrency(lease.monthlyRent)}/mo · ends ${formatUtcDate(lease.endDateUtc)}`,
+      detail: `Unit #${lease.unitId} · Tenant #${lease.tenantId} · ${formatAmount(lease.monthlyRent)}/mo · ends ${formatUtcDate(lease.endDateUtc)}`,
       to: `/leases?edit=${lease.id}`,
       badge: urgent ? "Expires this week" : "Expiring soon",
       tone: urgent ? "destructive" : "warning",
@@ -356,6 +360,7 @@ function buildTimelineEvents(
 export default function Dashboard() {
   const [timeframe, setTimeframe] = useState<Timeframe>("6M");
   const [renewingLeaseId, setRenewingLeaseId] = useState<number | null>(null);
+  const currency = useCurrency();
   const days = timeframeDays[timeframe];
   const {
     data: summary,
@@ -400,8 +405,9 @@ export default function Dashboard() {
         leases,
         maintenance: maintenanceItems,
         nowMs,
+        currency,
       }),
-    [analytics, monthlySeries, leases, maintenanceItems, nowMs],
+    [analytics, monthlySeries, leases, maintenanceItems, nowMs, currency],
   );
   const visibleActions = actionItems.slice(0, 5);
 
@@ -707,7 +713,7 @@ export default function Dashboard() {
                             tickLine={false}
                             axisLine={false}
                             width={52}
-                            tickFormatter={(value: number) => formatAxisCurrency(value)}
+                            tickFormatter={(value: number) => formatAxisCurrency(value, currency)}
                           />
                           <ChartTooltip
                             cursor={false}
@@ -968,7 +974,7 @@ export default function Dashboard() {
                         tickLine={false}
                         axisLine={false}
                         width={52}
-                        tickFormatter={(value: number) => formatAxisCurrency(value)}
+                        tickFormatter={(value: number) => formatAxisCurrency(value, currency)}
                       />
                       <ChartTooltip
                         content={

@@ -136,7 +136,7 @@ jobs:
         run: |
           npm run build
           csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-          csp+="img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+          csp+="img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; "
           csp+="object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
           cat > dist/_headers <<EOF
           /assets/*

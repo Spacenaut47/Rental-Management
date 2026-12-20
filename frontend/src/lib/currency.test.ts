@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_CURRENCY,
   formatCurrency,
+  formatCurrencyIn,
   formatWholeCurrency,
   getCurrency,
   setCurrency,
@@ -25,6 +26,12 @@ describe("currency", () => {
     expect(getCurrency()).toBe("EUR");
     expect(formatCurrency(10)).toBe("€10.00");
     expect(localStorage.getItem("rm_currency")).toBe("EUR");
+  });
+
+  it("formats an explicit currency without changing the active one", () => {
+    expect(formatCurrencyIn("EUR", 1234.5)).toBe("€1,234.50");
+    expect(formatCurrencyIn("USD", Number.NaN)).toBe("$0.00");
+    expect(getCurrency()).toBe("USD");
   });
 
   it("ignores unsupported currencies", () => {

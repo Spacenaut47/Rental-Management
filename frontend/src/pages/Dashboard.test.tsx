@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, screen, within } from "@testing-library/react";
 import Dashboard from "./Dashboard";
+import { DEFAULT_CURRENCY, formatAxisCurrency, setCurrency } from "../lib/currency";
 import { stubApi } from "../test/apiStub";
 import { authState, renderWithProviders } from "../test/utils";
 
@@ -118,6 +119,9 @@ function stubDashboard(options: StubOptions = {}) {
 }
 
 describe("Dashboard", () => {
+  beforeEach(() => setCurrency(DEFAULT_CURRENCY));
+  afterEach(() => setCurrency(DEFAULT_CURRENCY));
+
   it("renders the welcome message", () => {
     stubDashboard();
     renderWithProviders(<Dashboard />);
@@ -467,6 +471,32 @@ describe("Dashboard", () => {
     expect(screen.getByText("No maintenance requests yet")).toBeInTheDocument();
     expect(screen.getByText("No upcoming lease milestones")).toBeInTheDocument();
     expect(screen.getByText("You're all caught up")).toBeInTheDocument();
+  });
+
+  it("reformats amounts and axis ticks when the currency changes", async () => {
+    stubDashboard();
+    renderWithProviders(<Dashboard />, { auth: authState("Admin") });
+
+    const summaryRegion = screen.getByRole("region", { name: "Workspace summary" });
+    expect(await within(summaryRegion).findByText("$4,500.00")).toBeInTheDocument();
+    const inbox = screen.getByRole("region", { name: "Action needed" });
+    expect(await within(inbox).findByText("Rent still to collect: $700.00")).toBeInTheDocument();
+
+    expect(formatAxisCurrency(500, "USD")).toBe("$500");
+    expect(formatAxisCurrency(5_000, "USD")).toBe("$5k");
+    expect(formatAxisCurrency(1_200_000, "USD")).toBe("$1.2M");
+
+    act(() => setCurrency("EUR"));
+
+    expect(within(summaryRegion).getByText("€4,500.00")).toBeInTheDocument();
+    expect(within(summaryRegion).getByText("of €1,200 expected rent")).toBeInTheDocument();
+    expect(within(inbox).getByText("Rent still to collect: €700.00")).toBeInTheDocument();
+    expect(
+      within(inbox).getByText("€500.00 collected toward €1,200.00 expected this month"),
+    ).toBeInTheDocument();
+    expect(formatAxisCurrency(500, "EUR")).toBe("€500");
+    expect(formatAxisCurrency(5_000, "EUR")).toBe("€5k");
+    expect(formatAxisCurrency(1_200_000, "EUR")).toBe("€1.2M");
   });
 
   it("gates quick actions by role", () => {

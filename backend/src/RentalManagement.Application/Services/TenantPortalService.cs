@@ -182,8 +182,7 @@ public sealed class TenantPortalService : ITenantPortalService
         => _uow.ExecuteInReadTransactionAsync<IReadOnlyList<MaintenanceAttachmentDto>>(async ct =>
         {
             await ResolveOwnedMaintenanceAsync(userId, maintenanceRequestId, ct);
-            var attachments = await _maintenance.GetAttachmentsAsync(maintenanceRequestId, ct);
-            return attachments.Select(MapAttachment).ToList();
+            return await _maintenance.GetAttachmentsAsync(maintenanceRequestId, ct);
         }, cancellationToken);
 
     public Task<MaintenanceAttachmentDto?> UploadMaintenanceAttachmentAsync(
@@ -236,7 +235,7 @@ public sealed class TenantPortalService : ITenantPortalService
         => _uow.ExecuteInReadTransactionAsync<MaintenanceAttachmentContentDto?>(async ct =>
         {
             await ResolveOwnedMaintenanceAsync(userId, maintenanceRequestId, ct);
-            var attachment = await _maintenance.GetAttachmentAsync(
+            var attachment = await _maintenance.GetAttachmentContentAsync(
                 maintenanceRequestId, attachmentId, ct);
             return attachment is null
                 ? null
