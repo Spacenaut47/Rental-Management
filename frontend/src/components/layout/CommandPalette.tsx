@@ -4,6 +4,7 @@ import {
   Building2,
   DoorOpen,
   FileText,
+  Keyboard,
   Monitor,
   Moon,
   Search,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useAppSelector } from "../../app/hooks";
 import { useTheme } from "../../hooks/useTheme";
+import { navigationChordsForRole } from "../../hooks/useKeyboardShortcuts";
 import { navigationFor } from "../../lib/navigation";
 import { useSearchQuery } from "../../services/endpoints/searchApi";
 import Modal from "../ui/Modal";
@@ -39,7 +41,7 @@ function isSafeRelativePath(href: string): boolean {
   return href.startsWith("/") && !href.startsWith("//") && !href.startsWith("/\\");
 }
 
-export default function CommandPalette() {
+export default function CommandPalette({ onShowShortcuts }: { onShowShortcuts?: () => void }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [debouncedTerm, setDebouncedTerm] = useState("");
@@ -62,17 +64,30 @@ export default function CommandPalette() {
   });
 
   const results = useMemo<PaletteItem[]>(() => {
-    const sections = navigationFor(role)
+    const chordHints = new Map(
+      navigationChordsForRole(role).map((chord) => [chord.to, `g ${chord.key}`]),
+    );
+    const sections: PaletteItem[] = navigationFor(role)
       .filter(
         (item) => !term || `${item.label} ${item.to}`.toLowerCase().includes(term.toLowerCase()),
       )
       .map((item) => ({
         key: `nav-${item.to}`,
         label: item.label,
-        hint: item.to,
+        hint: chordHints.get(item.to) ?? item.to,
         to: item.to,
         icon: item.icon,
       }));
+
+    if (onShowShortcuts && (!term || "keyboard shortcuts ?".includes(term.toLowerCase()))) {
+      sections.push({
+        key: "keyboard-shortcuts",
+        label: "Keyboard shortcuts",
+        hint: "?",
+        icon: Keyboard,
+        onSelect: onShowShortcuts,
+      });
+    }
 
     if (!term) return sections;
 
@@ -125,7 +140,7 @@ export default function CommandPalette() {
         })),
       ...themeActions,
     ];
-  }, [canSearchRecords, records, role, setTheme, term]);
+  }, [canSearchRecords, onShowShortcuts, records, role, setTheme, term]);
 
   useEffect(() => {
     const handleKey = (event: globalThis.KeyboardEvent) => {

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using RentalManagement.Application.Dtos.Maintenance;
 using RentalManagement.Application.Persistence;
 using RentalManagement.Domain.Entities;
 
@@ -30,4 +31,55 @@ public sealed class MaintenanceStore : IMaintenanceStore
     public void Add(MaintenanceRequest request) => _db.MaintenanceRequests.Add(request);
 
     public void Remove(MaintenanceRequest request) => _db.MaintenanceRequests.Remove(request);
+
+    public async Task<IReadOnlyList<MaintenanceAttachmentDto>> GetAttachmentsAsync(
+        int maintenanceRequestId,
+        CancellationToken cancellationToken = default)
+        => await _db.MaintenanceAttachments
+            .AsNoTracking()
+            .Where(a => a.MaintenanceRequestId == maintenanceRequestId)
+            .OrderBy(a => a.CreatedAtUtc)
+            .ThenBy(a => a.Id)
+            .Select(a => new MaintenanceAttachmentDto
+            {
+                Id = a.Id,
+                MaintenanceRequestId = a.MaintenanceRequestId,
+                FileName = a.FileName,
+                ContentType = a.ContentType,
+                SizeBytes = a.SizeBytes,
+                UploadedBy = a.UploadedBy,
+                CreatedAtUtc = a.CreatedAtUtc
+            })
+            .ToListAsync(cancellationToken);
+
+    public Task<MaintenanceAttachment?> GetAttachmentContentAsync(
+        int maintenanceRequestId,
+        int attachmentId,
+        CancellationToken cancellationToken = default)
+        => _db.MaintenanceAttachments
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                a => a.Id == attachmentId && a.MaintenanceRequestId == maintenanceRequestId,
+                cancellationToken);
+
+    public Task<MaintenanceAttachment?> GetAttachmentAsync(
+        int maintenanceRequestId,
+        int attachmentId,
+        CancellationToken cancellationToken = default)
+        => _db.MaintenanceAttachments.FirstOrDefaultAsync(
+            a => a.Id == attachmentId && a.MaintenanceRequestId == maintenanceRequestId,
+            cancellationToken);
+
+    public Task<int> CountAttachmentsAsync(
+        int maintenanceRequestId,
+        CancellationToken cancellationToken = default)
+        => _db.MaintenanceAttachments.CountAsync(
+            a => a.MaintenanceRequestId == maintenanceRequestId,
+            cancellationToken);
+
+    public void AddAttachment(MaintenanceAttachment attachment)
+        => _db.MaintenanceAttachments.Add(attachment);
+
+    public void RemoveAttachment(MaintenanceAttachment attachment)
+        => _db.MaintenanceAttachments.Remove(attachment);
 }

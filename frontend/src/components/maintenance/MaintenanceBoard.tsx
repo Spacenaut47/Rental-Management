@@ -540,7 +540,7 @@ export default function MaintenanceBoard({
               </div>
             </dl>
 
-            {canUpdate || onDelete ? (
+            {canUpdate || onDelete || onEdit ? (
               <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
                 {canUpdate ? (
                   <StatusMoveMenu
@@ -551,12 +551,16 @@ export default function MaintenanceBoard({
                     onMove={(target, status) => void moveItem(target, status)}
                   />
                 ) : null}
-                {canUpdate && onEdit ? (
+                {onEdit ? (
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
-                    aria-label={`Edit request ${inspected.id}`}
+                    aria-label={
+                      canUpdate
+                        ? `Edit request ${inspected.id}`
+                        : `View photos for request ${inspected.id}`
+                    }
                     disabled={inspectedMovePending}
                     onClick={() => {
                       if (inspectedMovePending) return;
@@ -565,7 +569,7 @@ export default function MaintenanceBoard({
                       onEdit(target);
                     }}
                   >
-                    Edit request
+                    {canUpdate ? "Edit request" : "Photos"}
                   </Button>
                 ) : null}
                 {onDelete ? (

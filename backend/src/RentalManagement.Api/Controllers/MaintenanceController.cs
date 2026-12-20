@@ -1,5 +1,6 @@
 using RentalManagement.Application.Dtos.Common;
 using RentalManagement.Application.Dtos.Maintenance;
+using RentalManagement.Api.Extensions;
 using RentalManagement.Api.Security;
 using RentalManagement.Application.Contracts;
 using FluentValidation;
@@ -80,6 +81,65 @@ public class MaintenanceController : ControllerBase
     {
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
         var ok = await _service.DeleteAsync(id, actor, cancellationToken);
+        return ok ? NoContent() : NotFound();
+    }
+
+    [HttpGet("{id:int}/attachments")]
+    [ProducesResponseType(typeof(IReadOnlyList<MaintenanceAttachmentDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<MaintenanceAttachmentDto>>> GetAttachments(
+        int id,
+        CancellationToken cancellationToken = default)
+        => Ok(await _service.GetAttachmentsAsync(id, cancellationToken));
+
+    [HttpPost("{id:int}/attachments")]
+    [RequestSizeLimit(8 * 1024 * 1024)]
+    [ProducesResponseType(typeof(MaintenanceAttachmentDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<MaintenanceAttachmentDto>> UploadAttachment(
+        int id,
+        [FromForm] IFormFile file,
+        CancellationToken cancellationToken = default)
+    {
+        if (file is null || file.Length == 0)
+            return BadRequest("A photo file is required.");
+
+        var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        var created = await _service.UploadAttachmentAsync(
+            id, await file.ToMaintenanceAttachmentAsync(cancellationToken), actor, cancellationToken);
+
+        return created is null
+            ? NotFound()
+            : CreatedAtAction(
+                nameof(GetAttachment),
+                new { id, attachmentId = created.Id },
+                created);
+    }
+
+    [HttpGet("{id:int}/attachments/{attachmentId:int}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetAttachment(
+        int id,
+        int attachmentId,
+        CancellationToken cancellationToken = default)
+    {
+        var attachment = await _service.GetAttachmentContentAsync(
+            id, attachmentId, cancellationToken);
+        return attachment is null
+            ? NotFound()
+            : File(attachment.Content, attachment.ContentType, attachment.FileName);
+    }
+
+    [HttpDelete("{id:int}/attachments/{attachmentId:int}")]
+    [Authorize(Policy = Policies.StaffAndUp)]
+    public async Task<IActionResult> DeleteAttachment(
+        int id,
+        int attachmentId,
+        CancellationToken cancellationToken = default)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        var ok = await _service.DeleteAttachmentAsync(id, attachmentId, actor, cancellationToken);
         return ok ? NoContent() : NotFound();
     }
 }

@@ -78,6 +78,16 @@ export type TenantMaintenanceCreate = {
   description?: string;
 };
 
+export interface TenantMaintenanceAttachment {
+  id: number;
+  maintenanceRequestId: number;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedBy?: string | null;
+  createdAtUtc: string;
+}
+
 export const tenantPortalApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getTenantProfile: build.query<TenantProfile, void>({
@@ -120,6 +130,34 @@ export const tenantPortalApi = baseApi.injectEndpoints({
         { type: "Audit", id: "LIST" },
       ],
     }),
+    listTenantMaintenanceAttachments: build.query<TenantMaintenanceAttachment[], number>({
+      query: (id) => ({ url: `/tenant-portal/maintenance/${id}/attachments` }),
+      providesTags: (_r, _e, id) => [{ type: "Maintenance", id: `PORTAL-ATTACHMENTS-${id}` }],
+    }),
+    uploadTenantMaintenanceAttachment: build.mutation<
+      TenantMaintenanceAttachment,
+      { id: number; file: File }
+    >({
+      query: ({ id, file }) => {
+        const body = new FormData();
+        body.append("file", file);
+        return { url: `/tenant-portal/maintenance/${id}/attachments`, method: "POST", body };
+      },
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: "Maintenance", id: `PORTAL-ATTACHMENTS-${id}` },
+        { type: "Audit", id: "LIST" },
+      ],
+    }),
+    deleteTenantMaintenanceAttachment: build.mutation<void, { id: number; attachmentId: number }>({
+      query: ({ id, attachmentId }) => ({
+        url: `/tenant-portal/maintenance/${id}/attachments/${attachmentId}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: "Maintenance", id: `PORTAL-ATTACHMENTS-${id}` },
+        { type: "Audit", id: "LIST" },
+      ],
+    }),
     getTenantAgreements: build.query<
       PagedResult<LeaseAgreement>,
       (ListParams & { status?: string }) | void
@@ -156,6 +194,9 @@ export const {
   useGetTenantRentSummaryQuery,
   useGetTenantMaintenanceQuery,
   useCreateTenantMaintenanceMutation,
+  useListTenantMaintenanceAttachmentsQuery,
+  useUploadTenantMaintenanceAttachmentMutation,
+  useDeleteTenantMaintenanceAttachmentMutation,
   useGetTenantAgreementsQuery,
   useSignTenantAgreementMutation,
 } = tenantPortalApi;

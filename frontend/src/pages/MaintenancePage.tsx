@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { LayoutGrid, List as ListIcon } from "lucide-react";
 import {
   useListMaintenanceQuery,
@@ -6,6 +6,9 @@ import {
   useCreateMaintenanceMutation,
   useUpdateMaintenanceMutation,
   useDeleteMaintenanceMutation,
+  useListMaintenanceAttachmentsQuery,
+  useUploadMaintenanceAttachmentMutation,
+  useDeleteMaintenanceAttachmentMutation,
 } from "../services/endpoints/maintenanceApi";
 import type {
   MaintenanceCreate,
@@ -23,6 +26,7 @@ import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
 import FilterBar, { FilterSelect, type ActiveFilterChip } from "../components/ui/FilterBar";
 import FormSheet from "../components/ui/FormSheet";
 import MaintenanceBoard from "../components/maintenance/MaintenanceBoard";
+import MaintenanceAttachments from "../components/maintenance/MaintenanceAttachments";
 import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
@@ -38,6 +42,7 @@ import {
 } from "../lib/labels";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 import useDownloadCsv from "../hooks/useDownloadCsv";
+import useAuthHttp from "../hooks/useAuthHttp";
 import { useEditParam } from "../hooks/useEditParam";
 import { useDeepLinkEditor } from "../hooks/useDeepLinkEditor";
 import useListState from "../hooks/useListState";
@@ -200,6 +205,9 @@ export default function MaintenancePage() {
   const canUpdate = useAppSelector((state) =>
     ["Admin", "Manager"].includes(state.auth.user?.role ?? ""),
   );
+  const canManageAttachments = useAppSelector((state) =>
+    ["Admin", "Manager", "Staff"].includes(state.auth.user?.role ?? ""),
+  );
   const {
     page,
     search,
@@ -224,7 +232,7 @@ export default function MaintenancePage() {
   const { data: unitsData } = useListUnitsQuery({ pageSize: 200 });
   const { editId, clearEditParam } = useEditParam();
   const { data: deepLinkItem } = useGetMaintenanceQuery(editId ?? 0, {
-    skip: editId === null || !canUpdate,
+    skip: editId === null || !canManageAttachments,
   });
   const [createItem, { isLoading: creating }] = useCreateMaintenanceMutation();
   const [updateItem, { isLoading: updating }] = useUpdateMaintenanceMutation();
@@ -232,6 +240,31 @@ export default function MaintenancePage() {
   const { dismiss, isDismissed } = useDismissedIds();
   const { selected, toggle, selectAll, clear } = useSelection(JSON.stringify(listParams));
   const downloadCsv = useDownloadCsv();
+  const http = useAuthHttp();
+
+  const editingItem = editing !== null && editing !== "new" ? editing : null;
+  const { currentData: attachmentsData, isError: attachmentsError } =
+    useListMaintenanceAttachmentsQuery(editingItem?.id ?? 0, {
+      skip: editingItem === null,
+    });
+  const attachments = attachmentsData ?? [];
+  const attachmentsPending =
+    editingItem !== null && attachmentsData === undefined && !attachmentsError;
+  const [uploadAttachment, { isLoading: uploadingAttachment }] =
+    useUploadMaintenanceAttachmentMutation();
+  const [deleteAttachment] = useDeleteMaintenanceAttachmentMutation();
+
+  const loadAttachmentPreview = useCallback(
+    async (attachmentId: number) => {
+      if (!editingItem) throw new Error("No maintenance request selected.");
+      const response = await http<Blob>({
+        url: `/maintenance/${editingItem.id}/attachments/${attachmentId}`,
+        responseType: "blob",
+      });
+      return response.data;
+    },
+    [editingItem, http],
+  );
 
   const properties = propsData?.items ?? [];
   const units = unitsData?.items ?? [];
@@ -258,7 +291,7 @@ export default function MaintenancePage() {
   };
 
   const openEdit = (item: MaintenanceItem) => {
-    if (!canUpdate) return;
+    if (!canManageAttachments) return;
     setForm({
       propertyId: item.propertyId,
       unitId: item.unitId ?? undefined,
@@ -281,6 +314,7 @@ export default function MaintenancePage() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (editingItem && !canUpdate) return;
     setError("");
     try {
       if (editing === "new") {
@@ -454,6 +488,7 @@ export default function MaintenancePage() {
 
   const allSelected = items.length > 0 && items.every((item) => selected.has(item.id));
   const showBulkBar = canUpdate || canDelete;
+  const showActions = showBulkBar || canManageAttachments;
   const pendingCount =
     pendingDelete?.kind === "bulk" ? pendingDelete.ids.length : pendingDelete ? 1 : 0;
   const pendingLabel = pendingCount === 1 ? "maintenance request" : "maintenance requests";
@@ -504,7 +539,7 @@ export default function MaintenancePage() {
       cell: (item) =>
         item.createdAtUtc ? new Date(item.createdAtUtc).toLocaleString() : "unknown date",
     },
-    ...(showBulkBar
+    ...(showActions
       ? [
           {
             id: "actions",
@@ -521,6 +556,16 @@ export default function MaintenancePage() {
                     onClick={() => openEdit(item)}
                   >
                     Edit
+                  </Button>
+                ) : canManageAttachments ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`View photos for request ${item.id}`}
+                    onClick={() => openEdit(item)}
+                  >
+                    Photos
                   </Button>
                 ) : null}
                 <RoleGate allow={["Admin", "Manager"]}>
@@ -734,21 +779,79 @@ export default function MaintenancePage() {
         onCancel={() => setPendingDelete(null)}
       />
 
-      <RoleGate allow={editing === "new" ? ["Admin", "Manager", "Staff"] : ["Admin", "Manager"]}>
+      <RoleGate allow={["Admin", "Manager", "Staff"]}>
         <FormSheet
           open={editing !== null}
-          title={editing === "new" ? "Create maintenance request" : "Edit maintenance request"}
-          description="Maintenance request details"
+          title={
+            editing === "new"
+              ? "Create maintenance request"
+              : canUpdate
+                ? "Edit maintenance request"
+                : "Maintenance request photos"
+          }
+          description={
+            editing === "new" || canUpdate
+              ? "Maintenance request details"
+              : "View and manage photos attached to this request."
+          }
           onClose={closeEditor}
         >
           <form onSubmit={submit}>
-            <MaintenanceFields
-              form={form}
-              setForm={setForm}
-              properties={properties}
-              units={units}
-              editing={editing !== "new"}
-            />
+            {editing === "new" || canUpdate ? (
+              <MaintenanceFields
+                form={form}
+                setForm={setForm}
+                properties={properties}
+                units={units}
+                editing={editing !== "new"}
+              />
+            ) : editingItem ? (
+              <div className="space-y-3 text-sm">
+                <div>
+                  <p className="text-xs text-muted">Request</p>
+                  <p className="font-medium text-ink">
+                    #{editingItem.id} — {editingItem.title || "(no title)"}
+                  </p>
+                </div>
+                <dl className="grid grid-cols-2 gap-3">
+                  <div>
+                    <dt className="text-xs text-muted">Priority</dt>
+                    <dd className="text-ink">{maintenancePriorityLabel(editingItem.priority)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">Status</dt>
+                    <dd className="text-ink">{maintenanceStatusLabel(editingItem.status)}</dd>
+                  </div>
+                </dl>
+                {editingItem.description ? (
+                  <div>
+                    <p className="text-xs text-muted">Description</p>
+                    <p className="whitespace-pre-wrap text-ink">{editingItem.description}</p>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {editingItem ? (
+              <div className="mt-4 border-t border-line pt-4">
+                <MaintenanceAttachments
+                  attachments={attachments}
+                  loadPreview={loadAttachmentPreview}
+                  onUpload={(file) => uploadAttachment({ id: editingItem.id, file }).unwrap()}
+                  onDelete={
+                    canManageAttachments
+                      ? (attachmentId) =>
+                          deleteAttachment({
+                            id: editingItem.id,
+                            attachmentId,
+                          }).unwrap()
+                      : undefined
+                  }
+                  isLoading={attachmentsPending}
+                  isError={attachmentsError}
+                  uploading={uploadingAttachment}
+                />
+              </div>
+            ) : null}
             {error && (
               <p role="alert" className="mt-3 text-sm text-danger">
                 {error}
@@ -756,21 +859,23 @@ export default function MaintenancePage() {
             )}
             <div className="form-actions">
               <Button variant="secondary" type="button" onClick={closeEditor}>
-                Cancel
+                {editingItem && !canUpdate ? "Close" : "Cancel"}
               </Button>
-              <Button
-                type="submit"
-                disabled={creating || updating}
-                aria-label={
-                  editing === "new" ? "Create maintenance request" : "Save maintenance request"
-                }
-              >
-                {creating || updating
-                  ? "Saving..."
-                  : editing === "new"
-                    ? "Create Request"
-                    : "Save Changes"}
-              </Button>
+              {editing === "new" || canUpdate ? (
+                <Button
+                  type="submit"
+                  disabled={creating || updating}
+                  aria-label={
+                    editing === "new" ? "Create maintenance request" : "Save maintenance request"
+                  }
+                >
+                  {creating || updating
+                    ? "Saving..."
+                    : editing === "new"
+                      ? "Create Request"
+                      : "Save Changes"}
+                </Button>
+              ) : null}
             </div>
           </form>
         </FormSheet>

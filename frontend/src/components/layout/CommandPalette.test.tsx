@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { screen, within } from "@testing-library/react";
 import { useLocation } from "react-router-dom";
 import { stubApi } from "../../test/apiStub";
 import { authState, renderWithProviders } from "../../test/utils";
@@ -75,6 +75,37 @@ describe("CommandPalette", () => {
     await user.type(screen.getByRole("combobox", { name: "Search commands" }), "audit");
 
     expect(screen.queryByRole("option", { name: /Audit/ })).not.toBeInTheDocument();
+  });
+
+  it("shows navigation chord hints to staff but not to tenants", async () => {
+    const { user, unmount } = renderWithProviders(<CommandPalette />, {
+      auth: authState("Admin"),
+    });
+
+    await user.click(screen.getByRole("button", { name: /Open command palette/ }));
+    const dashboard = screen.getByRole("option", { name: /Dashboard/ });
+    expect(within(dashboard).getByText("g d")).toBeInTheDocument();
+    unmount();
+
+    const tenant = renderWithProviders(<CommandPalette />, { auth: authState("Tenant") });
+    await tenant.user.click(screen.getByRole("button", { name: /Open command palette/ }));
+    const portal = screen.getByRole("option", { name: /My portal/ });
+    expect(within(portal).queryByText(/^g /)).not.toBeInTheDocument();
+    expect(within(portal).getByText("/tenant")).toBeInTheDocument();
+  });
+
+  it("invokes the keyboard shortcuts callback from the palette", async () => {
+    const onShowShortcuts = vi.fn();
+    const { user } = renderWithProviders(<CommandPalette onShowShortcuts={onShowShortcuts} />, {
+      auth: authState("Admin"),
+    });
+
+    await user.click(screen.getByRole("button", { name: /Open command palette/ }));
+    await user.type(screen.getByRole("combobox", { name: "Search commands" }), "keyboard");
+    await user.click(screen.getByRole("option", { name: /Keyboard shortcuts/ }));
+
+    expect(onShowShortcuts).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("ignores unsafe external hrefs returned by search", async () => {

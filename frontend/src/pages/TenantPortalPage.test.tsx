@@ -1,8 +1,15 @@
+/// <reference types="node" />
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { File as NodeFile } from "node:buffer";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import TenantPortalPage from "./TenantPortalPage";
 import { stubApi } from "../test/apiStub";
 import { authState, renderWithProviders } from "../test/utils";
+
+const pngPhoto = (name = "photo.png") =>
+  new NodeFile([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], name, {
+    type: "image/png",
+  }) as unknown as File;
 
 const profile = {
   tenantId: 3,
@@ -423,5 +430,158 @@ describe("TenantPortalPage", () => {
 
     expect(await within(dialog).findByText("Test Tenant")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Print Receipt" })).toBeEnabled();
+  });
+
+  it("clears pending photos and photo errors when the maintenance sheet is closed or submitted", async () => {
+    const fetchMock = stubPortal();
+    const baseImpl = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const request = input as Request;
+      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const path = new URL(raw, "http://localhost").pathname;
+      const method = request.method ?? "GET";
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        });
+
+      if (path === "/api/tenant-portal/maintenance" && method === "POST") {
+        return json({ ...maintenance, id: 42, title: "Broken heater" }, 201);
+      }
+      if (path === "/api/tenant-portal/maintenance/42/attachments" && method === "POST") {
+        return json(
+          {
+            id: 1,
+            maintenanceRequestId: 42,
+            fileName: "photo.png",
+            contentType: "image/png",
+            sizeBytes: 4,
+            uploadedBy: "testtenant",
+            createdAtUtc: "2026-03-11T00:00:00Z",
+          },
+          201,
+        );
+      }
+      return baseImpl(input);
+    });
+
+    const { user } = renderPage();
+    await screen.findByText("Test Tenant");
+    await user.click(screen.getByRole("button", { name: "New request" }));
+    const sheet = await screen.findByRole("dialog", { name: "Report a maintenance issue" });
+    await waitFor(() => expect(within(sheet).getByLabelText("Unit")).toHaveValue("11"));
+
+    fireEvent.change(within(sheet).getByLabelText("Photos (optional)"), {
+      target: { files: [new File(["bad"], "notes.txt", { type: "text/plain" })] },
+    });
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent(
+      "Choose JPEG, PNG, or WebP images.",
+    );
+
+    const photo = pngPhoto();
+    fireEvent.change(within(sheet).getByLabelText("Photos (optional)"), {
+      target: { files: [photo] },
+    });
+    expect(within(sheet).getByText("photo.png")).toBeInTheDocument();
+    expect(within(sheet).queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.change(within(sheet).getByLabelText("Photos (optional)"), {
+      target: { files: [new File(["bad"], "again.txt", { type: "text/plain" })] },
+    });
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent(
+      "Choose JPEG, PNG, or WebP images.",
+    );
+
+    await user.click(within(sheet).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "New request" }));
+    const reopened = await screen.findByRole("dialog", { name: "Report a maintenance issue" });
+    expect(within(reopened).queryByText("photo.png")).not.toBeInTheDocument();
+    expect(within(reopened).queryByRole("alert")).not.toBeInTheDocument();
+
+    await user.type(within(reopened).getByLabelText("Title"), "Broken heater");
+    fireEvent.change(within(reopened).getByLabelText("Photos (optional)"), {
+      target: { files: [photo] },
+    });
+    expect(within(reopened).getByText("photo.png")).toBeInTheDocument();
+    await user.click(within(reopened).getByRole("button", { name: "Submit request" }));
+
+    expect(await screen.findByText("Maintenance request submitted.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const calls = fetchMock.mock.calls.map(([input]) => {
+      const request = input as Request;
+      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return `${request.method ?? "GET"} ${new URL(raw, "http://localhost").pathname}`;
+    });
+    expect(calls).toContain("POST /api/tenant-portal/maintenance");
+    expect(calls).toContain("POST /api/tenant-portal/maintenance/42/attachments");
+
+    await user.click(screen.getByRole("button", { name: "New request" }));
+    const afterSubmit = await screen.findByRole("dialog", { name: "Report a maintenance issue" });
+    expect(within(afterSubmit).queryByText("photo.png")).not.toBeInTheDocument();
+    expect(within(afterSubmit).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("disables photo selection and removal while the maintenance request is submitting", async () => {
+    let resolveCreate: ((response: Response) => void) | undefined;
+    const fetchMock = stubPortal();
+    const baseImpl = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const request = input as Request;
+      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const path = new URL(raw, "http://localhost").pathname;
+      const method = request.method ?? "GET";
+
+      if (path === "/api/tenant-portal/maintenance" && method === "POST") {
+        return new Promise<Response>((resolve) => {
+          resolveCreate = resolve;
+        });
+      }
+      if (path === "/api/tenant-portal/maintenance/42/attachments" && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            id: 1,
+            maintenanceRequestId: 42,
+            fileName: "photo.png",
+            contentType: "image/png",
+            sizeBytes: 4,
+            uploadedBy: "testtenant",
+            createdAtUtc: "2026-03-11T00:00:00Z",
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return baseImpl(input);
+    });
+
+    const { user } = renderPage();
+    await screen.findByText("Test Tenant");
+    await user.click(screen.getByRole("button", { name: "New request" }));
+    const sheet = await screen.findByRole("dialog", { name: "Report a maintenance issue" });
+    await waitFor(() => expect(within(sheet).getByLabelText("Unit")).toHaveValue("11"));
+    await user.type(within(sheet).getByLabelText("Title"), "Broken heater");
+
+    const photoInput = within(sheet).getByLabelText("Photos (optional)");
+    fireEvent.change(photoInput, { target: { files: [pngPhoto()] } });
+    expect(photoInput).toBeEnabled();
+    const remove = within(sheet).getByRole("button", { name: "Remove photo.png" });
+    expect(remove).toBeEnabled();
+
+    await user.click(within(sheet).getByRole("button", { name: "Submit request" }));
+    expect(await within(sheet).findByRole("button", { name: "Submitting..." })).toBeDisabled();
+    expect(photoInput).toBeDisabled();
+    expect(remove).toBeDisabled();
+    expect(resolveCreate).toBeDefined();
+
+    resolveCreate?.(
+      new Response(JSON.stringify({ ...maintenance, id: 42, title: "Broken heater" }), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    expect(await screen.findByText("Maintenance request submitted.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });

@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using RentalManagement.Application.Dtos.Common;
 using RentalManagement.Application.Dtos.Documents;
+using RentalManagement.Application.Dtos.Maintenance;
 using RentalManagement.Application.Dtos.TenantPortal;
+using RentalManagement.Api.Extensions;
 using RentalManagement.Api.Security;
 using RentalManagement.Application.Contracts;
 using FluentValidation;
@@ -170,6 +172,71 @@ public class TenantPortalController : ControllerBase
 
         var signed = await _agreements.SignByTenantAsync(userId, id, dto, cancellationToken);
         return signed is null ? NotFound() : Ok(signed);
+    }
+
+    [HttpGet("maintenance/{id:int}/attachments")]
+    [ProducesResponseType(typeof(IReadOnlyList<MaintenanceAttachmentDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<MaintenanceAttachmentDto>>> GetMaintenanceAttachments(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        return Ok(await _service.GetMaintenanceAttachmentsAsync(userId, id, cancellationToken));
+    }
+
+    [HttpPost("maintenance/{id:int}/attachments")]
+    [RequestSizeLimit(8 * 1024 * 1024)]
+    [ProducesResponseType(typeof(MaintenanceAttachmentDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<MaintenanceAttachmentDto>> UploadMaintenanceAttachment(
+        int id,
+        [FromForm] IFormFile file,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        if (file is null || file.Length == 0) return BadRequest("A photo file is required.");
+
+        var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        var created = await _service.UploadMaintenanceAttachmentAsync(
+            userId, id, await file.ToMaintenanceAttachmentAsync(cancellationToken), actor, cancellationToken);
+
+        return created is null
+            ? NotFound()
+            : CreatedAtAction(
+                nameof(GetMaintenanceAttachment),
+                new { id, attachmentId = created.Id },
+                created);
+    }
+
+    [HttpGet("maintenance/{id:int}/attachments/{attachmentId:int}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetMaintenanceAttachment(
+        int id,
+        int attachmentId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+
+        var attachment = await _service.GetMaintenanceAttachmentContentAsync(
+            userId, id, attachmentId, cancellationToken);
+        return attachment is null
+            ? NotFound()
+            : File(attachment.Content, attachment.ContentType, attachment.FileName);
+    }
+
+    [HttpDelete("maintenance/{id:int}/attachments/{attachmentId:int}")]
+    public async Task<IActionResult> DeleteMaintenanceAttachment(
+        int id,
+        int attachmentId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+
+        var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        var ok = await _service.DeleteMaintenanceAttachmentAsync(
+            userId, id, attachmentId, actor, cancellationToken);
+        return ok ? NoContent() : NotFound();
     }
 
     private bool TryGetUserId(out int userId)

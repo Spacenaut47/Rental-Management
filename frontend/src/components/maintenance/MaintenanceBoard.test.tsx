@@ -277,6 +277,23 @@ describe("MaintenanceBoard", () => {
     expect(dataTransfer.setData).not.toHaveBeenCalled();
   });
 
+  it("shows a Photos action to staff who cannot edit requests", async () => {
+    const onEdit = vi.fn();
+    const { user } = renderWithProviders(
+      <MaintenanceBoard {...boardProps({ canUpdate: false, onEdit })} />,
+      { auth: authState("Staff") },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Inspect request 1: Leaking tap" }));
+    const sheet = await screen.findByRole("dialog", { name: /Request #1 . Leaking tap/ });
+    const photos = within(sheet).getByRole("button", { name: "View photos for request 1" });
+    expect(photos).toHaveTextContent("Photos");
+    expect(within(sheet).queryByRole("button", { name: /Edit request/ })).not.toBeInTheDocument();
+
+    await user.click(photos);
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+  });
+
   it("does not resurrect a cleared override when a later edit restores the old status", async () => {
     const onStatusChange = vi.fn().mockResolvedValue(undefined);
     let setCurrent!: Dispatch<SetStateAction<MaintenanceItem[]>>;

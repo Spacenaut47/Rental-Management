@@ -1,9 +1,21 @@
-import { describe, expect, it } from "vitest";
-import { screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import Navbar from "./Navbar";
+import {
+  getKeyboardShortcutsEnabled,
+  setKeyboardShortcutsEnabled,
+} from "../../hooks/useKeyboardShortcuts";
 import { authState, renderWithProviders } from "../../test/utils";
 
 describe("Navbar", () => {
+  beforeEach(() => {
+    setKeyboardShortcutsEnabled(true);
+  });
+
+  afterEach(() => {
+    setKeyboardShortcutsEnabled(true);
+  });
+
   it("shows login and registration links when signed out", () => {
     renderWithProviders(<Navbar />, { auth: { token: null, user: null } });
 
@@ -71,5 +83,56 @@ describe("Navbar", () => {
 
     await user.click(screen.getByRole("link", { name: "Units" }));
     expect(screen.queryByRole("dialog", { name: "Navigation" })).not.toBeInTheDocument();
+  });
+
+  it("ignores keyboard shortcuts when signed out", () => {
+    renderWithProviders(<Navbar />, { auth: { token: null, user: null } });
+
+    fireEvent.keyDown(window, { key: "?" });
+
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
+  });
+
+  it("opens the shortcuts dialog for staff, disables shortcuts from it, and restores focus", async () => {
+    const { user } = renderWithProviders(
+      <>
+        <button type="button">Trigger</button>
+        <Navbar />
+      </>,
+      { auth: authState("Admin") },
+    );
+    const trigger = screen.getByRole("button", { name: "Trigger" });
+    trigger.focus();
+
+    fireEvent.keyDown(window, { key: "?" });
+
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(within(dialog).getByText("Go to Properties")).toBeInTheDocument();
+    const checkbox = within(dialog).getByRole("checkbox", {
+      name: "Enable ? and g shortcuts",
+    });
+    expect(checkbox).toBeChecked();
+
+    await user.click(checkbox);
+    expect(getKeyboardShortcutsEnabled()).toBe(false);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(trigger).toHaveFocus());
+
+    fireEvent.keyDown(window, { key: "?" });
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
+  });
+
+  it("shows only static shortcuts to tenants", async () => {
+    renderWithProviders(<Navbar />, { auth: authState("Tenant") });
+
+    fireEvent.keyDown(window, { key: "?" });
+
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(within(dialog).getByText("Open keyboard shortcuts")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/^Go to /)).not.toBeInTheDocument();
   });
 });

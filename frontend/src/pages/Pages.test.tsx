@@ -1,6 +1,8 @@
+/// <reference types="node" />
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { File as NodeFile } from "node:buffer";
 import userEvent from "@testing-library/user-event";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useLocation } from "react-router-dom";
 import { paged, stubApi } from "../test/apiStub";
 import { authState, renderWithProviders } from "../test/utils";
@@ -47,6 +49,11 @@ function stubObjectUrls() {
 function requestUrl(input: RequestInfo | URL) {
   return typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 }
+
+const pngPhoto = (name = "photo.png") =>
+  new NodeFile([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], name, {
+    type: "image/png",
+  }) as unknown as File;
 
 const property = {
   id: 1,
@@ -560,6 +567,179 @@ describe("admin pages", () => {
     await user.click(screen.getByRole("radio", { name: "List" }));
     const table = await screen.findByRole("table", { name: "Maintenance requests" });
     expect(within(table).getAllByText("Resolved").length).toBeGreaterThan(0);
+  });
+
+  it("lets Staff open a read-only photos sheet and manage attachments", async () => {
+    stubObjectUrls();
+    let attachmentList = [
+      {
+        id: 3,
+        maintenanceRequestId: 1,
+        fileName: "leak.png",
+        contentType: "image/png",
+        sizeBytes: 2048,
+        uploadedBy: "admin",
+        createdAtUtc: "2026-03-01T00:00:00Z",
+      },
+    ];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const request = input as Request;
+      const path = new URL(requestUrl(input), "http://localhost").pathname;
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        });
+      const blob = () =>
+        new Response(new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" }), {
+          status: 200,
+          headers: { "Content-Type": "image/png" },
+        });
+
+      if (path === "/api/maintenance/1/attachments" && request.method === "POST") {
+        const created = {
+          id: 4,
+          maintenanceRequestId: 1,
+          fileName: "new.png",
+          contentType: "image/png",
+          sizeBytes: 4,
+          uploadedBy: "staff",
+          createdAtUtc: "2026-03-02T00:00:00Z",
+        };
+        attachmentList = [...attachmentList, created];
+        return json(created, 201);
+      }
+      if (path === "/api/maintenance/1/attachments/3" && request.method === "DELETE") {
+        attachmentList = attachmentList.filter((item) => item.id !== 3);
+        return new Response(null, { status: 204 });
+      }
+      if (path.startsWith("/api/maintenance/1/attachments/") && request.method === "GET") {
+        return blob();
+      }
+      if (path === "/api/maintenance/1/attachments" && request.method === "GET") {
+        return json(attachmentList);
+      }
+      if (path.startsWith("/api/maintenance")) return json(paged([maintenance]));
+      if (path.startsWith("/api/properties")) return json(paged([property]));
+      if (path.startsWith("/api/units")) return json(paged([unit]));
+      return json({ message: "Not found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { user } = renderWithProviders(<MaintenancePage />, { auth: authState("Staff") });
+
+    const photosButton = await screen.findByRole("button", {
+      name: "View photos for request 1",
+    });
+    expect(screen.queryByRole("button", { name: "Edit request 1" })).not.toBeInTheDocument();
+    await user.click(photosButton);
+
+    const dialog = await screen.findByRole("dialog", { name: "Maintenance request photos" });
+    expect(
+      within(dialog).getByText("View and manage photos attached to this request."),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Title")).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Save maintenance request" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog)
+        .getAllByRole("button", { name: "Close" })
+        .some((button) => button.textContent === "Close"),
+    ).toBe(true);
+    expect(await within(dialog).findByText("leak.png")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "View photo leak.png" })).toBeEnabled(),
+    );
+
+    fireEvent.change(within(dialog).getByLabelText("choose a file"), {
+      target: { files: [pngPhoto("new.png")] },
+    });
+    expect(await within(dialog).findByText("new.png")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Delete photo leak.png" }));
+    await waitFor(() =>
+      expect(
+        within(dialog).queryByRole("button", { name: "View photo leak.png" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(within(dialog).getByText("new.png")).toBeInTheDocument();
+  });
+
+  it("shows a loading state instead of the previous request's photos while switching requests", async () => {
+    stubObjectUrls();
+    let resolveSecond: ((response: Response) => void) | undefined;
+    const firstAttachment = {
+      id: 3,
+      maintenanceRequestId: 1,
+      fileName: "first.png",
+      contentType: "image/png",
+      sizeBytes: 2048,
+      uploadedBy: "admin",
+      createdAtUtc: "2026-03-01T00:00:00Z",
+    };
+    const secondAttachment = {
+      id: 4,
+      maintenanceRequestId: 2,
+      fileName: "second.png",
+      contentType: "image/png",
+      sizeBytes: 2048,
+      uploadedBy: "admin",
+      createdAtUtc: "2026-03-02T00:00:00Z",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const request = input as Request;
+      const path = new URL(requestUrl(input), "http://localhost").pathname;
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        });
+
+      if (path === "/api/maintenance/1/attachments") return json([firstAttachment]);
+      if (path === "/api/maintenance/2/attachments") {
+        return new Promise<Response>((resolve) => {
+          resolveSecond = resolve;
+        });
+      }
+      if (path.includes("/attachments/") && request.method === "GET") {
+        return new Response(
+          new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" }),
+          { status: 200, headers: { "Content-Type": "image/png" } },
+        );
+      }
+      if (path.startsWith("/api/maintenance")) {
+        return json(paged([maintenance, { ...maintenance, id: 2, title: "Broken heater" }]));
+      }
+      if (path.startsWith("/api/properties")) return json(paged([property]));
+      if (path.startsWith("/api/units")) return json(paged([unit]));
+      return json({ message: "Not found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { user } = renderWithProviders(<MaintenancePage />, { auth: authState("Admin") });
+
+    expect(await screen.findByRole("button", { name: "Edit request 1" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Edit request 1" }));
+    const firstDialog = await screen.findByRole("dialog", { name: "Edit maintenance request" });
+    expect(await within(firstDialog).findByText("first.png")).toBeInTheDocument();
+    await user.click(within(firstDialog).getByRole("button", { name: "Cancel" }));
+    await dialogClosed();
+
+    await user.click(screen.getByRole("button", { name: "Edit request 2" }));
+    const secondDialog = await screen.findByRole("dialog", { name: "Edit maintenance request" });
+    expect(within(secondDialog).getByText("Loading photos…")).toBeInTheDocument();
+    expect(within(secondDialog).queryByText("first.png")).not.toBeInTheDocument();
+
+    expect(resolveSecond).toBeDefined();
+    resolveSecond?.(
+      new Response(JSON.stringify([secondAttachment]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    expect(await within(secondDialog).findByText("second.png")).toBeInTheDocument();
+    expect(within(secondDialog).queryByText("first.png")).not.toBeInTheDocument();
   });
 
   it("filters audit entries", async () => {
