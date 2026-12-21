@@ -499,21 +499,29 @@ export default function MaintenancePage() {
       header: "Request",
       sortable: true,
       sortKey: "title",
-      cell: (item) => (
-        <div className="min-w-0">
-          <p className="font-medium text-ink">
-            #{item.id} — {item.title || "(no title)"}
-          </p>
-          <p className="text-xs text-muted">
-            {item.propertyName ?? `Property #${item.propertyId}`}
-            {item.unitNumber
-              ? ` • Unit ${item.unitNumber}`
-              : item.unitId
-                ? ` • Unit #${item.unitId}`
-                : ""}
-          </p>
-        </div>
-      ),
+      cell: (item) => {
+        const propertyName =
+          properties.find((p) => p.id === item.propertyId)?.name ??
+          item.propertyName ??
+          `Property #${item.propertyId}`;
+        const unitNumber =
+          (item.unitId ? units.find((u) => u.id === item.unitId)?.unitNumber : undefined) ??
+          item.unitNumber;
+        return (
+          <div className="min-w-0">
+            <p className="font-medium text-ink">
+              {item.code ? (
+                <span className="mr-1.5 font-mono text-xs text-muted">{item.code}</span>
+              ) : null}
+              #{item.id} — {item.title || "(no title)"}
+            </p>
+            <p className="text-xs text-muted">
+              {propertyName}
+              {unitNumber ? ` • Unit ${unitNumber}` : item.unitId ? ` • Unit #${item.unitId}` : ""}
+            </p>
+          </div>
+        );
+      },
     },
     {
       id: "priority",

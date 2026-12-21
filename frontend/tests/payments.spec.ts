@@ -57,9 +57,7 @@ test.describe("Payments", () => {
     await page.getByRole("button", { name: `Delete payment ${payment.id}` }).click();
     await page.getByRole("button", { name: "Confirm delete" }).click();
 
-    await expect(page.locator("main tbody tr", { hasText: `Payment #${payment.id}` })).toHaveCount(
-      0,
-    );
+    await expect(page.locator("main tbody tr", { hasText: payment.code })).toHaveCount(0);
     await expect(page.getByText("Total paid: $0.00")).toBeVisible();
   });
 
@@ -83,10 +81,10 @@ test.describe("Payments", () => {
     ).toBeVisible();
     await expect(page.getByText("Total paid: $111.00")).toBeVisible();
     const firstRow = page.locator("main tbody tr", {
-      hasText: `Payment #${firstPayment.id}`,
+      hasText: firstPayment.code,
     });
     const secondRow = page.locator("main tbody tr", {
-      hasText: `Payment #${secondPayment.id}`,
+      hasText: secondPayment.code,
     });
     await expect(firstRow).toBeVisible();
     await expect(secondRow).toHaveCount(0);

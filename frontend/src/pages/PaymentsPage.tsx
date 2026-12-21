@@ -169,7 +169,7 @@ export default function PaymentsPage() {
   const selectedLeaseId = filters.leaseId || leases[0]?.id || 0;
   const { data, isLoading, isError, refetch } = useListPaymentsForLeaseQuery(
     { ...listParams, leaseId: selectedLeaseId },
-    { skip: !selectedLeaseId },
+    { skip: !selectedLeaseId, refetchOnMountOrArgChange: true },
   );
   const { data: total } = useTotalPaidForLeaseQuery(selectedLeaseId, {
     skip: !selectedLeaseId,

@@ -426,13 +426,20 @@ export default function LeasesPage() {
       cell: (lease) => {
         const unit = units.find((item) => item.id === lease.unitId);
         const tenant = tenants.find((item) => item.id === lease.tenantId);
+        const propertyId = unit?.propertyId ?? lease.propertyId;
+        const displayTenantName = tenant
+          ? `${tenant.firstName} ${tenant.lastName}`
+          : (lease.tenantName ?? tenantName(lease.tenantId));
         return (
           <div className="min-w-0">
             <p className="font-medium text-ink">
+              {lease.code ? (
+                <span className="mr-1.5 font-mono text-xs text-muted">{lease.code}</span>
+              ) : null}
               Lease #{lease.id} —{" "}
-              {unit ? (
+              {propertyId != null ? (
                 <Link
-                  to={`/properties/${unit.propertyId}`}
+                  to={`/properties/${propertyId}`}
                   className="rounded-sm text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                 >
                   Unit #{lease.unitId}
@@ -441,15 +448,15 @@ export default function LeasesPage() {
                 `Unit #${lease.unitId}`
               )}{" "}
               • Tenant{" "}
-              {tenant ? (
+              {tenant || lease.tenantName ? (
                 <Link
                   to={`/tenants/${lease.tenantId}`}
                   className="rounded-sm text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                 >
-                  {tenant.firstName} {tenant.lastName}
+                  {displayTenantName}
                 </Link>
               ) : (
-                tenantName(lease.tenantId)
+                displayTenantName
               )}
             </p>
           </div>

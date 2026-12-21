@@ -1,7 +1,9 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using RentalManagement.Application.Dtos.Common;
 using RentalManagement.Application.Dtos.Leases;
 using RentalManagement.Application.Persistence;
+using RentalManagement.Domain.Entities;
 
 namespace RentalManagement.Infrastructure.Persistence.Queries;
 
@@ -75,25 +77,7 @@ public sealed class LeaseQueries : ILeaseQueries
         var items = await query
             .Skip((paging.Page - 1) * paging.PageSize)
             .Take(paging.PageSize)
-            .Select(l => new LeaseReadDto
-            {
-                Id = l.Id,
-                UnitId = l.UnitId,
-                TenantId = l.TenantId,
-                PropertyId = l.Unit != null ? l.Unit.PropertyId : null,
-                PropertyName = l.Unit != null && l.Unit.Property != null ? l.Unit.Property.Name : null,
-                UnitNumber = l.Unit != null ? l.Unit.UnitNumber : null,
-                TenantName = l.Tenant != null ? (l.Tenant.FirstName + " " + l.Tenant.LastName).Trim() : null,
-                TenantEmail = l.Tenant != null ? l.Tenant.Email : null,
-                StartDateUtc = l.StartDateUtc,
-                EndDateUtc = l.EndDateUtc,
-                MonthlyRent = l.MonthlyRent,
-                SecurityDeposit = l.SecurityDeposit,
-                IsActive = l.IsActive && l.StartDateUtc <= now && l.EndDateUtc > now,
-                StoredIsActive = l.IsActive,
-                CreatedAtUtc = l.CreatedAtUtc,
-                UpdatedAtUtc = l.UpdatedAtUtc
-            })
+            .Select(ToReadDto(now))
             .ToListAsync(cancellationToken);
 
         return new PagedResult<LeaseReadDto>
@@ -113,25 +97,28 @@ public sealed class LeaseQueries : ILeaseQueries
         return _db.Leases
             .AsNoTracking()
             .Where(l => l.Id == id)
-            .Select(l => new LeaseReadDto
-            {
-                Id = l.Id,
-                UnitId = l.UnitId,
-                TenantId = l.TenantId,
-                PropertyId = l.Unit != null ? l.Unit.PropertyId : null,
-                PropertyName = l.Unit != null && l.Unit.Property != null ? l.Unit.Property.Name : null,
-                UnitNumber = l.Unit != null ? l.Unit.UnitNumber : null,
-                TenantName = l.Tenant != null ? (l.Tenant.FirstName + " " + l.Tenant.LastName).Trim() : null,
-                TenantEmail = l.Tenant != null ? l.Tenant.Email : null,
-                StartDateUtc = l.StartDateUtc,
-                EndDateUtc = l.EndDateUtc,
-                MonthlyRent = l.MonthlyRent,
-                SecurityDeposit = l.SecurityDeposit,
-                IsActive = l.IsActive && l.StartDateUtc <= now && l.EndDateUtc > now,
-                StoredIsActive = l.IsActive,
-                CreatedAtUtc = l.CreatedAtUtc,
-                UpdatedAtUtc = l.UpdatedAtUtc
-            })
+            .Select(ToReadDto(now))
             .FirstOrDefaultAsync(cancellationToken);
     }
+
+    private static Expression<Func<Lease, LeaseReadDto>> ToReadDto(DateTime now)
+        => l => new LeaseReadDto
+        {
+            Id = l.Id,
+            UnitId = l.UnitId,
+            TenantId = l.TenantId,
+            PropertyId = l.Unit != null ? l.Unit.PropertyId : null,
+            PropertyName = l.Unit != null && l.Unit.Property != null ? l.Unit.Property.Name : null,
+            UnitNumber = l.Unit != null ? l.Unit.UnitNumber : null,
+            TenantName = l.Tenant != null ? (l.Tenant.FirstName + " " + l.Tenant.LastName).Trim() : null,
+            TenantEmail = l.Tenant != null ? l.Tenant.Email : null,
+            StartDateUtc = l.StartDateUtc,
+            EndDateUtc = l.EndDateUtc,
+            MonthlyRent = l.MonthlyRent,
+            SecurityDeposit = l.SecurityDeposit,
+            IsActive = l.IsActive && l.StartDateUtc <= now && l.EndDateUtc > now,
+            StoredIsActive = l.IsActive,
+            CreatedAtUtc = l.CreatedAtUtc,
+            UpdatedAtUtc = l.UpdatedAtUtc
+        };
 }
