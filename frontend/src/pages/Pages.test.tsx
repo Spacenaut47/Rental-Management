@@ -4,7 +4,7 @@ import { File as NodeFile } from "node:buffer";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useLocation } from "react-router-dom";
-import { paged, stubApi } from "../test/apiStub";
+import { paged, postRequestBody, stubApi } from "../test/apiStub";
 import { authState, renderWithProviders } from "../test/utils";
 import SortFields from "../components/ui/SortFields";
 import AdminAuditPage from "./AdminAuditPage";
@@ -292,7 +292,7 @@ describe("admin pages", () => {
   });
 
   it("filters, records, edits and deletes payments", async () => {
-    stubApi({
+    const fetchMock = stubApi({
       "/api/payments/lease/1/total": 1250,
       "/api/payments/lease/1": paged([payment]),
       "/api/payments": paged([payment]),
@@ -313,6 +313,16 @@ describe("admin pages", () => {
     await user.type(screen.getByLabelText("Reference (optional)"), "CARD-TEST");
     await user.click(screen.getByRole("button", { name: "Record Payment" }));
     await dialogClosed();
+    expect(await postRequestBody(fetchMock)).not.toHaveProperty("paidOnUtc");
+
+    await user.click(screen.getByRole("button", { name: "Add payment" }));
+    expect(await screen.findByRole("dialog", { name: "Record payment" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Paid on"), { target: { value: "2026-01-15" } });
+    await user.click(screen.getByRole("button", { name: "Record Payment" }));
+    await dialogClosed();
+    expect(await postRequestBody(fetchMock)).toMatchObject({
+      paidOnUtc: "2026-01-15T00:00:00Z",
+    });
 
     await user.click(screen.getByRole("button", { name: "Edit payment 1" }));
     expect(await screen.findByRole("dialog", { name: "Edit payment" })).toBeInTheDocument();

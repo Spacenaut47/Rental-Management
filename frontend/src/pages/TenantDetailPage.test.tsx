@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import TenantDetailPage from "./TenantDetailPage";
-import { paged, stubApi } from "../test/apiStub";
+import { paged, postRequestBody, stubApi } from "../test/apiStub";
 import { authState, renderWithProviders } from "../test/utils";
 
 const currentMonth = new Date().toISOString().slice(0, 7);
@@ -260,7 +260,7 @@ describe("TenantDetailPage", () => {
   });
 
   it("opens the edit tenant and record payment sheets", async () => {
-    stubTenant();
+    const fetchMock = stubTenant();
     const { user } = renderTenant();
     await screen.findByRole("heading", { level: 1, name: "Ada Lovelace" });
 
@@ -278,6 +278,18 @@ describe("TenantDetailPage", () => {
     expect(within(paymentDialog).getByLabelText("Amount (USD)")).toHaveValue(1250);
     await user.click(within(paymentDialog).getByRole("button", { name: "Save Payment" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await postRequestBody(fetchMock)).not.toHaveProperty("paidOnUtc");
+
+    await user.click(screen.getByRole("button", { name: "Record Payment" }));
+    const pastPaymentDialog = await screen.findByRole("dialog", { name: "Record payment" });
+    fireEvent.change(within(pastPaymentDialog).getByLabelText("Paid on"), {
+      target: { value: "2026-01-15" },
+    });
+    await user.click(within(pastPaymentDialog).getByRole("button", { name: "Save Payment" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await postRequestBody(fetchMock)).toMatchObject({
+      paidOnUtc: "2026-01-15T00:00:00Z",
+    });
   });
 
   it("hides management-only actions for Staff and skips invitation queries", async () => {

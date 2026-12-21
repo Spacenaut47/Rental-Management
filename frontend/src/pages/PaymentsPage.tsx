@@ -301,10 +301,12 @@ export default function PaymentsPage() {
     setError("");
     try {
       if (editing === "new") {
+        const paidOnUtc =
+          paidOn && paidOn !== todayInputValue() ? `${paidOn}T00:00:00Z` : undefined;
         await createPayment({
           leaseId: selectedLeaseId,
           ...form,
-          paidOnUtc: paidOn ? `${paidOn}T00:00:00Z` : undefined,
+          paidOnUtc,
         }).unwrap();
         dispatch(toastAdded("Payment recorded", "success"));
       } else if (editing) {
