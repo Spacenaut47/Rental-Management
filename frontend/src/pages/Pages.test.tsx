@@ -115,6 +115,23 @@ const maintenance = {
   createdAtUtc: "2026-01-03T00:00:00Z",
 };
 
+async function createPaymentBody(
+  fetchMock: ReturnType<typeof stubApi>,
+  index = -1,
+): Promise<Record<string, unknown>> {
+  const calls = fetchMock.mock.calls.filter(([input, init]) => {
+    const method = input instanceof Request ? input.method : init?.method;
+    return method?.toUpperCase() === "POST";
+  });
+  const call = calls.at(index);
+  expect(call).toBeDefined();
+  const [input, init] = call!;
+  if (input instanceof Request) {
+    return JSON.parse(await input.clone().text()) as Record<string, unknown>;
+  }
+  return JSON.parse(String(init?.body)) as Record<string, unknown>;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -292,7 +309,7 @@ describe("admin pages", () => {
   });
 
   it("filters, records, edits and deletes payments", async () => {
-    stubApi({
+    const fetchMock = stubApi({
       "/api/payments/lease/1/total": 1250,
       "/api/payments/lease/1": paged([payment]),
       "/api/payments": paged([payment]),
@@ -313,6 +330,16 @@ describe("admin pages", () => {
     await user.type(screen.getByLabelText("Reference (optional)"), "CARD-TEST");
     await user.click(screen.getByRole("button", { name: "Record Payment" }));
     await dialogClosed();
+    expect(await createPaymentBody(fetchMock)).not.toHaveProperty("paidOnUtc");
+
+    await user.click(screen.getByRole("button", { name: "Add payment" }));
+    expect(await screen.findByRole("dialog", { name: "Record payment" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Paid on"), { target: { value: "2026-01-15" } });
+    await user.click(screen.getByRole("button", { name: "Record Payment" }));
+    await dialogClosed();
+    expect(await createPaymentBody(fetchMock)).toMatchObject({
+      paidOnUtc: "2026-01-15T00:00:00Z",
+    });
 
     await user.click(screen.getByRole("button", { name: "Edit payment 1" }));
     expect(await screen.findByRole("dialog", { name: "Edit payment" })).toBeInTheDocument();
