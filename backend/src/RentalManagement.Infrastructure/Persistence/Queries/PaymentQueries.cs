@@ -62,6 +62,15 @@ public sealed class PaymentQueries : IPaymentQueries
             {
                 Id = p.Id,
                 LeaseId = p.LeaseId,
+                PropertyId = p.Lease != null && p.Lease.Unit != null ? p.Lease.Unit.PropertyId : null,
+                PropertyName = p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.Property != null
+                    ? p.Lease.Unit.Property.Name
+                    : null,
+                UnitNumber = p.Lease != null && p.Lease.Unit != null ? p.Lease.Unit.UnitNumber : null,
+                TenantName = p.Lease != null && p.Lease.Tenant != null
+                    ? (p.Lease.Tenant.FirstName + " " + p.Lease.Tenant.LastName).Trim()
+                    : null,
+                TenantEmail = p.Lease != null && p.Lease.Tenant != null ? p.Lease.Tenant.Email : null,
                 PaidOnUtc = p.PaidOnUtc,
                 Amount = p.Amount,
                 Method = p.Method,
@@ -89,6 +98,15 @@ public sealed class PaymentQueries : IPaymentQueries
             {
                 Id = p.Id,
                 LeaseId = p.LeaseId,
+                PropertyId = p.Lease != null && p.Lease.Unit != null ? p.Lease.Unit.PropertyId : null,
+                PropertyName = p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.Property != null
+                    ? p.Lease.Unit.Property.Name
+                    : null,
+                UnitNumber = p.Lease != null && p.Lease.Unit != null ? p.Lease.Unit.UnitNumber : null,
+                TenantName = p.Lease != null && p.Lease.Tenant != null
+                    ? (p.Lease.Tenant.FirstName + " " + p.Lease.Tenant.LastName).Trim()
+                    : null,
+                TenantEmail = p.Lease != null && p.Lease.Tenant != null ? p.Lease.Tenant.Email : null,
                 PaidOnUtc = p.PaidOnUtc,
                 Amount = p.Amount,
                 Method = p.Method,

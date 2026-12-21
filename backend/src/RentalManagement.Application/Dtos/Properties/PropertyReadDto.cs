@@ -1,8 +1,11 @@
+using RentalManagement.Application.Common;
+
 namespace RentalManagement.Application.Dtos.Properties;
 
 public class PropertyReadDto
 {
     public int Id { get; set; }
+    public string Code => EntityCodes.Property(Id);
     public required string Name { get; set; }
     public string? Description { get; set; }
     public required string AddressLine1 { get; set; }

@@ -327,14 +327,21 @@ describe("admin pages", () => {
   });
 
   it("opens a printable payment receipt for a payment", async () => {
+    const enrichedPayment = {
+      ...payment,
+      code: "PAY-001",
+      leaseCode: "LSE-001",
+      propertyId: property.id,
+      propertyName: property.name,
+      unitNumber: unit.unitNumber,
+      tenantName: `${tenant.firstName} ${tenant.lastName}`,
+      tenantEmail: tenant.email,
+    };
     stubApi({
       "/api/payments/lease/1/total": 1250,
-      "/api/payments/lease/1": paged([payment]),
-      "/api/payments": paged([payment]),
+      "/api/payments/lease/1": paged([enrichedPayment]),
+      "/api/payments": paged([enrichedPayment]),
       "/api/leases": paged([lease]),
-      "/api/units": paged([unit]),
-      "/api/tenants": paged([tenant]),
-      "/api/properties": paged([property]),
     });
     const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Staff") });
 

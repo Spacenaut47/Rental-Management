@@ -4,7 +4,9 @@ import { queryString } from "../../types/paging";
 
 export interface Unit {
   id: number;
+  code?: string;
   propertyId: number;
+  propertyName?: string | null;
   unitNumber: string;
   bedrooms: number;
   bathrooms: number;

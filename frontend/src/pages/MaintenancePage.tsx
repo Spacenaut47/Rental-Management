@@ -505,8 +505,12 @@ export default function MaintenancePage() {
             #{item.id} — {item.title || "(no title)"}
           </p>
           <p className="text-xs text-muted">
-            Property #{item.propertyId}
-            {item.unitId ? ` • Unit #${item.unitId}` : ""}
+            {item.propertyName ?? `Property #${item.propertyId}`}
+            {item.unitNumber
+              ? ` • Unit ${item.unitNumber}`
+              : item.unitId
+                ? ` • Unit #${item.unitId}`
+                : ""}
           </p>
         </div>
       ),
