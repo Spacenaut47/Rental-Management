@@ -29,6 +29,7 @@ export const propertiesApi = baseApi.injectEndpoints({
       invalidatesTags: (_res, _err, args) => [
         { type: "Property", id: args.id },
         { type: "Property", id: "LIST" },
+        { type: "Maintenance", id: "LIST" },
         { type: "Audit", id: "LIST" },
       ],
     }),

@@ -3,7 +3,9 @@ import { queryString, type ListParams, type PagedResult } from "../../types/pagi
 
 export interface LeaseAgreement {
   id: number;
+  code?: string;
   leaseId: number;
+  leaseCode?: string;
   tenantId: number;
   propertyId: number;
   unitId: number;

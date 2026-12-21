@@ -4,7 +4,14 @@ import { queryString } from "../../types/paging";
 
 export interface Payment {
   id: number;
+  code?: string;
   leaseId: number;
+  leaseCode?: string;
+  propertyId?: number | null;
+  propertyName?: string | null;
+  unitNumber?: string | null;
+  tenantName?: string | null;
+  tenantEmail?: string | null;
   paidOnUtc: string;
   amount: number;
   method: number; // enum

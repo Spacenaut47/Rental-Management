@@ -4,6 +4,7 @@ import { queryString } from "../../types/paging";
 
 export interface Tenant {
   id: number;
+  code?: string;
   firstName: string;
   lastName: string;
   email: string;

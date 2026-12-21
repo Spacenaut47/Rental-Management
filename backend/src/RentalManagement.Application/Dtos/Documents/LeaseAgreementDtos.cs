@@ -1,3 +1,5 @@
+using RentalManagement.Application.Common;
+
 namespace RentalManagement.Application.Dtos.Documents;
 
 public sealed class LeaseAgreementCreateDto
@@ -52,7 +54,9 @@ public sealed class LeaseAgreementRenewDto
 public sealed class LeaseAgreementReadDto
 {
     public int Id { get; init; }
+    public string Code => EntityCodes.Document(Id);
     public int LeaseId { get; init; }
+    public string LeaseCode => EntityCodes.Lease(LeaseId);
     public int TenantId { get; init; }
     public int PropertyId { get; init; }
     public int UnitId { get; init; }

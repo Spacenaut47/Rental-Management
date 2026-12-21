@@ -1,7 +1,9 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using RentalManagement.Application.Dtos.Common;
 using RentalManagement.Application.Dtos.Payments;
 using RentalManagement.Application.Persistence;
+using RentalManagement.Domain.Entities;
 
 namespace RentalManagement.Infrastructure.Persistence.Queries;
 
@@ -58,16 +60,7 @@ public sealed class PaymentQueries : IPaymentQueries
         var items = await query
             .Skip((paging.Page - 1) * paging.PageSize)
             .Take(paging.PageSize)
-            .Select(p => new PaymentReadDto
-            {
-                Id = p.Id,
-                LeaseId = p.LeaseId,
-                PaidOnUtc = p.PaidOnUtc,
-                Amount = p.Amount,
-                Method = p.Method,
-                Reference = p.Reference,
-                Notes = p.Notes
-            })
+            .Select(ToReadDto)
             .ToListAsync(cancellationToken);
 
         return new PagedResult<PaymentReadDto>
@@ -85,15 +78,27 @@ public sealed class PaymentQueries : IPaymentQueries
         => _db.Payments
             .AsNoTracking()
             .Where(p => p.Id == id)
-            .Select(p => new PaymentReadDto
-            {
-                Id = p.Id,
-                LeaseId = p.LeaseId,
-                PaidOnUtc = p.PaidOnUtc,
-                Amount = p.Amount,
-                Method = p.Method,
-                Reference = p.Reference,
-                Notes = p.Notes
-            })
+            .Select(ToReadDto)
             .FirstOrDefaultAsync(cancellationToken);
+
+    private static readonly Expression<Func<Payment, PaymentReadDto>> ToReadDto =
+        p => new PaymentReadDto
+        {
+            Id = p.Id,
+            LeaseId = p.LeaseId,
+            PropertyId = p.Lease != null && p.Lease.Unit != null ? p.Lease.Unit.PropertyId : null,
+            PropertyName = p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.Property != null
+                ? p.Lease.Unit.Property.Name
+                : null,
+            UnitNumber = p.Lease != null && p.Lease.Unit != null ? p.Lease.Unit.UnitNumber : null,
+            TenantName = p.Lease != null && p.Lease.Tenant != null
+                ? (p.Lease.Tenant.FirstName + " " + p.Lease.Tenant.LastName).Trim()
+                : null,
+            TenantEmail = p.Lease != null && p.Lease.Tenant != null ? p.Lease.Tenant.Email : null,
+            PaidOnUtc = p.PaidOnUtc,
+            Amount = p.Amount,
+            Method = p.Method,
+            Reference = p.Reference,
+            Notes = p.Notes
+        };
 }

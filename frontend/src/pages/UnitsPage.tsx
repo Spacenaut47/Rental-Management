@@ -456,7 +456,10 @@ export default function UnitsPage() {
           <p className="font-medium text-ink">
             Unit #{unit.id} — {unit.unitNumber}
           </p>
-          <p className="text-xs text-muted">Property #{unit.propertyId}</p>
+          <p className="text-xs text-muted">
+            {unit.code ? `${unit.code} · ` : ""}
+            {unit.propertyName ?? `Property #${unit.propertyId}`}
+          </p>
         </div>
       ),
     },
