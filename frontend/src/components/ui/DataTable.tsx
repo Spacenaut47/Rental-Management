@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
+import {
+  columnVisibilityFeature,
+  tableFeatures,
+  useTable,
+  type ColumnDef,
+} from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown, Rows3, Rows4 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Button from "./Button";
@@ -66,6 +71,8 @@ type DataTableProps<T extends { id: number }> = {
 
 const SELECTION_COLUMN_ID = "__select";
 
+const dataTableFeatures = tableFeatures({ columnVisibilityFeature });
+
 function alignmentClass(align: DataTableColumn<unknown>["align"]): string | undefined {
   if (align === "right") return "text-right";
   if (align === "center") return "text-center";
@@ -109,8 +116,8 @@ export default function DataTable<T extends { id: number }>({
     [columns],
   );
 
-  const tableColumns = useMemo<ColumnDef<T, unknown>[]>(() => {
-    const nextColumns: ColumnDef<T, unknown>[] = [];
+  const tableColumns = useMemo<ColumnDef<typeof dataTableFeatures, T, unknown>[]>(() => {
+    const nextColumns: ColumnDef<typeof dataTableFeatures, T, unknown>[] = [];
 
     if (selection) {
       nextColumns.push({
@@ -135,14 +142,11 @@ export default function DataTable<T extends { id: number }>({
     return nextColumns;
   }, [columns, selection]);
 
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({
+  const table = useTable({
+    features: dataTableFeatures,
     data,
     columns: tableColumns,
-    getCoreRowModel: getCoreRowModel(),
     getRowId: (row) => String(rowKey ? rowKey(row) : row.id),
-    manualSorting: true,
-    manualPagination: true,
   });
 
   const leafColumns = table.getVisibleLeafColumns();
