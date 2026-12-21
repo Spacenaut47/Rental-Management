@@ -249,6 +249,8 @@ patterns and the repository's available labels aligned with file layout.
   databases, coverage reports, Playwright artifacts, or generated files unless
   the change explicitly requires tracked generated output.
 - Do not commit, push, or create a pull request unless the user requests it.
+- When working in a git worktree, delete the worktree (`git worktree remove <path>`) and local feature branch (`git branch -d <branch>`) once the PR is merged to `main` to keep the workspace clean.
+- When addressing PR review feedback, reply directly to each review comment noting the fix (with commit SHA) or explaining why it was skipped.
 - Keep documentation accurate to the current workflows and deployment model.
   Avoid publishing development test credentials even when discussing local
   authentication.
