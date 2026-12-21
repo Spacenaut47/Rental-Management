@@ -28,6 +28,7 @@ export default defineConfig({
         ...process.env,
         ASPNETCORE_ENVIRONMENT: "Development",
         RateLimiting__LoginPermitsPerMinute: "200",
+        RateLimiting__RefreshPermitsPerMinute: "500",
         Email__PortalBaseUrl: baseURL,
         Email__TestSinkDirectory: emailSinkDirectory,
       },

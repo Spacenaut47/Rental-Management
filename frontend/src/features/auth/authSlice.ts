@@ -1,12 +1,14 @@
 import { createSlice } from "@reduxjs/toolkit";
 import type { PayloadAction } from "@reduxjs/toolkit";
 import type { AuthState, AuthUser } from "../../types/auth";
-import { loadAuth, saveAuth, clearAuth } from "../../lib/storage";
+import { clearAuth } from "../../lib/storage";
 
-const initial = loadAuth();
+clearAuth();
+
 const initialState: AuthState = {
-  token: initial.token,
-  user: initial.user,
+  token: null,
+  user: null,
+  initialized: false,
 };
 
 const slice = createSlice({
@@ -16,15 +18,19 @@ const slice = createSlice({
     setCredentials: (state, action: PayloadAction<{ token: string; user: AuthUser }>) => {
       state.token = action.payload.token;
       state.user = action.payload.user;
-      saveAuth(action.payload.token, action.payload.user);
+      state.initialized = true;
     },
     logout: (state) => {
       state.token = null;
       state.user = null;
+      state.initialized = true;
       clearAuth();
+    },
+    setInitialized: (state) => {
+      state.initialized = true;
     },
   },
 });
 
-export const { setCredentials, logout } = slice.actions;
+export const { setCredentials, logout, setInitialized } = slice.actions;
 export default slice.reducer;

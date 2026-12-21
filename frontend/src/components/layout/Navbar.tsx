@@ -19,7 +19,7 @@ import KeyboardShortcutsModal from "./KeyboardShortcutsModal";
 import SiteClock from "./SiteClock";
 import ThemeSwitcher from "./ThemeSwitcher";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
-import { logout } from "../../features/auth/authSlice";
+import { logoutSession } from "../../services/authSession";
 import useKeyboardShortcuts from "../../hooks/useKeyboardShortcuts";
 import { navigationSectionsFor } from "../../lib/navigation";
 
@@ -127,7 +127,7 @@ export default function Navbar() {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => dispatch(logout())}>
+                  <DropdownMenuItem onSelect={() => void logoutSession(dispatch)}>
                     <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                     Sign out
                   </DropdownMenuItem>
@@ -137,7 +137,7 @@ export default function Navbar() {
                 variant="ghost"
                 size="sm"
                 aria-label="Logout"
-                onClick={() => dispatch(logout())}
+                onClick={() => void logoutSession(dispatch)}
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden lg:inline">Logout</span>

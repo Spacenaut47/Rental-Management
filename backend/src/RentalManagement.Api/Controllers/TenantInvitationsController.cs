@@ -100,6 +100,11 @@ public class TenantInvitationsController : ControllerBase
         var validation = await _acceptValidator.ValidateAsync(dto, cancellationToken);
         if (!validation.IsValid) return BadRequest(validation.Errors);
 
-        return Ok(await _service.AcceptAsync(dto, cancellationToken));
+        var session = await _service.AcceptAsync(dto, cancellationToken);
+        AuthCookies.AppendRefreshToken(
+            Response,
+            session.RefreshToken,
+            session.RefreshTokenExpiresAtUtc);
+        return Ok(session.Response);
     }
 }

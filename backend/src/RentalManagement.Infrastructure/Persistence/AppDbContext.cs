@@ -17,6 +17,7 @@ public class AppDbContext : DbContext
     public DbSet<MaintenanceAttachment> MaintenanceAttachments { get; set; } = null!;
     public DbSet<TenantInvitation> TenantInvitations { get; set; } = null!;
     public DbSet<PasswordResetToken> PasswordResetTokens { get; set; } = null!;
+    public DbSet<RefreshToken> RefreshTokens { get; set; } = null!;
     public DbSet<LeaseAgreement> LeaseAgreements { get; set; } = null!;
     public DbSet<AuditLog> AuditLogs { get; set; } = null!;
 

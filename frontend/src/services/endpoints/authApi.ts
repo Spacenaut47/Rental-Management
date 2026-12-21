@@ -26,6 +26,12 @@ export const authApi = baseApi.injectEndpoints({
     login: build.mutation<AuthResponse, LoginRequest>({
       query: (body) => ({ url: "/auth/login", method: "POST", body }),
     }),
+    refresh: build.mutation<AuthResponse, void>({
+      query: () => ({ url: "/auth/refresh", method: "POST" }),
+    }),
+    logout: build.mutation<void, void>({
+      query: () => ({ url: "/auth/logout", method: "POST" }),
+    }),
     me: build.query<
       { id: number; username: string; email: string; role: Role; createdAt: string },
       void

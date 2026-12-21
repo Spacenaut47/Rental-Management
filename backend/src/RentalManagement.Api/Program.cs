@@ -47,6 +47,8 @@ if (string.IsNullOrWhiteSpace(jwtOptions.Key) || jwtOptions.Key.Length < 32)
     throw new InvalidOperationException("Jwt:Key must be at least 32 characters.");
 if (jwtOptions.AccessTokenMinutes <= 0)
     throw new InvalidOperationException("Jwt:AccessTokenMinutes must be greater than zero.");
+if (jwtOptions.RefreshTokenDays <= 0)
+    throw new InvalidOperationException("Jwt:RefreshTokenDays must be greater than zero.");
 if (!builder.Environment.IsDevelopment() && jwtOptions.Key.Contains("REPLACE_WITH", StringComparison.OrdinalIgnoreCase))
     throw new InvalidOperationException("Jwt:Key must be replaced with a secure value outside Development.");
 
@@ -141,9 +143,11 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddRateLimiter(options =>
 {
     var authPermitsPerMinute = builder.Configuration.GetValue("RateLimiting:LoginPermitsPerMinute", 5);
+    var refreshPermitsPerMinute = builder.Configuration.GetValue("RateLimiting:RefreshPermitsPerMinute", 30);
     var clientLogPermitsPerMinute = builder.Configuration.GetValue("RateLimiting:ClientLogPermitsPerMinute", 30);
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy("auth", context => IpRateLimitPolicy.GetPartition(context, authPermitsPerMinute));
+    options.AddPolicy("refresh", context => IpRateLimitPolicy.GetPartition(context, refreshPermitsPerMinute));
     options.AddPolicy("client-logs", context => IpRateLimitPolicy.GetPartition(context, clientLogPermitsPerMinute));
 });
 var knownForwardingProxies = builder.Configuration
@@ -228,6 +232,7 @@ builder.Services.AddScoped<IMaintenanceStore, MaintenanceStore>();
 builder.Services.AddScoped<IUserStore, UserStore>();
 builder.Services.AddScoped<ITenantInvitationStore, TenantInvitationStore>();
 builder.Services.AddScoped<IPasswordResetTokenStore, PasswordResetTokenStore>();
+builder.Services.AddScoped<IRefreshTokenStore, RefreshTokenStore>();
 builder.Services.AddScoped<ILeaseAgreementStore, LeaseAgreementStore>();
 builder.Services.AddScoped<IAuditLogWriter, AuditLogWriter>();
 builder.Services.AddScoped<IAuditLogReader, AuditLogReader>();

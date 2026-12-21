@@ -16,6 +16,7 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
 {
     private readonly IUserStore _users;
     private readonly IPasswordResetTokenStore _tokens;
+    private readonly IRefreshTokenStore _refreshTokens;
     private readonly IPasswordHasher _hasher;
     private readonly IAuditLogWriter _audit;
     private readonly IEmailSender _email;
@@ -28,6 +29,7 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
     public AccountRecoveryService(
         IUserStore users,
         IPasswordResetTokenStore tokens,
+        IRefreshTokenStore refreshTokens,
         IPasswordHasher hasher,
         IAuditLogWriter audit,
         IEmailSender email,
@@ -39,6 +41,7 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
     {
         _users = users ?? throw new ArgumentNullException(nameof(users));
         _tokens = tokens ?? throw new ArgumentNullException(nameof(tokens));
+        _refreshTokens = refreshTokens ?? throw new ArgumentNullException(nameof(refreshTokens));
         _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _email = email ?? throw new ArgumentNullException(nameof(email));
@@ -144,6 +147,12 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
                          ct))
             {
                 other.RevokedAtUtc = now;
+            }
+
+            foreach (var refreshToken in await _refreshTokens.GetActiveForUserAsync(reset.UserId, ct))
+            {
+                refreshToken.RevokedAtUtc = now;
+                refreshToken.RevokedReason = "PasswordReset";
             }
 
             await _uow.SaveChangesAsync(ct);
