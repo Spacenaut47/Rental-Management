@@ -5,7 +5,7 @@ user's request first, preserve unrelated work, and keep each change focused.
 
 ## Repository map
 
-- `backend/src/RentalManagement.Api` - ASP.NET Core 10 composition root:
+- `backend/src/RentalManagement.Api` - ASP.NET Core 11 composition root:
   controllers, startup/DI, auth handlers, and background workers.
 - `backend/src/RentalManagement.Application` - use-case services, DTOs,
   validators, mapping, and persistence ports (no EF Core/ASP.NET Core types).

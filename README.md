@@ -10,10 +10,10 @@
 [![Frontend image](https://img.shields.io/badge/GHCR-Frontend-2496ED?logo=github&logoColor=white)](https://github.com/Spacenaut47/Rental-Management/pkgs/container/rental-management-frontend)
 
 A fullstack rental/property management system.  
-Backend is built with ASP.NET Core (.NET 10), Entity Framework Core, and SQLite.
+Backend is built with ASP.NET Core (.NET 11), Entity Framework Core, and SQLite.
 Frontend is built with React, TypeScript, Redux Toolkit, RTK Query, and TailwindCSS.
 
-[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript 6](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
@@ -131,7 +131,7 @@ the deployment and release checklists.
   Contains the React + TypeScript frontend application. It includes Redux store configuration, RTK Query API slices, React components, pages for each feature, layout elements such as navbar and sidebar, and small utility libraries for authentication, role handling, and storage.
 
 - **.devcontainer/**  
-  Defines the Codespaces and VS Code development container with .NET 10, Node.js 26, forwarded ports, and installed dependencies.
+  Defines the Codespaces and VS Code development container with .NET 11, Node.js 26, forwarded ports, and installed dependencies.
 
 - **.github/**  
   Contains agent guidelines (`AGENTS.md`), code ownership (`CODEOWNERS`),
@@ -285,7 +285,7 @@ Local development seeds an administrator account. Its test credentials are
 intentionally not documented here and must never be used in a shared or
 production environment.
 
-The repository includes a devcontainer (`.devcontainer/devcontainer.json`). Open it with the Codespaces badge above or use VS Code’s “Reopen in Container”; it installs .NET 10, Node.js 26, and project dependencies.
+The repository includes a devcontainer (`.devcontainer/devcontainer.json`). Open it with the Codespaces badge above or use VS Code’s “Reopen in Container”; it installs .NET 11, Node.js 26, and project dependencies.
 
 ## Running with Docker Compose
 

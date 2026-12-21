@@ -28,7 +28,7 @@ public sealed class PasswordHashMigrationTests
             var migrator = db.GetService<IMigrator>();
             await migrator.MigrateAsync("20261125165230_EnforceDataIntegrity", cancellationToken);
 
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+            await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO Users
                     (Username, Email, NormalizedUsername, NormalizedEmail, PasswordHash, PasswordSalt, Role, CreatedAt)
                 VALUES
