@@ -199,6 +199,35 @@ function MaintenanceFields({
   );
 }
 
+function BoardItemAttachments({ requestId }: { requestId: number }) {
+  const http = useAuthHttp();
+  const { currentData, isError } = useListMaintenanceAttachmentsQuery(requestId);
+  const attachments = currentData ?? [];
+  const isLoading = currentData === undefined && !isError;
+
+  const loadPreview = useCallback(
+    async (attachmentId: number) => {
+      const response = await http<Blob>({
+        url: `/maintenance/${requestId}/attachments/${attachmentId}`,
+        responseType: "blob",
+      });
+      return response.data;
+    },
+    [http, requestId],
+  );
+
+  return (
+    <MaintenanceAttachments
+      attachments={attachments}
+      loadPreview={loadPreview}
+      onUpload={() => undefined}
+      canUpload={false}
+      isLoading={isLoading}
+      isError={isError}
+    />
+  );
+}
+
 export default function MaintenancePage() {
   const dispatch = useAppDispatch();
   const canDelete = useAppSelector((state) => state.auth.user?.role === "Admin");
@@ -716,6 +745,7 @@ export default function MaintenancePage() {
             canDelete ? (item) => setPendingDelete({ kind: "single", id: item.id }) : undefined
           }
           onAdd={openCreate}
+          renderAttachments={(item) => <BoardItemAttachments key={item.id} requestId={item.id} />}
           isLoading={isLoading}
           isError={isError}
           onRetry={() => void refetch()}
