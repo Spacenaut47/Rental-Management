@@ -18,18 +18,15 @@ public class TenantInvitationsController : ControllerBase
     private readonly ITenantInvitationService _service;
     private readonly IValidator<TenantInvitationCreateDto> _createValidator;
     private readonly IValidator<TenantInvitationAcceptDto> _acceptValidator;
-    private readonly IHostEnvironment _environment;
 
     public TenantInvitationsController(
         ITenantInvitationService service,
         IValidator<TenantInvitationCreateDto> createValidator,
-        IValidator<TenantInvitationAcceptDto> acceptValidator,
-        IHostEnvironment environment)
+        IValidator<TenantInvitationAcceptDto> acceptValidator)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _createValidator = createValidator ?? throw new ArgumentNullException(nameof(createValidator));
         _acceptValidator = acceptValidator ?? throw new ArgumentNullException(nameof(acceptValidator));
-        _environment = environment ?? throw new ArgumentNullException(nameof(environment));
     }
 
     [HttpGet]
@@ -107,8 +104,7 @@ public class TenantInvitationsController : ControllerBase
         AuthCookies.AppendRefreshToken(
             Response,
             session.RefreshToken,
-            session.RefreshTokenExpiresAtUtc,
-            _environment);
+            session.RefreshTokenExpiresAtUtc);
         return Ok(session.Response);
     }
 }

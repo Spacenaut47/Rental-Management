@@ -8,32 +8,27 @@ internal static class AuthCookies
     public static void AppendRefreshToken(
         HttpResponse response,
         string refreshToken,
-        DateTime expiresAtUtc,
-        IHostEnvironment environment)
+        DateTime expiresAtUtc)
     {
         response.Cookies.Append(
             RefreshTokenCookieName,
             refreshToken,
-            BuildOptions(expiresAtUtc, environment));
+            BuildOptions(expiresAtUtc));
     }
 
-    public static void DeleteRefreshToken(
-        HttpResponse response,
-        IHostEnvironment environment)
+    public static void DeleteRefreshToken(HttpResponse response)
     {
         response.Cookies.Delete(
             RefreshTokenCookieName,
-            BuildOptions(expiresAtUtc: null, environment));
+            BuildOptions(expiresAtUtc: null));
     }
 
-    private static CookieOptions BuildOptions(
-        DateTime? expiresAtUtc,
-        IHostEnvironment environment)
+    private static CookieOptions BuildOptions(DateTime? expiresAtUtc)
         => new()
         {
             HttpOnly = true,
             SameSite = SameSiteMode.Lax,
-            Secure = !environment.IsDevelopment(),
+            Secure = true,
             Path = CookiePath,
             IsEssential = true,
             Expires = expiresAtUtc.HasValue

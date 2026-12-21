@@ -23,12 +23,12 @@ namespace RentalManagement.Tests.Integration;
 public sealed class AuthRefreshCookieIntegrationTests(ApiIntegrationFactory factory)
     : IClassFixture<ApiIntegrationFactory>
 {
-    private CancellationToken CancellationToken => TestContext.Current.CancellationToken;
+    private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     private static string GenerateCredential()
         => $"{Convert.ToBase64String(RandomNumberGenerator.GetBytes(16))}!Aa1";
 
-    private async Task<(string Username, string Email, string Credential)> SeedUserAsync(
+    private static async Task<(string Username, string Email, string Credential)> SeedUserAsync(
         IServiceProvider services,
         RoleType role = RoleType.Manager)
     {
@@ -86,6 +86,7 @@ public sealed class AuthRefreshCookieIntegrationTests(ApiIntegrationFactory fact
         var loginCookieHeader = GetSetCookieHeader(loginResponse, "rm_refresh_token");
         loginCookieHeader.Should().ContainEquivalentOf("httponly");
         loginCookieHeader.Should().ContainEquivalentOf("samesite=lax");
+        loginCookieHeader.Should().ContainEquivalentOf("secure");
         loginCookieHeader.Should().Contain("path=/api/auth");
 
         var initialRefreshToken = ExtractCookieValue(loginResponse, "rm_refresh_token");

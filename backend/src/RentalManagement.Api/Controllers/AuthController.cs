@@ -18,15 +18,13 @@ public class AuthController : ControllerBase
     private readonly IValidator<ForgotPasswordRequest> _forgotPasswordValidator;
     private readonly IValidator<ResetPasswordRequest> _resetPasswordValidator;
     private readonly IAccountRecoveryService _recovery;
-    private readonly IHostEnvironment _environment;
 
     public AuthController(
         IAuthService auth,
         IValidator<LoginRequest> loginValidator,
         IValidator<ForgotPasswordRequest> forgotPasswordValidator,
         IValidator<ResetPasswordRequest> resetPasswordValidator,
-        IAccountRecoveryService recovery,
-        IHostEnvironment environment)
+        IAccountRecoveryService recovery)
     {
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
         _loginValidator = loginValidator ?? throw new ArgumentNullException(nameof(loginValidator));
@@ -35,7 +33,6 @@ public class AuthController : ControllerBase
         _resetPasswordValidator = resetPasswordValidator
             ?? throw new ArgumentNullException(nameof(resetPasswordValidator));
         _recovery = recovery ?? throw new ArgumentNullException(nameof(recovery));
-        _environment = environment ?? throw new ArgumentNullException(nameof(environment));
     }
 
     [HttpPost("register")]
@@ -76,8 +73,7 @@ public class AuthController : ControllerBase
         AuthCookies.AppendRefreshToken(
             Response,
             session.RefreshToken,
-            session.RefreshTokenExpiresAtUtc,
-            _environment);
+            session.RefreshTokenExpiresAtUtc);
 
         return Ok(session.Response);
     }
@@ -92,7 +88,7 @@ public class AuthController : ControllerBase
         if (!Request.Cookies.TryGetValue(AuthCookies.RefreshTokenCookieName, out var refreshToken) ||
             string.IsNullOrWhiteSpace(refreshToken))
         {
-            AuthCookies.DeleteRefreshToken(Response, _environment);
+            AuthCookies.DeleteRefreshToken(Response);
             return Unauthorized(new
             {
                 message = "Refresh token is invalid or expired.",
@@ -103,7 +99,7 @@ public class AuthController : ControllerBase
         var session = await _auth.RefreshAsync(refreshToken, cancellationToken);
         if (session is null)
         {
-            AuthCookies.DeleteRefreshToken(Response, _environment);
+            AuthCookies.DeleteRefreshToken(Response);
             return Unauthorized(new
             {
                 message = "Refresh token is invalid or expired.",
@@ -114,8 +110,7 @@ public class AuthController : ControllerBase
         AuthCookies.AppendRefreshToken(
             Response,
             session.RefreshToken,
-            session.RefreshTokenExpiresAtUtc,
-            _environment);
+            session.RefreshTokenExpiresAtUtc);
 
         return Ok(session.Response);
     }
@@ -131,7 +126,7 @@ public class AuthController : ControllerBase
             await _auth.LogoutAsync(refreshToken, cancellationToken);
         }
 
-        AuthCookies.DeleteRefreshToken(Response, _environment);
+        AuthCookies.DeleteRefreshToken(Response);
         return NoContent();
     }
 
