@@ -13,6 +13,65 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      issues: read
       pull-requests: write
     steps:
       - uses: actions/labeler@v7
+
+      - name: Sync type labels from linked issues and PR title
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repo="${GITHUB_REPOSITORY##*/}"
+
+          query="$(cat <<'EOF'
+          query($owner: String!, $repo: String!, $pr: Int!) {
+            repository(owner: $owner, name: $repo) {
+              pullRequest(number: $pr) {
+                title
+                closingIssuesReferences(first: 20) {
+                  nodes {
+                    labels(first: 20) {
+                      nodes { name }
+                    }
+                  }
+                }
+              }
+            }
+          }
+          EOF
+          )"
+
+          response="$(gh api graphql \
+            -f query="$query" \
+            -f owner="$owner" \
+            -f repo="$repo" \
+            -F pr="$PR_NUMBER")"
+
+          jq_filter="$(cat <<'EOF'
+          [
+            "breaking-change", "enhancement", "feature", "ux",
+            "bug", "security", "documentation", "dependencies"
+          ] as $allow
+          | .data.repository.pullRequest as $pr
+          | [
+              ($pr.closingIssuesReferences.nodes[]?.labels.nodes[]?.name | select(. as $n | $allow | index($n))),
+              (if ($pr.title | test("^[a-z]+(\\([^)]+\\))?!:")) then "breaking-change" else empty end),
+              (if ($pr.title | test("^feat(\\([^)]+\\))?!?:")) then "feature" else empty end),
+              (if ($pr.title | test("^fix(\\([^)]+\\))?!?:")) then "bug" else empty end),
+              (if ($pr.title | test("^docs(\\([^)]+\\))?!?:")) then "documentation" else empty end)
+            ]
+          | unique
+          EOF
+          )"
+
+          labels_json="$(jq -c "$jq_filter" <<< "$response")"
+
+          if [[ "$labels_json" != "[]" ]]; then
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" \
+              --input - <<< "{\"labels\":${labels_json}}" >/dev/null
+          fi
