@@ -63,6 +63,7 @@ public sealed class UnitQueries : IUnitQueries
             {
                 Id = u.Id,
                 PropertyId = u.PropertyId,
+                PropertyName = u.Property != null ? u.Property.Name : null,
                 UnitNumber = u.UnitNumber,
                 Bedrooms = u.Bedrooms,
                 Bathrooms = u.Bathrooms,
@@ -96,6 +97,7 @@ public sealed class UnitQueries : IUnitQueries
             {
                 Id = u.Id,
                 PropertyId = u.PropertyId,
+                PropertyName = u.Property != null ? u.Property.Name : null,
                 UnitNumber = u.UnitNumber,
                 Bedrooms = u.Bedrooms,
                 Bathrooms = u.Bathrooms,

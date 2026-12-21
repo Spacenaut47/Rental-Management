@@ -4,9 +4,14 @@ import { queryString } from "../../types/paging";
 
 export interface MaintenanceItem {
   id: number;
+  code?: string;
   propertyId: number;
   unitId?: number | null;
   tenantId?: number | null;
+  propertyName?: string | null;
+  unitNumber?: string | null;
+  tenantName?: string | null;
+  tenantEmail?: string | null;
   title: string;
   description?: string | null;
   priority: number; // enum

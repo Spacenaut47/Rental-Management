@@ -104,7 +104,9 @@ export type LeaseAgreementIssueDto = {
 
 export type LeaseAgreementReadDto = {
     id?: number | string;
+    code?: string;
     leaseId?: number | string;
+    leaseCode?: string;
     tenantId?: number | string;
     propertyId?: number | string;
     unitId?: number | string;
@@ -169,8 +171,14 @@ export type LeaseCreateDto = {
 
 export type LeaseReadDto = {
     id?: number | string;
+    code?: string;
     unitId?: number | string;
     tenantId?: number | string;
+    propertyId?: null | number | string;
+    propertyName?: null | string;
+    unitNumber?: null | string;
+    tenantName?: null | string;
+    tenantEmail?: null | string;
     startDateUtc?: string;
     endDateUtc?: string;
     monthlyRent?: number | string;
@@ -219,9 +227,14 @@ export type MaintenancePriority = number;
 
 export type MaintenanceReadDto = {
     id?: number | string;
+    code?: string;
     propertyId?: number | string;
     unitId?: null | number | string;
     tenantId?: null | number | string;
+    propertyName?: null | string;
+    unitNumber?: null | string;
+    tenantName?: null | string;
+    tenantEmail?: null | string;
     title?: string;
     description?: null | string;
     priority?: MaintenancePriority;
@@ -341,7 +354,14 @@ export type PaymentMethod = number;
 
 export type PaymentReadDto = {
     id?: number | string;
+    code?: string;
     leaseId?: number | string;
+    leaseCode?: string;
+    propertyId?: null | number | string;
+    propertyName?: null | string;
+    unitNumber?: null | string;
+    tenantName?: null | string;
+    tenantEmail?: null | string;
     paidOnUtc?: string;
     amount?: number | string;
     method?: PaymentMethod;
@@ -377,6 +397,7 @@ export type PropertyCreateDto = {
 
 export type PropertyReadDto = {
     id?: number | string;
+    code?: string;
     name: string;
     description?: null | string;
     addressLine1: string;
@@ -544,6 +565,7 @@ export type TenantPortalRentSummaryDto = {
 
 export type TenantReadDto = {
     id?: number | string;
+    code?: string;
     firstName: string;
     lastName: string;
     email: string;
@@ -576,7 +598,9 @@ export type UnitCreateDto = {
 
 export type UnitReadDto = {
     id?: number | string;
+    code?: string;
     propertyId?: number | string;
+    propertyName?: null | string;
     unitNumber: string;
     bedrooms?: number | string;
     bathrooms?: number | string;

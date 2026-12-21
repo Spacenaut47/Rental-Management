@@ -296,7 +296,7 @@ export default function PropertiesPage() {
           >
             {property.name}
           </Link>
-          <p className="text-xs text-muted">Property #{property.id}</p>
+          <p className="text-xs text-muted">{property.code ?? `Property #${property.id}`}</p>
         </div>
       ),
     },

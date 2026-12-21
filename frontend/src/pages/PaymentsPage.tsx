@@ -9,10 +9,7 @@ import {
   useDeletePaymentMutation,
 } from "../services/endpoints/paymentsApi";
 import type { Payment, PaymentUpdate } from "../services/endpoints/paymentsApi";
-import { useGetLeaseQuery, useListLeasesQuery } from "../services/endpoints/leasesApi";
-import { useGetTenantQuery, useListTenantsQuery } from "../services/endpoints/tenantsApi";
-import { useGetUnitQuery, useListUnitsQuery } from "../services/endpoints/unitsApi";
-import { useGetPropertyQuery, useListPropertiesQuery } from "../services/endpoints/propertiesApi";
+import { useListLeasesQuery } from "../services/endpoints/leasesApi";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import Button from "../components/ui/Button";
@@ -167,20 +164,12 @@ export default function PaymentsPage() {
   const [paidOn, setPaidOn] = useState(todayInputValue);
   const [error, setError] = useState("");
 
-  const { data: leasesData, isLoading: leasesLoading } = useListLeasesQuery({ pageSize: 200 });
-  const { data: tenantsData, isLoading: tenantsLoading } = useListTenantsQuery({ pageSize: 200 });
-  const { data: unitsData, isLoading: unitsLoading } = useListUnitsQuery({ pageSize: 200 });
-  const { data: propertiesData, isLoading: propertiesLoading } = useListPropertiesQuery({
-    pageSize: 200,
-  });
+  const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
   const leases = leasesData?.items ?? [];
-  const tenants = tenantsData?.items ?? [];
-  const units = unitsData?.items ?? [];
-  const properties = propertiesData?.items ?? [];
   const selectedLeaseId = filters.leaseId || leases[0]?.id || 0;
   const { data, isLoading, isError, refetch } = useListPaymentsForLeaseQuery(
     { ...listParams, leaseId: selectedLeaseId },
-    { skip: !selectedLeaseId },
+    { skip: !selectedLeaseId, refetchOnMountOrArgChange: true },
   );
   const { data: total } = useTotalPaidForLeaseQuery(selectedLeaseId, {
     skip: !selectedLeaseId,
@@ -229,61 +218,13 @@ export default function PaymentsPage() {
     clearEditParam();
   };
 
-  const listReceiptLease = receiptPayment
-    ? leases.find((item) => item.id === receiptPayment.leaseId)
-    : undefined;
-  const receiptLeaseQuery = useGetLeaseQuery(receiptPayment?.leaseId ?? 0, {
-    skip: !receiptPayment || Boolean(listReceiptLease),
-  });
-  const receiptLease = listReceiptLease ?? receiptLeaseQuery.data;
-
-  const listReceiptUnit = receiptLease
-    ? units.find((item) => item.id === receiptLease.unitId)
-    : undefined;
-  const receiptUnitQuery = useGetUnitQuery(receiptLease?.unitId ?? 0, {
-    skip: !receiptPayment || !receiptLease || Boolean(listReceiptUnit),
-  });
-  const receiptUnit = listReceiptUnit ?? receiptUnitQuery.data;
-
-  const listReceiptProperty = receiptUnit
-    ? properties.find((item) => item.id === receiptUnit.propertyId)
-    : undefined;
-  const receiptPropertyQuery = useGetPropertyQuery(receiptUnit?.propertyId ?? 0, {
-    skip: !receiptPayment || !receiptUnit || Boolean(listReceiptProperty),
-  });
-  const receiptProperty = listReceiptProperty ?? receiptPropertyQuery.data;
-
-  const listReceiptTenant = receiptLease
-    ? tenants.find((item) => item.id === receiptLease.tenantId)
-    : undefined;
-  const receiptTenantQuery = useGetTenantQuery(receiptLease?.tenantId ?? 0, {
-    skip: !receiptPayment || !receiptLease || Boolean(listReceiptTenant),
-  });
-  const receiptTenant = listReceiptTenant ?? receiptTenantQuery.data;
-
-  const isLoadingReceiptDetails = Boolean(
-    receiptPayment &&
-    ((!listReceiptLease &&
-      (leasesLoading || receiptLeaseQuery.isLoading || receiptLeaseQuery.isFetching)) ||
-      (!listReceiptUnit &&
-        receiptLease &&
-        (unitsLoading || receiptUnitQuery.isLoading || receiptUnitQuery.isFetching)) ||
-      (!listReceiptProperty &&
-        receiptUnit &&
-        (propertiesLoading || receiptPropertyQuery.isLoading || receiptPropertyQuery.isFetching)) ||
-      (!listReceiptTenant &&
-        receiptLease &&
-        (tenantsLoading || receiptTenantQuery.isLoading || receiptTenantQuery.isFetching))),
-  );
-
   const receipt = receiptPayment
     ? {
         payment: receiptPayment,
-        tenantName: receiptTenant ? `${receiptTenant.firstName} ${receiptTenant.lastName}` : null,
-        tenantEmail: receiptTenant?.email ?? null,
-        propertyName:
-          receiptProperty?.name ?? (receiptUnit ? `Property #${receiptUnit.propertyId}` : null),
-        unitNumber: receiptUnit?.unitNumber ?? null,
+        tenantName: receiptPayment.tenantName ?? null,
+        tenantEmail: receiptPayment.tenantEmail ?? null,
+        propertyName: receiptPayment.propertyName ?? null,
+        unitNumber: receiptPayment.unitNumber ?? null,
       }
     : null;
 
@@ -377,29 +318,31 @@ export default function PaymentsPage() {
       sortKey: "id",
       cell: (payment) => {
         const lease = leases.find((item) => item.id === payment.leaseId);
-        const unit = lease ? units.find((item) => item.id === lease.unitId) : undefined;
-        const property = unit ? properties.find((item) => item.id === unit.propertyId) : undefined;
-        const tenant = lease ? tenants.find((item) => item.id === lease.tenantId) : undefined;
+        const propertyId = payment.propertyId ?? lease?.propertyId ?? null;
+        const tenantId = lease?.tenantId ?? null;
         return (
           <div className="min-w-0">
-            <p className="font-medium text-ink">Payment #{payment.id}</p>
+            <p className="font-medium text-ink">{payment.code ?? `Payment #${payment.id}`}</p>
             <p className="text-xs text-muted">{paymentMethodLabel(payment.method)}</p>
-            {lease ? (
+            {propertyId || tenantId ? (
               <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted">
-                {unit ? (
+                {propertyId ? (
                   <Link
-                    to={`/properties/${unit.propertyId}`}
+                    to={`/properties/${propertyId}`}
                     className="rounded-sm text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                   >
-                    {property ? property.name : `Property #${unit.propertyId}`} · Unit #{unit.id}
+                    {payment.propertyName ?? `Property #${propertyId}`}
+                    {payment.unitNumber ? ` · Unit ${payment.unitNumber}` : ""}
                   </Link>
                 ) : null}
-                <Link
-                  to={`/tenants/${lease.tenantId}`}
-                  className="rounded-sm text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
-                >
-                  {tenant ? `${tenant.firstName} ${tenant.lastName}` : `Tenant #${lease.tenantId}`}
-                </Link>
+                {tenantId ? (
+                  <Link
+                    to={`/tenants/${tenantId}`}
+                    className="rounded-sm text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+                  >
+                    {payment.tenantName ?? `Tenant #${tenantId}`}
+                  </Link>
+                ) : null}
               </p>
             ) : null}
           </div>
@@ -582,7 +525,6 @@ export default function PaymentsPage() {
       <PaymentReceiptModal
         open={receipt !== null}
         receipt={receipt}
-        isLoadingDetails={isLoadingReceiptDetails}
         onClose={() => setReceiptPayment(null)}
       />
 

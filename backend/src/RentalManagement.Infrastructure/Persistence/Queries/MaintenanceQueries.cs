@@ -1,7 +1,9 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using RentalManagement.Application.Dtos.Common;
 using RentalManagement.Application.Dtos.Maintenance;
 using RentalManagement.Application.Persistence;
+using RentalManagement.Domain.Entities;
 
 namespace RentalManagement.Infrastructure.Persistence.Queries;
 
@@ -62,19 +64,7 @@ public sealed class MaintenanceQueries : IMaintenanceQueries
         var items = await query
             .Skip((paging.Page - 1) * paging.PageSize)
             .Take(paging.PageSize)
-            .Select(m => new MaintenanceReadDto
-            {
-                Id = m.Id,
-                PropertyId = m.PropertyId,
-                UnitId = m.UnitId,
-                TenantId = m.TenantId,
-                Title = m.Title,
-                Description = m.Description,
-                Priority = m.Priority,
-                Status = m.Status,
-                CreatedAtUtc = m.CreatedAtUtc,
-                UpdatedAtUtc = m.UpdatedAtUtc
-            })
+            .Select(ToReadDto)
             .ToListAsync(cancellationToken);
 
         return new PagedResult<MaintenanceReadDto>
@@ -92,18 +82,25 @@ public sealed class MaintenanceQueries : IMaintenanceQueries
         => _db.MaintenanceRequests
             .AsNoTracking()
             .Where(m => m.Id == id)
-            .Select(m => new MaintenanceReadDto
-            {
-                Id = m.Id,
-                PropertyId = m.PropertyId,
-                UnitId = m.UnitId,
-                TenantId = m.TenantId,
-                Title = m.Title,
-                Description = m.Description,
-                Priority = m.Priority,
-                Status = m.Status,
-                CreatedAtUtc = m.CreatedAtUtc,
-                UpdatedAtUtc = m.UpdatedAtUtc
-            })
+            .Select(ToReadDto)
             .FirstOrDefaultAsync(cancellationToken);
+
+    private static readonly Expression<Func<MaintenanceRequest, MaintenanceReadDto>> ToReadDto =
+        m => new MaintenanceReadDto
+        {
+            Id = m.Id,
+            PropertyId = m.PropertyId,
+            UnitId = m.UnitId,
+            TenantId = m.TenantId,
+            PropertyName = m.Property != null ? m.Property.Name : null,
+            UnitNumber = m.Unit != null ? m.Unit.UnitNumber : null,
+            TenantName = m.Tenant != null ? (m.Tenant.FirstName + " " + m.Tenant.LastName).Trim() : null,
+            TenantEmail = m.Tenant != null ? m.Tenant.Email : null,
+            Title = m.Title,
+            Description = m.Description,
+            Priority = m.Priority,
+            Status = m.Status,
+            CreatedAtUtc = m.CreatedAtUtc,
+            UpdatedAtUtc = m.UpdatedAtUtc
+        };
 }

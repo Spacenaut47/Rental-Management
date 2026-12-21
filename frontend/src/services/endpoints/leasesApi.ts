@@ -4,8 +4,14 @@ import { queryString } from "../../types/paging";
 
 export interface Lease {
   id: number;
+  code?: string;
   unitId: number;
   tenantId: number;
+  propertyId?: number | null;
+  propertyName?: string | null;
+  unitNumber?: string | null;
+  tenantName?: string | null;
+  tenantEmail?: string | null;
   startDateUtc: string;
   endDateUtc: string;
   monthlyRent: number;

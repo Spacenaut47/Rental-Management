@@ -141,10 +141,8 @@ test.describe("Bulk actions and inline edits", () => {
     await confirmDelete(page);
 
     await expectToast(page, /2 payments deleted/i);
-    await expect(page.locator("main tbody tr", { hasText: `Payment #${first.id}` })).toHaveCount(0);
-    await expect(page.locator("main tbody tr", { hasText: `Payment #${second.id}` })).toHaveCount(
-      0,
-    );
+    await expect(page.locator("main tbody tr", { hasText: first.code })).toHaveCount(0);
+    await expect(page.locator("main tbody tr", { hasText: second.code })).toHaveCount(0);
   });
 
   test("deletes selected maintenance requests after confirmation", async ({ page, request }) => {
