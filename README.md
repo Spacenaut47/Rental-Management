@@ -142,7 +142,7 @@ the deployment and release checklists.
 
 ## Prerequisites
 
-- [.NET SDK 10](https://dotnet.microsoft.com/download) (the exact SDK is pinned in `global.json`)
+- [.NET SDK 11](https://dotnet.microsoft.com/download) (the exact SDK is pinned in `global.json`)
 - [Node.js 26](https://nodejs.org/) (see `frontend/.nvmrc`; run `nvm use` in `frontend/`)
 - [Docker](https://www.docker.com/) (optional, for Compose)
 
