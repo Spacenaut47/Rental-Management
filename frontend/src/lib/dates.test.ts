@@ -1,8 +1,20 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatUtcDate } from "./dates";
+import { describe, expect, it } from "vitest";
+import { formatUtcDate, normalizeUtcTimestamp } from "./dates";
 
-afterEach(() => {
-  vi.unstubAllEnvs();
+describe("normalizeUtcTimestamp", () => {
+  it("appends the UTC designator to zone-less ISO timestamps", () => {
+    expect(normalizeUtcTimestamp("2026-12-19T00:00:00")).toBe("2026-12-19T00:00:00Z");
+    expect(normalizeUtcTimestamp("2026-12-19T00:00:00.1234567")).toBe(
+      "2026-12-19T00:00:00.1234567Z",
+    );
+    expect(normalizeUtcTimestamp("2026-12-19T23:59")).toBe("2026-12-19T23:59Z");
+  });
+
+  it("preserves timestamps with explicit zones and date-only values", () => {
+    expect(normalizeUtcTimestamp("2026-12-19T00:00:00Z")).toBe("2026-12-19T00:00:00Z");
+    expect(normalizeUtcTimestamp("2026-12-19T05:30:00+05:30")).toBe("2026-12-19T05:30:00+05:30");
+    expect(normalizeUtcTimestamp("2026-12-19")).toBe("2026-12-19");
+  });
 });
 
 describe("formatUtcDate", () => {
@@ -10,11 +22,6 @@ describe("formatUtcDate", () => {
     expect(formatUtcDate("2026-12-19T00:00:00")).toBe("Dec 19, 2026");
     expect(formatUtcDate("2026-12-19T00:00:00.1234567")).toBe("Dec 19, 2026");
     expect(formatUtcDate("2026-12-19T23:59")).toBe("Dec 19, 2026");
-  });
-
-  it("normalizes naive timestamps in UTC+ timezones", () => {
-    vi.stubEnv("TZ", "Asia/Kolkata");
-    expect(formatUtcDate("2026-12-19T00:00:00")).toBe("Dec 19, 2026");
   });
 
   it("preserves explicit timezone offsets", () => {

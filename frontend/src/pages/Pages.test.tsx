@@ -4,7 +4,7 @@ import { File as NodeFile } from "node:buffer";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useLocation } from "react-router-dom";
-import { paged, stubApi } from "../test/apiStub";
+import { paged, postRequestBody, stubApi } from "../test/apiStub";
 import { authState, renderWithProviders } from "../test/utils";
 import SortFields from "../components/ui/SortFields";
 import AdminAuditPage from "./AdminAuditPage";
@@ -114,23 +114,6 @@ const maintenance = {
   status: 1,
   createdAtUtc: "2026-01-03T00:00:00Z",
 };
-
-async function createPaymentBody(
-  fetchMock: ReturnType<typeof stubApi>,
-  index = -1,
-): Promise<Record<string, unknown>> {
-  const calls = fetchMock.mock.calls.filter(([input, init]) => {
-    const method = input instanceof Request ? input.method : init?.method;
-    return method?.toUpperCase() === "POST";
-  });
-  const call = calls.at(index);
-  expect(call).toBeDefined();
-  const [input, init] = call!;
-  if (input instanceof Request) {
-    return JSON.parse(await input.clone().text()) as Record<string, unknown>;
-  }
-  return JSON.parse(String(init?.body)) as Record<string, unknown>;
-}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -330,14 +313,14 @@ describe("admin pages", () => {
     await user.type(screen.getByLabelText("Reference (optional)"), "CARD-TEST");
     await user.click(screen.getByRole("button", { name: "Record Payment" }));
     await dialogClosed();
-    expect(await createPaymentBody(fetchMock)).not.toHaveProperty("paidOnUtc");
+    expect(await postRequestBody(fetchMock)).not.toHaveProperty("paidOnUtc");
 
     await user.click(screen.getByRole("button", { name: "Add payment" }));
     expect(await screen.findByRole("dialog", { name: "Record payment" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Paid on"), { target: { value: "2026-01-15" } });
     await user.click(screen.getByRole("button", { name: "Record Payment" }));
     await dialogClosed();
-    expect(await createPaymentBody(fetchMock)).toMatchObject({
+    expect(await postRequestBody(fetchMock)).toMatchObject({
       paidOnUtc: "2026-01-15T00:00:00Z",
     });
 

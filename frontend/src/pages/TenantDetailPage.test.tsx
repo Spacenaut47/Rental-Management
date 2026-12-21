@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import TenantDetailPage from "./TenantDetailPage";
-import { paged, stubApi } from "../test/apiStub";
+import { paged, postRequestBody, stubApi } from "../test/apiStub";
 import { authState, renderWithProviders } from "../test/utils";
 
 const currentMonth = new Date().toISOString().slice(0, 7);
@@ -139,23 +139,6 @@ function stubTenant() {
     "/api/payments/lease/1": paged([payment]),
     "/api/payments": payment,
   });
-}
-
-async function paymentPostBody(
-  fetchMock: ReturnType<typeof stubApi>,
-  index = -1,
-): Promise<Record<string, unknown>> {
-  const calls = fetchMock.mock.calls.filter(([input, init]) => {
-    const method = input instanceof Request ? input.method : init?.method;
-    return method?.toUpperCase() === "POST";
-  });
-  const call = calls.at(index);
-  expect(call).toBeDefined();
-  const [input, init] = call!;
-  if (input instanceof Request) {
-    return JSON.parse(await input.clone().text()) as Record<string, unknown>;
-  }
-  return JSON.parse(String(init?.body)) as Record<string, unknown>;
 }
 
 describe("TenantDetailPage", () => {
@@ -295,7 +278,7 @@ describe("TenantDetailPage", () => {
     expect(within(paymentDialog).getByLabelText("Amount (USD)")).toHaveValue(1250);
     await user.click(within(paymentDialog).getByRole("button", { name: "Save Payment" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(await paymentPostBody(fetchMock)).not.toHaveProperty("paidOnUtc");
+    expect(await postRequestBody(fetchMock)).not.toHaveProperty("paidOnUtc");
 
     await user.click(screen.getByRole("button", { name: "Record Payment" }));
     const pastPaymentDialog = await screen.findByRole("dialog", { name: "Record payment" });
@@ -304,7 +287,7 @@ describe("TenantDetailPage", () => {
     });
     await user.click(within(pastPaymentDialog).getByRole("button", { name: "Save Payment" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(await paymentPostBody(fetchMock)).toMatchObject({
+    expect(await postRequestBody(fetchMock)).toMatchObject({
       paidOnUtc: "2026-01-15T00:00:00Z",
     });
   });
