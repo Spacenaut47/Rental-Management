@@ -39,6 +39,7 @@ export const unitsApi = baseApi.injectEndpoints({
       invalidatesTags: (_res, _err, arg) => [
         { type: "Unit", id: arg.id },
         { type: "Unit", id: "LIST" },
+        { type: "Maintenance", id: "LIST" },
         "Dashboard",
         { type: "Audit", id: "LIST" },
       ],
