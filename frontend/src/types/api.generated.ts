@@ -639,6 +639,15 @@ export type PostApiAuthLoginData = {
     url: '/api/Auth/login';
 };
 
+export type PostApiAuthLoginErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+};
+
+export type PostApiAuthLoginError = PostApiAuthLoginErrors[keyof PostApiAuthLoginErrors];
+
 export type PostApiAuthLoginResponses = {
     /**
      * OK
@@ -647,6 +656,47 @@ export type PostApiAuthLoginResponses = {
 };
 
 export type PostApiAuthLoginResponse = PostApiAuthLoginResponses[keyof PostApiAuthLoginResponses];
+
+export type PostApiAuthRefreshData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/Auth/refresh';
+};
+
+export type PostApiAuthRefreshErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+};
+
+export type PostApiAuthRefreshError = PostApiAuthRefreshErrors[keyof PostApiAuthRefreshErrors];
+
+export type PostApiAuthRefreshResponses = {
+    /**
+     * OK
+     */
+    200: AuthResponse;
+};
+
+export type PostApiAuthRefreshResponse = PostApiAuthRefreshResponses[keyof PostApiAuthRefreshResponses];
+
+export type PostApiAuthLogoutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/Auth/logout';
+};
+
+export type PostApiAuthLogoutResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PostApiAuthLogoutResponse = PostApiAuthLogoutResponses[keyof PostApiAuthLogoutResponses];
 
 export type PostApiAuthForgotPasswordData = {
     body: ForgotPasswordRequest;

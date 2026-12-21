@@ -1,10 +1,11 @@
-using RentalManagement.Application.Dtos.Auth;
-using RentalManagement.Application.Contracts;
+using System.Security.Claims;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using System.Security.Claims;
+using RentalManagement.Api.Security;
+using RentalManagement.Application.Contracts;
+using RentalManagement.Application.Dtos.Auth;
 
 namespace RentalManagement.Api.Controllers;
 
@@ -17,13 +18,15 @@ public class AuthController : ControllerBase
     private readonly IValidator<ForgotPasswordRequest> _forgotPasswordValidator;
     private readonly IValidator<ResetPasswordRequest> _resetPasswordValidator;
     private readonly IAccountRecoveryService _recovery;
+    private readonly IHostEnvironment _environment;
 
     public AuthController(
         IAuthService auth,
         IValidator<LoginRequest> loginValidator,
         IValidator<ForgotPasswordRequest> forgotPasswordValidator,
         IValidator<ResetPasswordRequest> resetPasswordValidator,
-        IAccountRecoveryService recovery)
+        IAccountRecoveryService recovery,
+        IHostEnvironment environment)
     {
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
         _loginValidator = loginValidator ?? throw new ArgumentNullException(nameof(loginValidator));
@@ -32,6 +35,7 @@ public class AuthController : ControllerBase
         _resetPasswordValidator = resetPasswordValidator
             ?? throw new ArgumentNullException(nameof(resetPasswordValidator));
         _recovery = recovery ?? throw new ArgumentNullException(nameof(recovery));
+        _environment = environment ?? throw new ArgumentNullException(nameof(environment));
     }
 
     [HttpPost("register")]
@@ -49,6 +53,8 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<AuthResponse>> Login(
         LoginRequest request,
         CancellationToken cancellationToken)
@@ -57,14 +63,76 @@ public class AuthController : ControllerBase
         if (!validation.IsValid)
             return BadRequest(validation.Errors);
 
-        var response = await _auth.LoginAsync(
+        var session = await _auth.LoginAsync(
             request.UsernameOrEmail,
             request.Password,
             cancellationToken);
 
-        return response is null
-            ? Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." })
-            : Ok(response);
+        if (session is null)
+        {
+            return Unauthorized(new { message = "Invalid credentials.", detail = "Invalid credentials." });
+        }
+
+        AuthCookies.AppendRefreshToken(
+            Response,
+            session.RefreshToken,
+            session.RefreshTokenExpiresAtUtc,
+            _environment);
+
+        return Ok(session.Response);
+    }
+
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    [EnableRateLimiting("refresh")]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<AuthResponse>> Refresh(CancellationToken cancellationToken)
+    {
+        if (!Request.Cookies.TryGetValue(AuthCookies.RefreshTokenCookieName, out var refreshToken) ||
+            string.IsNullOrWhiteSpace(refreshToken))
+        {
+            AuthCookies.DeleteRefreshToken(Response, _environment);
+            return Unauthorized(new
+            {
+                message = "Refresh token is invalid or expired.",
+                detail = "Refresh token is invalid or expired."
+            });
+        }
+
+        var session = await _auth.RefreshAsync(refreshToken, cancellationToken);
+        if (session is null)
+        {
+            AuthCookies.DeleteRefreshToken(Response, _environment);
+            return Unauthorized(new
+            {
+                message = "Refresh token is invalid or expired.",
+                detail = "Refresh token is invalid or expired."
+            });
+        }
+
+        AuthCookies.AppendRefreshToken(
+            Response,
+            session.RefreshToken,
+            session.RefreshTokenExpiresAtUtc,
+            _environment);
+
+        return Ok(session.Response);
+    }
+
+    [HttpPost("logout")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Logout(CancellationToken cancellationToken)
+    {
+        if (Request.Cookies.TryGetValue(AuthCookies.RefreshTokenCookieName, out var refreshToken) &&
+            !string.IsNullOrWhiteSpace(refreshToken))
+        {
+            await _auth.LogoutAsync(refreshToken, cancellationToken);
+        }
+
+        AuthCookies.DeleteRefreshToken(Response, _environment);
+        return NoContent();
     }
 
     [HttpPost("forgot-password")]

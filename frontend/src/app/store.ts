@@ -4,11 +4,17 @@ import toastReducer from "../features/toasts/toastSlice";
 import { baseApi } from "../services/baseApi";
 
 // Clear cached, user-specific API data whenever the signed-in account
-// changes so one session never shows another session's records.
+// changes or logs out so one session never shows another session's records.
+// Token rotation for the same user keeps existing cached data intact.
 const authListener = createListenerMiddleware();
 authListener.startListening({
   matcher: isAnyOf(setCredentials, logout),
-  effect: (_action, listenerApi) => {
+  effect: (action, listenerApi) => {
+    if (setCredentials.match(action)) {
+      const previousUserId =
+        (listenerApi.getOriginalState() as RootState).auth.user?.userId ?? null;
+      if (previousUserId === action.payload.user.userId) return;
+    }
     listenerApi.dispatch(baseApi.util.resetApiState());
   },
 });

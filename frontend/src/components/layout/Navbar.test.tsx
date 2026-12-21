@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import Navbar from "./Navbar";
 import {
@@ -50,6 +50,8 @@ describe("Navbar", () => {
   });
 
   it("shows account details and sign out in the user menu", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
     const { store, user } = renderWithProviders(<Navbar />, { auth: authState("Admin") });
 
     await user.click(screen.getByRole("button", { name: /Hi, admin/ }));
@@ -58,17 +60,25 @@ describe("Navbar", () => {
     expect(screen.queryByRole("menuitemradio")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
-    expect(store.getState().auth).toEqual({ token: null, user: null });
+    await waitFor(() =>
+      expect(store.getState().auth).toEqual({ token: null, user: null, initialized: true }),
+    );
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it("signs the user out when logout is clicked", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
     const { store, user } = renderWithProviders(<Navbar />, { auth: authState("Manager") });
 
     await user.click(screen.getByRole("button", { name: "Logout" }));
 
-    expect(store.getState().auth).toEqual({ token: null, user: null });
+    await waitFor(() =>
+      expect(store.getState().auth).toEqual({ token: null, user: null, initialized: true }),
+    );
     expect(localStorage.getItem("rm_token")).toBeNull();
     expect(screen.getByRole("link", { name: "Login" })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it("opens the mobile navigation drawer for signed-in users", async () => {

@@ -18,15 +18,18 @@ public class TenantInvitationsController : ControllerBase
     private readonly ITenantInvitationService _service;
     private readonly IValidator<TenantInvitationCreateDto> _createValidator;
     private readonly IValidator<TenantInvitationAcceptDto> _acceptValidator;
+    private readonly IHostEnvironment _environment;
 
     public TenantInvitationsController(
         ITenantInvitationService service,
         IValidator<TenantInvitationCreateDto> createValidator,
-        IValidator<TenantInvitationAcceptDto> acceptValidator)
+        IValidator<TenantInvitationAcceptDto> acceptValidator,
+        IHostEnvironment environment)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _createValidator = createValidator ?? throw new ArgumentNullException(nameof(createValidator));
         _acceptValidator = acceptValidator ?? throw new ArgumentNullException(nameof(acceptValidator));
+        _environment = environment ?? throw new ArgumentNullException(nameof(environment));
     }
 
     [HttpGet]
@@ -100,6 +103,12 @@ public class TenantInvitationsController : ControllerBase
         var validation = await _acceptValidator.ValidateAsync(dto, cancellationToken);
         if (!validation.IsValid) return BadRequest(validation.Errors);
 
-        return Ok(await _service.AcceptAsync(dto, cancellationToken));
+        var session = await _service.AcceptAsync(dto, cancellationToken);
+        AuthCookies.AppendRefreshToken(
+            Response,
+            session.RefreshToken,
+            session.RefreshTokenExpiresAtUtc,
+            _environment);
+        return Ok(session.Response);
     }
 }

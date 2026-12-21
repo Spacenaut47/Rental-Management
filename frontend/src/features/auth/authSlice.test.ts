@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthUser } from "../../types/auth";
-import authReducer, { logout, setCredentials } from "./authSlice";
+import authReducer, { logout, setCredentials, setInitialized } from "./authSlice";
 
 const user: AuthUser = {
   userId: 1,
@@ -14,37 +14,53 @@ describe("authSlice", () => {
     localStorage.clear();
   });
 
-  it("stores credentials in state and localStorage", () => {
-    const state = authReducer(
-      { token: null, user: null },
-      setCredentials({ token: "token-123", user }),
-    );
-
-    expect(state).toEqual({ token: "token-123", user });
-    expect(localStorage.getItem("rm_token")).toBe("token-123");
-    expect(JSON.parse(localStorage.getItem("rm_user")!)).toEqual(user);
-  });
-
-  it("clears state and localStorage on logout", () => {
-    const signedIn = authReducer(
-      { token: null, user: null },
-      setCredentials({ token: "token-123", user }),
-    );
-
-    expect(authReducer(signedIn, logout())).toEqual({ token: null, user: null });
-    expect(localStorage.getItem("rm_token")).toBeNull();
-    expect(localStorage.getItem("rm_user")).toBeNull();
-  });
-
-  it("hydrates from localStorage when the module loads", async () => {
-    localStorage.setItem("rm_token", "persisted-token");
-    localStorage.setItem("rm_user", JSON.stringify({ ...user, role: 1 }));
+  it("starts uninitialized with no credentials and clears legacy localStorage", async () => {
+    localStorage.setItem("rm_token", "legacy-token");
+    localStorage.setItem("rm_user", JSON.stringify(user));
     vi.resetModules();
 
     const { default: freshReducer } = await import("./authSlice");
     const state = freshReducer(undefined, { type: "@@INIT" });
 
-    expect(state.token).toBe("persisted-token");
-    expect(state.user?.role).toBe("Admin");
+    expect(state).toEqual({ token: null, user: null, initialized: false });
+    expect(localStorage.getItem("rm_token")).toBeNull();
+    expect(localStorage.getItem("rm_user")).toBeNull();
+  });
+
+  it("stores credentials in memory only without writing to localStorage", () => {
+    const state = authReducer(
+      { token: null, user: null, initialized: false },
+      setCredentials({ token: "token-123", user }),
+    );
+
+    expect(state).toEqual({ token: "token-123", user, initialized: true });
+    expect(localStorage.getItem("rm_token")).toBeNull();
+    expect(localStorage.getItem("rm_user")).toBeNull();
+  });
+
+  it("clears memory and any legacy localStorage values on logout", () => {
+    const signedIn = authReducer(
+      { token: null, user: null, initialized: false },
+      setCredentials({ token: "token-123", user }),
+    );
+    localStorage.setItem("rm_token", "stale");
+    localStorage.setItem("rm_user", "stale");
+
+    expect(authReducer(signedIn, logout())).toEqual({
+      token: null,
+      user: null,
+      initialized: true,
+    });
+    expect(localStorage.getItem("rm_token")).toBeNull();
+    expect(localStorage.getItem("rm_user")).toBeNull();
+  });
+
+  it("marks session initialized without discarding active credentials", () => {
+    const signedIn = { token: "token-123", user, initialized: false };
+    expect(authReducer(signedIn, setInitialized())).toEqual({
+      token: "token-123",
+      user,
+      initialized: true,
+    });
   });
 });

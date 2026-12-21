@@ -37,6 +37,16 @@ describe("ProtectedRoute", () => {
     expect(screen.getByRole("heading", { name: "Login page" })).toBeInTheDocument();
   });
 
+  it("shows a loading state while session bootstrap is in progress", () => {
+    renderWithProviders(routes, {
+      route: "/private",
+      auth: { token: null, user: null, initialized: false },
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent("Restoring session...");
+    expect(screen.queryByRole("heading", { name: "Login page" })).not.toBeInTheDocument();
+  });
+
   it("renders the route for signed-in users", () => {
     renderWithProviders(routes, {
       route: "/private",

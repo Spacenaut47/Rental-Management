@@ -21,18 +21,8 @@ const managerUser: RoleUser = {
   role: "Manager",
 };
 
-// The auth slice hydrates from localStorage at module load, so seed the
-// stubbed session on the login page and then let the next navigation pick it up.
-async function seedRole(page: Page, role: RoleUser) {
-  await page.goto("/login");
-  await page.evaluate(
-    ({ token, user }) => {
-      localStorage.setItem("rm_token", token);
-      localStorage.setItem("rm_user", JSON.stringify(user));
-    },
-    { token: "e2e-stub-token", user: role },
-  );
-}
+// Auth v3 bootstraps session state from /api/auth/refresh, so stub the
+// refresh endpoint for each role instead of seeding localStorage.
 
 function paged<T>(items: T[]) {
   return { items, total: items.length, page: 1, pageSize: 20 };
@@ -116,7 +106,7 @@ const agreement = {
   tenantSignedAtUtc: null,
 };
 
-async function stubApi(page: Page, withItems = false) {
+async function stubApi(page: Page, role: RoleUser, withItems = false) {
   return page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     const json = (body: unknown) =>
@@ -125,6 +115,17 @@ async function stubApi(page: Page, withItems = false) {
         contentType: "application/json",
         body: JSON.stringify(body),
       });
+
+    if (path === "/api/auth/refresh") {
+      return json({
+        accessToken: "e2e-stub-token",
+        expiresAtUtc: "2099-01-01T00:00:00Z",
+        userId: role.userId,
+        username: role.username,
+        email: role.email,
+        role: role.role,
+      });
+    }
 
     if (path === "/api/properties") return json(paged(withItems ? [property] : []));
     if (path === "/api/tenants") return json(paged(withItems ? [tenant] : []));
@@ -171,8 +172,7 @@ const staffListRoutes = ["/properties", "/tenants", "/units", "/leases", "/payme
 
 test.describe("UI authorization matrix — Staff role", () => {
   test("staff cannot see write controls on staff list pages", async ({ page }) => {
-    await seedRole(page, staffUser);
-    await stubApi(page, true);
+    await stubApi(page, staffUser, true);
 
     for (const route of staffListRoutes) {
       await page.goto(route);
@@ -186,8 +186,7 @@ test.describe("UI authorization matrix — Staff role", () => {
   });
 
   test("staff sees read-only draft on /documents", async ({ page }) => {
-    await seedRole(page, staffUser);
-    await stubApi(page, true);
+    await stubApi(page, staffUser, true);
 
     await page.goto("/documents");
     await page.getByRole("button", { name: "Open agreement 1" }).click();
@@ -197,8 +196,7 @@ test.describe("UI authorization matrix — Staff role", () => {
   });
 
   test("staff can add maintenance but cannot edit or delete", async ({ page }) => {
-    await seedRole(page, staffUser);
-    await stubApi(page);
+    await stubApi(page, staffUser);
 
     await page.goto("/maintenance");
     await expect(page.getByRole("button", { name: /Add request/i })).toBeVisible();
@@ -209,16 +207,14 @@ test.describe("UI authorization matrix — Staff role", () => {
   });
 
   test("staff visiting /invitations redirects to /", async ({ page }) => {
-    await seedRole(page, staffUser);
-    await stubApi(page);
+    await stubApi(page, staffUser);
 
     await page.goto("/invitations");
     await expect(page).toHaveURL(/\/$/);
   });
 
   test("staff visiting /admin/audit redirects to /", async ({ page }) => {
-    await seedRole(page, staffUser);
-    await stubApi(page);
+    await stubApi(page, staffUser);
 
     await page.goto("/admin/audit");
     await expect(page).toHaveURL(/\/$/);
@@ -227,8 +223,7 @@ test.describe("UI authorization matrix — Staff role", () => {
 
 test.describe("UI authorization matrix — Manager role", () => {
   test("manager can add and edit but not delete on staff list pages", async ({ page }) => {
-    await seedRole(page, managerUser);
-    await stubApi(page, true);
+    await stubApi(page, managerUser, true);
 
     for (const route of staffListRoutes) {
       await page.goto(route);
@@ -240,8 +235,7 @@ test.describe("UI authorization matrix — Manager role", () => {
   });
 
   test("manager can update maintenance but cannot delete", async ({ page }) => {
-    await seedRole(page, managerUser);
-    await stubApi(page, true);
+    await stubApi(page, managerUser, true);
 
     await page.goto("/maintenance");
     await expect(page.getByRole("checkbox")).toHaveCount(1);
@@ -251,8 +245,7 @@ test.describe("UI authorization matrix — Manager role", () => {
   });
 
   test("manager visiting /admin/audit redirects to /", async ({ page }) => {
-    await seedRole(page, managerUser);
-    await stubApi(page);
+    await stubApi(page, managerUser);
 
     await page.goto("/admin/audit");
     await expect(page).toHaveURL(/\/$/);
