@@ -484,6 +484,60 @@ describe("admin pages", () => {
     expect(screen.getByRole("radio", { name: "Board" })).toHaveAttribute("aria-checked", "true");
   });
 
+  it("shows request photos in the board details sheet without opening the editor", async () => {
+    stubObjectUrls();
+    const attachment = {
+      id: 3,
+      maintenanceRequestId: 1,
+      fileName: "leak.png",
+      contentType: "image/png",
+      sizeBytes: 2048,
+      uploadedBy: "tenant",
+      createdAtUtc: "2026-03-01T00:00:00Z",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(requestUrl(input), "http://localhost").pathname;
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        });
+
+      if (path === "/api/maintenance/1/attachments") return json([attachment]);
+      if (path === "/api/maintenance/1/attachments/3") {
+        return new Response(
+          new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" }),
+          {
+            status: 200,
+            headers: { "Content-Type": "image/png" },
+          },
+        );
+      }
+      if (path.startsWith("/api/maintenance")) return json(paged([maintenance]));
+      if (path.startsWith("/api/properties")) return json(paged([property]));
+      if (path.startsWith("/api/units")) return json(paged([unit]));
+      return json({ message: "Not found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { user } = renderWithProviders(<MaintenancePage />, { auth: authState("Admin") });
+
+    await user.click(screen.getByRole("radio", { name: "Board" }));
+    const open = await screen.findByRole("region", { name: "Open column" });
+    await user.click(within(open).getByRole("button", { name: "Inspect request 1: Leaking tap" }));
+
+    const sheet = await screen.findByRole("dialog", { name: /Request #1 . Leaking tap/ });
+    expect(await within(sheet).findByText("leak.png")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(sheet).getByRole("button", { name: "View photo leak.png" })).toBeEnabled(),
+    );
+    // The board sheet is read-only; upload and delete stay in the editor sheet.
+    expect(within(sheet).queryByText("choose a file")).not.toBeInTheDocument();
+    expect(
+      within(sheet).queryByRole("button", { name: "Delete photo leak.png" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("falls back to the list view and still toggles when web storage is unavailable", async () => {
     stubApi({
       "/api/maintenance": paged([maintenance]),

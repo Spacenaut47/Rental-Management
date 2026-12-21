@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { CalendarClock, ChevronDown, GripVertical, LoaderCircle, MapPin } from "lucide-react";
 import { useAppDispatch } from "../../app/hooks";
 import { toastAdded } from "../../features/toasts/toastSlice";
@@ -66,6 +66,8 @@ export type MaintenanceBoardProps = {
   onEdit?: (item: MaintenanceItem) => void;
   onDelete?: (item: MaintenanceItem) => void;
   onAdd?: () => void;
+  /** Optional attachments section rendered inside the details sheet. */
+  renderAttachments?: (item: MaintenanceItem) => ReactNode;
   isLoading?: boolean;
   isError?: boolean;
   onRetry?: () => void;
@@ -127,6 +129,7 @@ export default function MaintenanceBoard({
   onEdit,
   onDelete,
   onAdd,
+  renderAttachments,
   isLoading = false,
   isError = false,
   onRetry,
@@ -539,6 +542,10 @@ export default function MaintenanceBoard({
                 </dd>
               </div>
             </dl>
+
+            {renderAttachments ? (
+              <div className="border-t border-line pt-4">{renderAttachments(inspected)}</div>
+            ) : null}
 
             {canUpdate || onDelete || onEdit ? (
               <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">

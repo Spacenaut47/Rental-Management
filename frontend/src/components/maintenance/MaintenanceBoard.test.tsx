@@ -131,6 +131,19 @@ describe("MaintenanceBoard", () => {
     expect(within(sheet).getAllByText("Open").length).toBeGreaterThan(0);
   });
 
+  it("renders the attachments section in the details sheet", async () => {
+    const renderAttachments = vi.fn(() => <p>Request photos</p>);
+    const { user } = renderWithProviders(
+      <MaintenanceBoard {...boardProps({ renderAttachments })} />,
+      { auth: authState("Staff") },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Inspect request 1: Leaking tap" }));
+    const sheet = await screen.findByRole("dialog", { name: /Request #1 . Leaking tap/ });
+    expect(within(sheet).getByText("Request photos")).toBeInTheDocument();
+    expect(renderAttachments).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+  });
+
   it("moves a card optimistically through the keyboard-accessible Move to menu", async () => {
     let resolveMove!: () => void;
     const onStatusChange = vi.fn(
