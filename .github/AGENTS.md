@@ -180,16 +180,17 @@ For frontend work, run from `frontend`:
 
 ```bash
 npm ci
-npm run check
-npm run test:coverage
+npm run format
+npm run lint
+npm run build
+npx vitest run src/path/to/File.test.tsx
 npm run check:api
 ```
 
-`npm run check` covers formatting, .NET formatting, lint, frontend build, and unit
-tests. Coverage and API drift are separate checks.
-`npm run check:api` starts the local backend when it is not already reachable.
-Use the narrowest checks that cover the change, then run broader checks when
-the change or a failure warrants them.
+Full Vitest (`npm run test` / `npm run test:coverage` / `npm run check`) runs in
+CI. `npm run check:api` starts the local backend when it is not already
+reachable. Use the narrowest checks that cover the change, then run broader
+checks when the change or a failure warrants them.
 
 ### Fast iteration workflow
 
@@ -212,15 +213,23 @@ the change or a failure warrants them.
   implementing, rather than running the full coverage suite after every edit:
   - Frontend: `npx vitest run src/path/to/File.test.tsx`
   - Backend: `dotnet test backend/tests/RentalManagement.Tests --filter "FullyQualifiedName~ClassName"`
-- **Run the full gate once before committing:** Format directly (`npm run format`
+- **Run the gate once before committing:** Format directly (`npm run format`
   / `dotnet format`) and chain the final verification in one command (e.g.,
-  `npm run format && npm run lint && npm run build && npm run test:coverage`).
+  `npm run format && npm run lint && npm run build` plus targeted
+  `npx vitest run <affected test files>` for frontend, or `dotnet format` and
+  `dotnet test` for backend).
 
 **Do not run Playwright locally.** This includes E2E, accessibility, visual,
 headed, and UI-mode Playwright commands, and local snapshot updates. GitHub
 Actions runs these checks on pull requests; use those results and artifacts to
 validate browser behavior. Never report Playwright as passing based on a local
 run or skip a failing CI check without explaining the blocker.
+
+**Do not run the full Vitest suite or `npm run test:coverage` locally.** Only
+run targeted Vitest test files for the code you changed
+(`npx vitest run src/path/to/File.test.tsx`). GitHub Actions runs the full
+Vitest suite and coverage gate on pull requests; leave full frontend test runs
+and `npm run test:coverage` to CI.
 
 For workflow or configuration changes, preserve least-privilege
 `permissions`, avoid exposing secrets to untrusted code, and keep `actionlint`,
@@ -240,6 +249,8 @@ patterns and the repository's available labels aligned with file layout.
   databases, coverage reports, Playwright artifacts, or generated files unless
   the change explicitly requires tracked generated output.
 - Do not commit, push, or create a pull request unless the user requests it.
+- When working in a git worktree, delete the worktree (`git worktree remove <path>`) and local feature branch (`git branch -d <branch>`) once the PR is merged to `main` to keep the workspace clean.
+- When addressing PR review feedback, reply directly to each review comment noting the fix (with commit SHA) or explaining why it was skipped.
 - Keep documentation accurate to the current workflows and deployment model.
   Avoid publishing development test credentials even when discussing local
   authentication.
@@ -250,8 +261,9 @@ patterns and the repository's available labels aligned with file layout.
   unrelated edits.
 - Relevant backend/frontend checks pass, and generated API types are current
   when the API contract changes.
-- Playwright checks are left to GitHub Actions; confirm their PR status instead
-  of running them locally.
+- Playwright and the full Vitest/coverage suite are left to GitHub Actions;
+  run targeted Vitest files locally for changed frontend code and confirm PR CI
+  status instead of running them locally.
 - YAML/workflow changes pass the repository's YAML validation and have
   appropriate permissions, triggers, and secret handling.
 - Review the final diff for accidental files, secrets, stale instructions, and

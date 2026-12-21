@@ -601,13 +601,14 @@ export default function TenantDetailPage() {
     }
     setPaymentError("");
     try {
+      const paidOnUtc = paidOn && paidOn !== todayInputValue() ? `${paidOn}T00:00:00Z` : undefined;
       await createPayment({
         leaseId: effectiveLeaseId,
         amount: paymentForm.amount,
         method: paymentForm.method,
         reference: paymentForm.reference || undefined,
         notes: paymentForm.notes || undefined,
-        paidOnUtc: paidOn ? `${paidOn}T00:00:00Z` : undefined,
+        paidOnUtc,
       }).unwrap();
       dispatch(toastAdded("Payment recorded", "success"));
       closeSheet();
