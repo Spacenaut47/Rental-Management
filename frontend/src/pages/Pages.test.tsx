@@ -1074,3 +1074,104 @@ describe("SortFields", () => {
     );
   });
 });
+
+describe("enriched entity codes and display fallbacks", () => {
+  it("renders enriched unit code and propertyName when properties list is empty", async () => {
+    stubApi({
+      "/api/units": paged([{ ...unit, code: "UNT-001", propertyName: "Alpha Property" }]),
+      "/api/properties": paged([]),
+    });
+
+    renderWithProviders(<UnitsPage />, { auth: authState("Admin") });
+
+    expect(await screen.findByText(/UNT-001/)).toBeInTheDocument();
+    expect(screen.getByText(/Alpha Property/)).toBeInTheDocument();
+  });
+
+  it("renders enriched lease codes/links and plain-text fallbacks when lookup lists are empty", async () => {
+    stubApi({
+      "/api/leases": paged([
+        {
+          ...lease,
+          code: "LSE-001",
+          propertyId: 1,
+          propertyName: "Alpha Property",
+          unitNumber: "2A",
+          tenantName: "Ada Lovelace",
+        },
+        {
+          ...lease,
+          id: 2,
+          unitId: 99,
+          tenantId: 99,
+        },
+      ]),
+      "/api/units": paged([]),
+      "/api/tenants": paged([]),
+    });
+
+    renderWithProviders(<LeasesPage />, { auth: authState("Admin") });
+
+    expect(await screen.findByText(/LSE-001/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ada Lovelace" })).toBeInTheDocument();
+    expect(screen.getByText(/Unit #99/)).toBeInTheDocument();
+  });
+
+  it("renders enriched maintenance codes/labels and fallbacks when lookup lists are empty", async () => {
+    stubApi({
+      "/api/maintenance": paged([
+        {
+          ...maintenance,
+          code: "MNT-001",
+          propertyName: "Alpha Property",
+          unitNumber: "2A",
+        },
+        {
+          ...maintenance,
+          id: 2,
+          unitId: undefined,
+          title: "Broken gate",
+        },
+      ]),
+      "/api/properties": paged([]),
+      "/api/units": paged([]),
+    });
+
+    renderWithProviders(<MaintenancePage />, { auth: authState("Admin") });
+
+    expect(await screen.findByText(/MNT-001/)).toBeInTheDocument();
+    expect(screen.getByText(/Alpha Property/)).toBeInTheDocument();
+    expect(screen.getByText(/Unit 2A/)).toBeInTheDocument();
+    expect(screen.getByText(/Property #1/)).toBeInTheDocument();
+  });
+
+  it("renders enriched and unenriched payments and opens fallback receipt", async () => {
+    stubApi({
+      "/api/leases": paged([lease]),
+      "/api/payments/lease/1/total": 2500,
+      "/api/payments/lease/1": paged([
+        {
+          ...payment,
+          code: "PAY-001",
+          propertyId: 1,
+          propertyName: "Alpha Property",
+          unitNumber: "2A",
+          tenantName: "Ada Lovelace",
+          tenantEmail: "ada@test.local",
+        },
+        {
+          ...payment,
+          id: 2,
+        },
+      ]),
+    });
+
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+
+    expect(await screen.findByText(/PAY-001/)).toBeInTheDocument();
+    expect(screen.getByText(/Payment #2/)).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("button", { name: /receipt/i })[1]);
+    expect(await screen.findByRole("dialog", { name: /Payment receipt/i })).toBeInTheDocument();
+  });
+});
