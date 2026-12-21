@@ -38,7 +38,39 @@ describe("useAuthHttp", () => {
     expect(request.headers.get("Authorization")).toBe("Bearer test-token");
   });
 
-  it("logs the user out when the API answers 401", async () => {
+  it("refreshes the token once on 401 and retries the request", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const req = input as Request;
+      if (req.url.endsWith("/auth/refresh")) {
+        return new Response(
+          JSON.stringify({
+            accessToken: "refreshed-token",
+            expiresAtUtc: "2027-01-01T00:00:00Z",
+            userId: 1,
+            username: "admin",
+            email: "admin@local.test",
+            role: 1,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (req.headers.get("Authorization") === "Bearer test-token") {
+        return new Response(null, { status: 401 });
+      }
+
+      return new Response("csv-data", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { store, http } = setup();
+    const response = await http<string>({ url: "/exports/properties", responseType: "text" });
+
+    expect(response.data).toBe("csv-data");
+    expect(store.getState().auth.token).toBe("refreshed-token");
+  });
+
+  it("logs the user out when refresh fails after a 401", async () => {
     stubFetch(401);
     const { store, http } = setup();
 

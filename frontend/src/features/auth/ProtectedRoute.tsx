@@ -12,7 +12,16 @@ export default function ProtectedRoute({
 }) {
   const token = useAppSelector((s) => s.auth.token);
   const user = useAppSelector((s) => s.auth.user);
+  const initialized = useAppSelector((s) => s.auth.initialized);
   const location = useLocation();
+
+  if (initialized === false) {
+    return (
+      <p role="status" className="state-loading">
+        Restoring session...
+      </p>
+    );
+  }
 
   if (!token || !user) return <Navigate to="/login" replace state={{ from: location }} />;
 

@@ -30,7 +30,7 @@ public interface ITenantInvitationService
         string token,
         CancellationToken cancellationToken = default);
 
-    Task<AuthResponse> AcceptAsync(
+    Task<AuthSessionResult> AcceptAsync(
         TenantInvitationAcceptDto dto,
         CancellationToken cancellationToken = default);
 }

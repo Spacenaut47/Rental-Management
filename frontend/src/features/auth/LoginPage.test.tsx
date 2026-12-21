@@ -107,7 +107,8 @@ describe("LoginPage", () => {
         email: "admin@local.test",
         role: "Admin",
       },
+      initialized: true,
     });
-    expect(localStorage.getItem("rm_token")).toBe("token-123");
+    expect(localStorage.getItem("rm_token")).toBeNull();
   });
 });

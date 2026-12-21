@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.IdentityModel.Tokens;
 using RentalManagement.Application.Abstractions;
@@ -45,4 +46,18 @@ public sealed class TokenService : ITokenService
 
         return (handler.WriteToken(token), expires);
     }
+
+    public (string token, string tokenHash, DateTime expiresAtUtc) CreateRefreshToken()
+    {
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .Replace("+", "-")
+            .Replace("/", "_")
+            .TrimEnd('=');
+
+        var expiresAtUtc = _timeProvider.GetUtcNow().UtcDateTime.AddDays(_jwt.RefreshTokenDays);
+        return (token, HashRefreshToken(token), expiresAtUtc);
+    }
+
+    public string HashRefreshToken(string token)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }

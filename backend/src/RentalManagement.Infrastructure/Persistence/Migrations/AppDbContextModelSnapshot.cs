@@ -7,810 +7,878 @@ using RentalManagement.Infrastructure.Persistence;
 
 #nullable disable
 
-namespace RentalManagement.Infrastructure.Persistence.Migrations
+namespace RentalManagement.Infrastructure.Persistence.Migrations;
+
+[DbContext(typeof(AppDbContext))]
+partial class AppDbContextModelSnapshot : ModelSnapshot
 {
-    [DbContext(typeof(AppDbContext))]
-    partial class AppDbContextModelSnapshot : ModelSnapshot
+    // If you encounter a merge conflict in the line below, it means you need to
+    // discard one of the migration branches and recreate its migrations on top of
+    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
+    public override string LastMigrationId => "20261221182058_AddRefreshTokens";
+
+    protected override void BuildModel(ModelBuilder modelBuilder)
     {
-        protected override void BuildModel(ModelBuilder modelBuilder)
-        {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
+        modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.AuditLog", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("RentalManagement.Domain.Entities.AuditLog", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Action")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("Action")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Actor")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("Actor")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("AtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("AtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Details")
-                        .HasColumnType("TEXT");
+                b.Property<string>("Details")
+                    .HasColumnType("TEXT");
 
-                    b.Property<int?>("EntityId")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("EntityId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("EntityName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("EntityName")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("AtUtc");
+                b.HasIndex("AtUtc");
 
-                    b.HasIndex("EntityName", "AtUtc");
+                b.HasIndex("EntityName", "AtUtc");
 
-                    b.ToTable("AuditLogs");
-                });
+                b.ToTable("AuditLogs");
+            });
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.Lease", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("RentalManagement.Domain.Entities.Lease", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("EndDateUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("EndDateUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("IsActive")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<decimal>("MonthlyRent")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("TEXT");
+                b.Property<decimal>("MonthlyRent")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("TEXT");
 
-                    b.Property<decimal>("SecurityDeposit")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("TEXT");
+                b.Property<decimal>("SecurityDeposit")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("StartDateUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("StartDateUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("TenantId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("TenantId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTime?>("TerminatedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("TerminatedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("UnitId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("UnitId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTime?>("UpdatedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("UpdatedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("TenantId", "StartDateUtc");
+                b.HasIndex("TenantId", "StartDateUtc");
 
-                    b.HasIndex("UnitId", "IsActive", "StartDateUtc", "EndDateUtc");
+                b.HasIndex("UnitId", "IsActive", "StartDateUtc", "EndDateUtc");
 
-                    b.ToTable("Leases");
-                });
+                b.ToTable("Leases");
+            });
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.LeaseAgreement", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("RentalManagement.Domain.Entities.LeaseAgreement", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("City")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("City")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<byte[]>("Content")
-                        .IsRequired()
-                        .HasColumnType("BLOB");
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("BLOB");
 
-                    b.Property<string>("ContentSha256")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("ContentSha256")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Country")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("Country")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("CreatedBy")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("EndDateUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("EndDateUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("ExpiresAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("ExpiresAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("IssuedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("IssuedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("LeaseId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("LeaseId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTime?>("ManagerSignedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("ManagerSignedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("ManagerSignerName")
-                        .HasColumnType("TEXT");
+                b.Property<string>("ManagerSignerName")
+                    .HasColumnType("TEXT");
 
-                    b.Property<decimal>("MonthlyRent")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("TEXT");
+                b.Property<decimal>("MonthlyRent")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("PaymentDueDay")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("PaymentDueDay")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("PropertyAddressLine1")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("PropertyAddressLine1")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("PropertyAddressLine2")
-                        .HasColumnType("TEXT");
+                b.Property<string>("PropertyAddressLine2")
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("PropertyId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("PropertyId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("PropertyName")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("TEXT");
+                b.Property<string>("PropertyName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
 
-                    b.Property<decimal>("SecurityDeposit")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("TEXT");
+                b.Property<decimal>("SecurityDeposit")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("StartDateUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("StartDateUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("State")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("Status")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Status")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTime?>("TenantConsentAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("TenantConsentAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("TenantConsentText")
-                        .HasColumnType("TEXT");
+                b.Property<string>("TenantConsentText")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("TenantEmail")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("TEXT");
+                b.Property<string>("TenantEmail")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("TenantId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("TenantId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("TenantName")
-                        .IsRequired()
-                        .HasMaxLength(205)
-                        .HasColumnType("TEXT");
+                b.Property<string>("TenantName")
+                    .IsRequired()
+                    .HasMaxLength(205)
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("TenantSignedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("TenantSignedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("TenantSignerName")
-                        .HasColumnType("TEXT");
+                b.Property<string>("TenantSignerName")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("TermsText")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("TermsText")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("UnitId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("UnitId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("UnitNumber")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("UnitNumber")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("UpdatedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("UpdatedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("Version")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Version")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("VoidReason")
-                        .HasColumnType("TEXT");
+                b.Property<string>("VoidReason")
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("VoidedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("VoidedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Zip")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("Zip")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("UnitId");
+                b.HasIndex("UnitId");
 
-                    b.HasIndex("LeaseId", "CreatedAtUtc");
+                b.HasIndex("LeaseId", "CreatedAtUtc");
 
-                    b.HasIndex("LeaseId", "Version")
-                        .IsUnique();
+                b.HasIndex("LeaseId", "Version")
+                    .IsUnique();
 
-                    b.HasIndex("PropertyId", "CreatedAtUtc");
+                b.HasIndex("PropertyId", "CreatedAtUtc");
 
-                    b.HasIndex("Status", "ExpiresAtUtc");
+                b.HasIndex("Status", "ExpiresAtUtc");
 
-                    b.HasIndex("TenantId", "CreatedAtUtc");
+                b.HasIndex("TenantId", "CreatedAtUtc");
 
-                    b.ToTable("LeaseAgreements");
-                });
+                b.ToTable("LeaseAgreements");
+            });
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.MaintenanceAttachment", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("RentalManagement.Domain.Entities.MaintenanceAttachment", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<byte[]>("Content")
-                        .IsRequired()
-                        .HasColumnType("BLOB");
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("BLOB");
 
-                    b.Property<string>("ContentType")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT");
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("FileName")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("TEXT");
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("MaintenanceRequestId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("MaintenanceRequestId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<long>("SizeBytes")
-                        .HasColumnType("INTEGER");
+                b.Property<long>("SizeBytes")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("UploadedBy")
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT");
+                b.Property<string>("UploadedBy")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("MaintenanceRequestId");
+                b.HasIndex("MaintenanceRequestId");
 
-                    b.ToTable("MaintenanceAttachments");
-                });
+                b.ToTable("MaintenanceAttachments");
+            });
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.MaintenanceRequest", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("RentalManagement.Domain.Entities.MaintenanceRequest", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Description")
-                        .HasColumnType("TEXT");
+                b.Property<string>("Description")
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("Priority")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Priority")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("PropertyId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("PropertyId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Status")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Status")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int?>("TenantId")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("TenantId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<int?>("UnitId")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("UnitId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTime?>("UpdatedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("UpdatedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("Status");
+                b.HasIndex("Status");
 
-                    b.HasIndex("UnitId");
+                b.HasIndex("UnitId");
 
-                    b.HasIndex("PropertyId", "CreatedAtUtc");
+                b.HasIndex("PropertyId", "CreatedAtUtc");
 
-                    b.HasIndex("TenantId", "CreatedAtUtc");
+                b.HasIndex("TenantId", "CreatedAtUtc");
 
-                    b.HasIndex("PropertyId", "UnitId", "TenantId");
+                b.HasIndex("PropertyId", "UnitId", "TenantId");
 
-                    b.ToTable("MaintenanceRequests");
-                });
+                b.ToTable("MaintenanceRequests");
+            });
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.PasswordResetToken", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("RentalManagement.Domain.Entities.PasswordResetToken", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("ExpiresAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("ExpiresAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("RevokedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("RevokedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("UsedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("UsedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("UserId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("UserId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
+                b.HasIndex("TokenHash")
+                    .IsUnique();
 
-                    b.HasIndex("UserId");
+                b.HasIndex("UserId");
 
-                    b.ToTable("PasswordResetTokens");
-                });
+                b.ToTable("PasswordResetTokens");
+            });
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.Payment", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("RentalManagement.Domain.Entities.Payment", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<decimal>("Amount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("TEXT");
+                b.Property<decimal>("Amount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("LeaseId")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("LeaseId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Method")
-                        .HasColumnType("INTEGER");
+                b.Property<int>("Method")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("Notes")
-                        .HasColumnType("TEXT");
+                b.Property<string>("Notes")
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("PaidOnUtc")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("PaidOnUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Reference")
-                        .HasColumnType("TEXT");
+                b.Property<string>("Reference")
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("LeaseId", "PaidOnUtc");
+                b.HasIndex("LeaseId", "PaidOnUtc");
 
-                    b.HasIndex("PaidOnUtc", "Amount");
+                b.HasIndex("PaidOnUtc", "Amount");
 
-                    b.ToTable("Payments");
-                });
+                b.ToTable("Payments");
+            });
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.Property", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("RentalManagement.Domain.Entities.Property", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("AddressLine1")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("AddressLine1")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("AddressLine2")
-                        .HasColumnType("TEXT");
+                b.Property<string>("AddressLine2")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("City")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("City")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Country")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("Country")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Description")
-                        .HasColumnType("TEXT");
+                b.Property<string>("Description")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("State")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Zip")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("Zip")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.ToTable("Properties");
-                });
+                b.ToTable("Properties");
+            });
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.Tenant", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("RentalManagement.Domain.Entities.RefreshToken", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("ExpiresAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("FirstName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("FamilyId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("LastName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("ReplacedByTokenHash")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("NormalizedEmail")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("RevokedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Phone")
-                        .HasColumnType("TEXT");
+                b.Property<string>("RevokedReason")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("TEXT");
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int?>("UserId")
-                        .HasColumnType("INTEGER");
+                b.Property<DateTime?>("UsedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.Property<int>("UserId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("NormalizedEmail")
-                        .IsUnique();
+                b.HasKey("Id");
 
-                    b.HasIndex("UserId")
-                        .IsUnique();
+                b.HasIndex("ExpiresAtUtc");
 
-                    b.ToTable("Tenants");
-                });
+                b.HasIndex("FamilyId");
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.TenantInvitation", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                b.HasIndex("TokenHash")
+                    .IsUnique();
 
-                    b.Property<DateTime?>("AcceptedAtUtc")
-                        .HasColumnType("TEXT");
+                b.HasIndex("UserId");
 
-                    b.Property<int?>("AcceptedUserId")
-                        .HasColumnType("INTEGER");
+                b.ToTable("RefreshTokens");
+            });
 
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("TEXT");
+        modelBuilder.Entity("RentalManagement.Domain.Entities.Tenant", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("CreatedBy")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime>("ExpiresAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<string>("FirstName")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("NormalizedEmail")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("LastName")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<DateTime?>("RevokedAtUtc")
-                        .HasColumnType("TEXT");
+                b.Property<string>("NormalizedEmail")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("TenantId")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("Phone")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.Property<int?>("UserId")
+                    .HasColumnType("INTEGER");
 
-                    b.HasIndex("TenantId");
+                b.HasKey("Id");
 
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
+                b.HasIndex("NormalizedEmail")
+                    .IsUnique();
 
-                    b.HasIndex("NormalizedEmail", "AcceptedAtUtc", "RevokedAtUtc", "ExpiresAtUtc");
+                b.HasIndex("UserId")
+                    .IsUnique();
 
-                    b.ToTable("TenantInvitations");
-                });
+                b.ToTable("Tenants");
+            });
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.Unit", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+        modelBuilder.Entity("RentalManagement.Domain.Entities.TenantInvitation", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Bathrooms")
-                        .HasColumnType("INTEGER");
+                b.Property<DateTime?>("AcceptedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("Bedrooms")
-                        .HasColumnType("INTEGER");
+                b.Property<int?>("AcceptedUserId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<bool>("IsOccupied")
-                        .HasColumnType("INTEGER");
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("PropertyId")
-                        .HasColumnType("INTEGER");
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Property<decimal>("Rent")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("TEXT");
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
 
-                    b.Property<int>("SizeSqFt")
-                        .HasColumnType("INTEGER");
+                b.Property<DateTime>("ExpiresAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("UnitNumber")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<string>("NormalizedEmail")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.HasKey("Id");
+                b.Property<DateTime?>("RevokedAtUtc")
+                    .HasColumnType("TEXT");
 
-                    b.HasIndex("PropertyId", "UnitNumber")
-                        .IsUnique();
+                b.Property<int>("TenantId")
+                    .HasColumnType("INTEGER");
 
-                    b.ToTable("Units");
-                });
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.User", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                b.HasKey("Id");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT");
+                b.HasIndex("TenantId");
 
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.HasIndex("TokenHash")
+                    .IsUnique();
 
-                    b.Property<byte[]>("LegacyPasswordHash")
-                        .IsRequired()
-                        .HasColumnType("BLOB");
+                b.HasIndex("NormalizedEmail", "AcceptedAtUtc", "RevokedAtUtc", "ExpiresAtUtc");
 
-                    b.Property<byte[]>("LegacyPasswordSalt")
-                        .IsRequired()
-                        .HasColumnType("BLOB");
+                b.ToTable("TenantInvitations");
+            });
 
-                    b.Property<string>("NormalizedEmail")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+        modelBuilder.Entity("RentalManagement.Domain.Entities.Unit", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("NormalizedUsername")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<int>("Bathrooms")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("PasswordHash")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<int>("Bedrooms")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<int>("Role")
-                        .HasColumnType("INTEGER");
+                b.Property<bool>("IsOccupied")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<string>("SecurityStamp")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<int>("PropertyId")
+                    .HasColumnType("INTEGER");
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("TEXT");
+                b.Property<decimal>("Rent")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("TEXT");
 
-                    b.Property<string>("Username")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
+                b.Property<int>("SizeSqFt")
+                    .HasColumnType("INTEGER");
 
-                    b.HasKey("Id");
+                b.Property<string>("UnitNumber")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.HasIndex("NormalizedEmail")
-                        .IsUnique();
+                b.HasKey("Id");
 
-                    b.HasIndex("NormalizedUsername")
-                        .IsUnique();
+                b.HasIndex("PropertyId", "UnitNumber")
+                    .IsUnique();
 
-                    b.ToTable("Users");
-                });
+                b.ToTable("Units");
+            });
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.Lease", b =>
-                {
-                    b.HasOne("RentalManagement.Domain.Entities.Tenant", "Tenant")
-                        .WithMany()
-                        .HasForeignKey("TenantId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+        modelBuilder.Entity("RentalManagement.Domain.Entities.User", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
 
-                    b.HasOne("RentalManagement.Domain.Entities.Unit", "Unit")
-                        .WithMany("Leases")
-                        .HasForeignKey("UnitId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
 
-                    b.Navigation("Tenant");
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Navigation("Unit");
-                });
+                b.Property<byte[]>("LegacyPasswordHash")
+                    .IsRequired()
+                    .HasColumnType("BLOB");
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.LeaseAgreement", b =>
-                {
-                    b.HasOne("RentalManagement.Domain.Entities.Lease", "Lease")
-                        .WithMany()
-                        .HasForeignKey("LeaseId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.Property<byte[]>("LegacyPasswordSalt")
+                    .IsRequired()
+                    .HasColumnType("BLOB");
 
-                    b.HasOne("RentalManagement.Domain.Entities.Property", "Property")
-                        .WithMany()
-                        .HasForeignKey("PropertyId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.Property<string>("NormalizedEmail")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.HasOne("RentalManagement.Domain.Entities.Tenant", "Tenant")
-                        .WithMany()
-                        .HasForeignKey("TenantId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.Property<string>("NormalizedUsername")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.HasOne("RentalManagement.Domain.Entities.Unit", "Unit")
-                        .WithMany()
-                        .HasForeignKey("UnitId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.Property<string>("PasswordHash")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Navigation("Lease");
+                b.Property<int>("Role")
+                    .HasColumnType("INTEGER");
 
-                    b.Navigation("Property");
+                b.Property<string>("SecurityStamp")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-                    b.Navigation("Tenant");
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("TEXT");
 
-                    b.Navigation("Unit");
-                });
+                b.Property<string>("Username")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.MaintenanceAttachment", b =>
-                {
-                    b.HasOne("RentalManagement.Domain.Entities.MaintenanceRequest", "MaintenanceRequest")
-                        .WithMany("Attachments")
-                        .HasForeignKey("MaintenanceRequestId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasKey("Id");
 
-                    b.Navigation("MaintenanceRequest");
-                });
+                b.HasIndex("NormalizedEmail")
+                    .IsUnique();
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.MaintenanceRequest", b =>
-                {
-                    b.HasOne("RentalManagement.Domain.Entities.Property", "Property")
-                        .WithMany()
-                        .HasForeignKey("PropertyId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.HasIndex("NormalizedUsername")
+                    .IsUnique();
 
-                    b.HasOne("RentalManagement.Domain.Entities.Tenant", "Tenant")
-                        .WithMany()
-                        .HasForeignKey("TenantId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                b.ToTable("Users");
+            });
 
-                    b.HasOne("RentalManagement.Domain.Entities.Unit", "Unit")
-                        .WithMany()
-                        .HasForeignKey("UnitId")
-                        .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity("RentalManagement.Domain.Entities.Lease", b =>
+            {
+                b.HasOne("RentalManagement.Domain.Entities.Tenant", "Tenant")
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                    b.Navigation("Property");
+                b.HasOne("RentalManagement.Domain.Entities.Unit", "Unit")
+                    .WithMany("Leases")
+                    .HasForeignKey("UnitId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                    b.Navigation("Tenant");
+                b.Navigation("Tenant");
 
-                    b.Navigation("Unit");
-                });
+                b.Navigation("Unit");
+            });
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.PasswordResetToken", b =>
-                {
-                    b.HasOne("RentalManagement.Domain.Entities.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("RentalManagement.Domain.Entities.LeaseAgreement", b =>
+            {
+                b.HasOne("RentalManagement.Domain.Entities.Lease", "Lease")
+                    .WithMany()
+                    .HasForeignKey("LeaseId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                    b.Navigation("User");
-                });
+                b.HasOne("RentalManagement.Domain.Entities.Property", "Property")
+                    .WithMany()
+                    .HasForeignKey("PropertyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.Payment", b =>
-                {
-                    b.HasOne("RentalManagement.Domain.Entities.Lease", "Lease")
-                        .WithMany()
-                        .HasForeignKey("LeaseId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.HasOne("RentalManagement.Domain.Entities.Tenant", "Tenant")
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                    b.Navigation("Lease");
-                });
+                b.HasOne("RentalManagement.Domain.Entities.Unit", "Unit")
+                    .WithMany()
+                    .HasForeignKey("UnitId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.Tenant", b =>
-                {
-                    b.HasOne("RentalManagement.Domain.Entities.User", "User")
-                        .WithOne()
-                        .HasForeignKey("RentalManagement.Domain.Entities.Tenant", "UserId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                b.Navigation("Lease");
 
-                    b.Navigation("User");
-                });
+                b.Navigation("Property");
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.TenantInvitation", b =>
-                {
-                    b.HasOne("RentalManagement.Domain.Entities.Tenant", "Tenant")
-                        .WithMany()
-                        .HasForeignKey("TenantId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Tenant");
 
-                    b.Navigation("Tenant");
-                });
+                b.Navigation("Unit");
+            });
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.Unit", b =>
-                {
-                    b.HasOne("RentalManagement.Domain.Entities.Property", "Property")
-                        .WithMany("Units")
-                        .HasForeignKey("PropertyId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+        modelBuilder.Entity("RentalManagement.Domain.Entities.MaintenanceAttachment", b =>
+            {
+                b.HasOne("RentalManagement.Domain.Entities.MaintenanceRequest", "MaintenanceRequest")
+                    .WithMany("Attachments")
+                    .HasForeignKey("MaintenanceRequestId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Property");
-                });
+                b.Navigation("MaintenanceRequest");
+            });
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.MaintenanceRequest", b =>
-                {
-                    b.Navigation("Attachments");
-                });
+        modelBuilder.Entity("RentalManagement.Domain.Entities.MaintenanceRequest", b =>
+            {
+                b.HasOne("RentalManagement.Domain.Entities.Property", "Property")
+                    .WithMany()
+                    .HasForeignKey("PropertyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.Property", b =>
-                {
-                    b.Navigation("Units");
-                });
+                b.HasOne("RentalManagement.Domain.Entities.Tenant", "Tenant")
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict);
 
-            modelBuilder.Entity("RentalManagement.Domain.Entities.Unit", b =>
-                {
-                    b.Navigation("Leases");
-                });
+                b.HasOne("RentalManagement.Domain.Entities.Unit", "Unit")
+                    .WithMany()
+                    .HasForeignKey("UnitId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("Property");
+
+                b.Navigation("Tenant");
+
+                b.Navigation("Unit");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.PasswordResetToken", b =>
+            {
+                b.HasOne("RentalManagement.Domain.Entities.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("User");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.Payment", b =>
+            {
+                b.HasOne("RentalManagement.Domain.Entities.Lease", "Lease")
+                    .WithMany()
+                    .HasForeignKey("LeaseId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Lease");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.RefreshToken", b =>
+            {
+                b.HasOne("RentalManagement.Domain.Entities.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("User");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.Tenant", b =>
+            {
+                b.HasOne("RentalManagement.Domain.Entities.User", "User")
+                    .WithOne()
+                    .HasForeignKey("RentalManagement.Domain.Entities.Tenant", "UserId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                b.Navigation("User");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.TenantInvitation", b =>
+            {
+                b.HasOne("RentalManagement.Domain.Entities.Tenant", "Tenant")
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Tenant");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.Unit", b =>
+            {
+                b.HasOne("RentalManagement.Domain.Entities.Property", "Property")
+                    .WithMany("Units")
+                    .HasForeignKey("PropertyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Property");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.MaintenanceRequest", b =>
+            {
+                b.Navigation("Attachments");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.Property", b =>
+            {
+                b.Navigation("Units");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.Unit", b =>
+            {
+                b.Navigation("Leases");
+            });
 #pragma warning restore 612, 618
-        }
     }
 }

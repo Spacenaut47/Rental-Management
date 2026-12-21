@@ -23,7 +23,7 @@ public sealed class TenantInvitationService : ITenantInvitationService
     private readonly ITenantStore _tenants;
     private readonly IUserStore _users;
     private readonly IPasswordHasher _hasher;
-    private readonly ITokenService _tokenService;
+    private readonly IAuthService _authService;
     private readonly IAuditLogWriter _audit;
     private readonly IEmailSender _email;
     private readonly ILogger<TenantInvitationService> _logger;
@@ -38,7 +38,7 @@ public sealed class TenantInvitationService : ITenantInvitationService
         ITenantStore tenants,
         IUserStore users,
         IPasswordHasher hasher,
-        ITokenService tokenService,
+        IAuthService authService,
         IAuditLogWriter audit,
         IEmailSender email,
         ILogger<TenantInvitationService> logger,
@@ -52,7 +52,7 @@ public sealed class TenantInvitationService : ITenantInvitationService
         _tenants = tenants ?? throw new ArgumentNullException(nameof(tenants));
         _users = users ?? throw new ArgumentNullException(nameof(users));
         _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
-        _tokenService = tokenService ?? throw new ArgumentNullException(nameof(tokenService));
+        _authService = authService ?? throw new ArgumentNullException(nameof(authService));
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _email = email ?? throw new ArgumentNullException(nameof(email));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -208,7 +208,7 @@ public sealed class TenantInvitationService : ITenantInvitationService
         };
     }
 
-    public Task<AuthResponse> AcceptAsync(
+    public Task<AuthSessionResult> AcceptAsync(
         TenantInvitationAcceptDto dto,
         CancellationToken cancellationToken = default)
         => _uow.ExecuteInTransactionAsync(async ct =>
@@ -263,17 +263,7 @@ public sealed class TenantInvitationService : ITenantInvitationService
                 ct);
             await _uow.SaveChangesAsync(ct);
 
-            var (accessToken, expiresAtUtc) = _tokenService.CreateAccessToken(user);
-
-            return new AuthResponse
-            {
-                AccessToken = accessToken,
-                ExpiresAtUtc = expiresAtUtc,
-                UserId = user.Id,
-                Username = user.Username,
-                Email = user.Email,
-                Role = user.Role
-            };
+            return await _authService.IssueSessionAsync(user, ct);
         }, cancellationToken);
 
     private DateTime Now => _timeProvider.GetUtcNow().UtcDateTime;

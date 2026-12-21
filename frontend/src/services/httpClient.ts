@@ -9,4 +9,5 @@ export const httpClient = axios.create({
   baseURL: API_BASE,
   adapter: ["fetch", "xhr", "http"],
   timeout: 30_000,
+  withCredentials: true,
 });
