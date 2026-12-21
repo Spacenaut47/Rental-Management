@@ -201,7 +201,9 @@ function MaintenanceFields({
 
 function BoardItemAttachments({ requestId }: { requestId: number }) {
   const http = useAuthHttp();
-  const { data, isLoading, isError } = useListMaintenanceAttachmentsQuery(requestId);
+  const { currentData, isError } = useListMaintenanceAttachmentsQuery(requestId);
+  const attachments = currentData ?? [];
+  const isLoading = currentData === undefined && !isError;
 
   const loadPreview = useCallback(
     async (attachmentId: number) => {
@@ -216,7 +218,7 @@ function BoardItemAttachments({ requestId }: { requestId: number }) {
 
   return (
     <MaintenanceAttachments
-      attachments={data ?? []}
+      attachments={attachments}
       loadPreview={loadPreview}
       onUpload={() => undefined}
       canUpload={false}
@@ -743,7 +745,7 @@ export default function MaintenancePage() {
             canDelete ? (item) => setPendingDelete({ kind: "single", id: item.id }) : undefined
           }
           onAdd={openCreate}
-          renderAttachments={(item) => <BoardItemAttachments requestId={item.id} />}
+          renderAttachments={(item) => <BoardItemAttachments key={item.id} requestId={item.id} />}
           isLoading={isLoading}
           isError={isError}
           onRetry={() => void refetch()}
