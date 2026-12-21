@@ -21,7 +21,7 @@ changelog:
         - security
     - title: CI & Tooling
       labels:
-        - area: ci
+        - "area: ci"
     - title: Documentation
       labels:
         - documentation
