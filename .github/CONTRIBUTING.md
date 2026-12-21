@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- .NET 10 SDK
+- .NET 11 SDK
 - Node.js 26 (see `frontend/.nvmrc` and the `engines` field in `frontend/package.json`)
 - Git
 
@@ -16,7 +16,7 @@ cd frontend
 npm ci
 ```
 
-The repository also includes a devcontainer for GitHub Codespaces and VS Code. Opening it installs .NET 10, Node.js 26, and project dependencies.
+The repository also includes a devcontainer for GitHub Codespaces and VS Code. Opening it installs .NET 11, Node.js 26, and project dependencies.
 
 Local development creates a seeded administrator for testing. Its credentials
 are intentionally not repeated in documentation; never use development

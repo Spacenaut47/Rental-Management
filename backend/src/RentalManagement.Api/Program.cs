@@ -194,8 +194,9 @@ builder.Services.AddOpenApi("v1", options =>
     options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
 });
 
-// 8) Controllers and response compression. Brotli first, gzip fallback;
-// CSV exports are included because spreadsheet exports compress well.
+// 8) Controllers and response compression. ASP.NET Core 11 defaults to
+// Zstandard, then Brotli, then gzip based on Accept-Encoding; CSV exports
+// are included because spreadsheet exports compress well.
 // HTTPS is enabled because production traffic arrives over HTTPS through
 // the platform proxy (TLS is terminated before Kestrel sees the request).
 builder.Services.AddResponseCompression(options =>
