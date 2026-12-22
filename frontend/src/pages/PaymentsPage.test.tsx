@@ -169,12 +169,24 @@ describe("PaymentsPage", () => {
   });
 
   it("shows summary error and unavailable total when summary fails while keeping list usable", async () => {
-    stubApi({
-      "/api/leases": paged([lease]),
-      "/api/payments/summary": () =>
-        new Response(JSON.stringify({ message: "fail" }), { status: 500 }),
-      "/api/payments": paged([payment]),
-    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/api/payments/summary")) {
+          return new Response(JSON.stringify({ message: "fail" }), {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        const body = url.includes("/api/leases") ? paged([lease]) : paged([payment]);
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
 
     renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
 
