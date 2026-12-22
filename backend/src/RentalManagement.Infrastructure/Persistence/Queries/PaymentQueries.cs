@@ -32,43 +32,20 @@ public sealed class PaymentQueries : IPaymentQueries
 
     public Task<PagedResult<PaymentReadDto>> GetPagedAsync(
         PagedQuery paging,
-        int? propertyId = null,
-        int? leaseId = null,
-        int? tenantId = null,
-        PaymentMethod? method = null,
-        DateTime? fromUtc = null,
-        DateTime? toUtc = null,
+        PaymentFilter? filter = null,
         CancellationToken cancellationToken = default)
     {
-        var query = ApplyFilters(
-            _db.Payments.AsNoTracking(),
-            propertyId,
-            leaseId,
-            tenantId,
-            method,
-            fromUtc,
-            toUtc);
+        var query = ApplyFilters(_db.Payments.AsNoTracking(), filter);
 
         return ToPagedResultAsync(query, paging, cancellationToken);
     }
 
     public async Task<PaymentSummaryDto> GetSummaryAsync(
-        int? propertyId = null,
-        int? leaseId = null,
-        int? tenantId = null,
-        PaymentMethod? method = null,
-        DateTime? fromUtc = null,
-        DateTime? toUtc = null,
+        PaymentFilter? filter = null,
         CancellationToken cancellationToken = default)
     {
-        var filteredPayments = ApplyFilters(
-            _db.Payments.AsNoTracking(),
-            propertyId,
-            leaseId,
-            tenantId,
-            method,
-            fromUtc,
-            toUtc);
+        var f = filter ?? new PaymentFilter();
+        var filteredPayments = ApplyFilters(_db.Payments.AsNoTracking(), f);
 
         var amounts = await filteredPayments
             .Select(p => p.Amount)
@@ -78,19 +55,19 @@ public sealed class PaymentQueries : IPaymentQueries
         var paymentCount = amounts.Count;
 
         var nowUtc = DateTime.UtcNow;
-        var windowStart = fromUtc ?? new DateTime(nowUtc.Year, nowUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var windowEnd = toUtc ?? nowUtc;
+        var windowStart = f.FromUtc ?? new DateTime(nowUtc.Year, nowUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var windowEnd = f.ToUtc ?? nowUtc;
 
         var activeLeasesQuery = _db.Leases
             .AsNoTracking()
             .Where(l => l.IsActive && l.StartDateUtc <= nowUtc && l.EndDateUtc > nowUtc);
 
-        if (propertyId.HasValue)
-            activeLeasesQuery = activeLeasesQuery.Where(l => l.Unit != null && l.Unit.PropertyId == propertyId.Value);
-        if (leaseId.HasValue)
-            activeLeasesQuery = activeLeasesQuery.Where(l => l.Id == leaseId.Value);
-        if (tenantId.HasValue)
-            activeLeasesQuery = activeLeasesQuery.Where(l => l.TenantId == tenantId.Value);
+        if (f.PropertyId.HasValue)
+            activeLeasesQuery = activeLeasesQuery.Where(l => l.Unit != null && l.Unit.PropertyId == f.PropertyId.Value);
+        if (f.LeaseId.HasValue)
+            activeLeasesQuery = activeLeasesQuery.Where(l => l.Id == f.LeaseId.Value);
+        if (f.TenantId.HasValue)
+            activeLeasesQuery = activeLeasesQuery.Where(l => l.TenantId == f.TenantId.Value);
 
         var activeLeases = await activeLeasesQuery
             .Select(l => new { l.Id, l.MonthlyRent })
@@ -135,25 +112,21 @@ public sealed class PaymentQueries : IPaymentQueries
 
     private static IQueryable<Payment> ApplyFilters(
         IQueryable<Payment> query,
-        int? propertyId,
-        int? leaseId,
-        int? tenantId,
-        PaymentMethod? method,
-        DateTime? fromUtc,
-        DateTime? toUtc)
+        PaymentFilter? filter)
     {
-        if (propertyId.HasValue)
-            query = query.Where(p => p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.PropertyId == propertyId.Value);
-        if (leaseId.HasValue)
-            query = query.Where(p => p.LeaseId == leaseId.Value);
-        if (tenantId.HasValue)
-            query = query.Where(p => p.Lease != null && p.Lease.TenantId == tenantId.Value);
-        if (method.HasValue)
-            query = query.Where(p => p.Method == method.Value);
-        if (fromUtc.HasValue)
-            query = query.Where(p => p.PaidOnUtc >= fromUtc.Value);
-        if (toUtc.HasValue)
-            query = query.Where(p => p.PaidOnUtc <= toUtc.Value);
+        if (filter is null) return query;
+        if (filter.PropertyId.HasValue)
+            query = query.Where(p => p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.PropertyId == filter.PropertyId.Value);
+        if (filter.LeaseId.HasValue)
+            query = query.Where(p => p.LeaseId == filter.LeaseId.Value);
+        if (filter.TenantId.HasValue)
+            query = query.Where(p => p.Lease != null && p.Lease.TenantId == filter.TenantId.Value);
+        if (filter.Method.HasValue)
+            query = query.Where(p => p.Method == filter.Method.Value);
+        if (filter.FromUtc.HasValue)
+            query = query.Where(p => p.PaidOnUtc >= filter.FromUtc.Value);
+        if (filter.ToUtc.HasValue)
+            query = query.Where(p => p.PaidOnUtc <= filter.ToUtc.Value);
         return query;
     }
 

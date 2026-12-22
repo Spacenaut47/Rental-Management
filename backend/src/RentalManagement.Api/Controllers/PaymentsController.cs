@@ -39,7 +39,10 @@ public class PaymentsController : ControllerBase
         [FromQuery] DateTime? fromUtc = null,
         [FromQuery] DateTime? toUtc = null,
         CancellationToken cancellationToken = default)
-        => Ok(await _service.GetPagedAsync(paging, propertyId, leaseId, tenantId, method, fromUtc, toUtc, cancellationToken));
+        => Ok(await _service.GetPagedAsync(
+            paging,
+            new PaymentFilter(propertyId, leaseId, tenantId, method, fromUtc, toUtc),
+            cancellationToken));
 
     [HttpGet("summary")]
     public async Task<ActionResult<PaymentSummaryDto>> GetSummary(
@@ -50,7 +53,9 @@ public class PaymentsController : ControllerBase
         [FromQuery] DateTime? fromUtc = null,
         [FromQuery] DateTime? toUtc = null,
         CancellationToken cancellationToken = default)
-        => Ok(await _service.GetSummaryAsync(propertyId, leaseId, tenantId, method, fromUtc, toUtc, cancellationToken));
+        => Ok(await _service.GetSummaryAsync(
+            new PaymentFilter(propertyId, leaseId, tenantId, method, fromUtc, toUtc),
+            cancellationToken));
 
     [HttpGet("lease/{leaseId:int}")]
     [ProducesResponseType(typeof(PagedResult<PaymentReadDto>), StatusCodes.Status200OK)]

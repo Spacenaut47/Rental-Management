@@ -16,7 +16,7 @@ const listFailureCases = [
   { path: "/leases", apiPath: "/api/leases", message: "Failed to load leases." },
   {
     path: "/payments",
-    apiPath: "/api/payments/lease/",
+    apiPath: "/api/payments",
     message: "Failed to load payments.",
   },
   {

@@ -69,7 +69,7 @@ namespace RentalManagement.Tests.Controllers
                 Total = 1
             };
             _serviceMock.Setup(s => s.GetPagedAsync(
-                    It.IsAny<PagedQuery>(), null, null, null, null, null, null, It.IsAny<CancellationToken>()))
+                    It.IsAny<PagedQuery>(), It.IsAny<PaymentFilter?>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(expected);
 
             var result = await CreateController().GetAll(
@@ -84,7 +84,7 @@ namespace RentalManagement.Tests.Controllers
         {
             var summary = new PaymentSummaryDto { Collected = 1200m, Pending = 300m, Overdue = 0m, PaymentCount = 2 };
             _serviceMock.Setup(s => s.GetSummaryAsync(
-                    null, null, null, null, null, null, It.IsAny<CancellationToken>()))
+                    It.IsAny<PaymentFilter?>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(summary);
 
             var result = await CreateController().GetSummary(
