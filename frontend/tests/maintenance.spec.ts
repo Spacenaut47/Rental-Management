@@ -258,9 +258,13 @@ test.describe("Maintenance", () => {
   }) => {
     const token = await apiLogin(request);
     const property = await createProperty(request, token);
-    const item = await createMaintenance(request, token, property.id, {
-      title: unique("KanbanCard"),
-    });
+    const item = await createMaintenance(
+      request,
+      token,
+      property.id,
+      undefined,
+      unique("KanbanCard"),
+    );
 
     await uiLogin(page);
     await page.goto("/maintenance");
@@ -302,9 +306,13 @@ test.describe("Maintenance", () => {
   }) => {
     const token = await apiLogin(request);
     const property = await createProperty(request, token);
-    const item = await createMaintenance(request, token, property.id, {
-      title: unique("PhotoTicket"),
-    });
+    const item = await createMaintenance(
+      request,
+      token,
+      property.id,
+      undefined,
+      unique("PhotoTicket"),
+    );
 
     await uiLogin(page);
     await page.goto("/maintenance");
