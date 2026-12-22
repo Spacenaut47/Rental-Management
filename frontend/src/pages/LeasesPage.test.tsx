@@ -180,3 +180,37 @@ describe("LeasesPage", () => {
     expect(screen.getByText(/Unit #99/)).toBeInTheDocument();
   });
 });
+
+function stubLeasesPage() {
+  return stubApi({
+    "/api/leases": paged([{ ...lease, id: 7, unitId: 11, tenantId: 3 }]),
+    "/api/tenants": paged([{ ...tenant, id: 3 }]),
+    "/api/units": paged([{ ...unit, id: 11, unitNumber: "1A" }]),
+    "/api/documents": paged([]),
+  });
+}
+
+describe("LeasesPage renewal action", () => {
+  it("launches the renewal wizard from a Manager row action", async () => {
+    stubLeasesPage();
+    const { user } = renderWithProviders(<LeasesPage />, {
+      auth: authState("Manager"),
+    });
+
+    const renew = await screen.findByRole("button", { name: "Renew lease 7" });
+    await user.click(renew);
+
+    const dialog = await screen.findByRole("dialog", { name: "Renew Lease" });
+    expect(within(dialog).getByRole("heading", { name: "Term & Dates" })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Next term start date")).toHaveValue("2026-12-31");
+    expect(within(dialog).getByLabelText("Next term end date")).toHaveValue("2027-12-30");
+  });
+
+  it("hides the renewal action from Staff", async () => {
+    stubLeasesPage();
+    renderWithProviders(<LeasesPage />, { auth: authState("Staff") });
+
+    expect(await screen.findByRole("table", { name: "Leases" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Renew lease 7" })).not.toBeInTheDocument();
+  });
+});

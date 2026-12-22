@@ -61,7 +61,7 @@ public sealed class SqlitePragmaConnectionInterceptor : DbConnectionInterceptor
         var isInMemory =
             string.IsNullOrWhiteSpace(sqlite.DataSource) ||
             string.Equals(sqlite.DataSource, ":memory:", StringComparison.OrdinalIgnoreCase) ||
-            sqlite.ConnectionString.Contains("Mode=Memory", StringComparison.OrdinalIgnoreCase);
+            new SqliteConnectionStringBuilder(sqlite.ConnectionString).Mode == SqliteOpenMode.Memory;
 
         return isInMemory
             ? CommonPragmasSql

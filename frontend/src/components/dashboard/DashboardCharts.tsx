@@ -52,7 +52,7 @@ const occupancyConfig = {
   },
   vacant: {
     label: "Vacant",
-    color: "var(--chart-5)",
+    color: "var(--chart-4)",
   },
 } satisfies ChartConfig;
 

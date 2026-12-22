@@ -15,10 +15,10 @@ export function prefetchRoute(dispatch: AppDispatch, to: string): void {
   const opts = { ifOlderThan: PREFETCH_AGE_SECONDS };
   switch (to) {
     case "/":
-      dispatch(dashboardApi.util.prefetch("getDashboardSummary", undefined, opts));
+      void dispatch(dashboardApi.util.prefetch("getDashboardSummary", undefined, opts));
       break;
     case "/properties":
-      dispatch(
+      void dispatch(
         propertiesApi.util.prefetch(
           "listProperties",
           { page: 1, pageSize: 20, sortBy: "createdAt", sortDir: "desc" },
@@ -27,7 +27,7 @@ export function prefetchRoute(dispatch: AppDispatch, to: string): void {
       );
       break;
     case "/tenants":
-      dispatch(
+      void dispatch(
         tenantsApi.util.prefetch(
           "listTenants",
           { page: 1, pageSize: 20, sortBy: "createdAt", sortDir: "desc" },
@@ -36,16 +36,16 @@ export function prefetchRoute(dispatch: AppDispatch, to: string): void {
       );
       break;
     case "/units":
-      dispatch(
+      void dispatch(
         unitsApi.util.prefetch(
           "listUnits",
-          { page: 1, pageSize: 20, sortBy: "unitNumber", sortDir: "asc" },
+          { page: 1, pageSize: 20, sortBy: "id", sortDir: "desc" },
           opts,
         ),
       );
       break;
     case "/leases":
-      dispatch(
+      void dispatch(
         leasesApi.util.prefetch(
           "listLeases",
           { page: 1, pageSize: 20, sortBy: "createdAtUtc", sortDir: "desc" },
@@ -54,7 +54,7 @@ export function prefetchRoute(dispatch: AppDispatch, to: string): void {
       );
       break;
     case "/maintenance":
-      dispatch(
+      void dispatch(
         maintenanceApi.util.prefetch(
           "listMaintenance",
           { page: 1, pageSize: 20, sortBy: "createdAtUtc", sortDir: "desc" },
@@ -63,10 +63,16 @@ export function prefetchRoute(dispatch: AppDispatch, to: string): void {
       );
       break;
     case "/documents":
-      dispatch(documentsApi.util.prefetch("listDocuments", { page: 1, pageSize: 20 }, opts));
+      void dispatch(
+        documentsApi.util.prefetch(
+          "listDocuments",
+          { page: 1, pageSize: 20, sortBy: "createdAtUtc", sortDir: "desc" },
+          opts,
+        ),
+      );
       break;
     case "/invitations":
-      dispatch(
+      void dispatch(
         tenantInvitationsApi.util.prefetch(
           "listTenantInvitations",
           { page: 1, pageSize: 20 },
@@ -75,7 +81,13 @@ export function prefetchRoute(dispatch: AppDispatch, to: string): void {
       );
       break;
     case "/admin/audit":
-      dispatch(adminApi.util.prefetch("listAudit", { page: 1, pageSize: 20 }, opts));
+      void dispatch(
+        adminApi.util.prefetch(
+          "listAudit",
+          { page: 1, pageSize: 20, sortBy: "atUtc", sortDir: "desc" },
+          opts,
+        ),
+      );
       break;
     default:
       break;
@@ -83,9 +95,11 @@ export function prefetchRoute(dispatch: AppDispatch, to: string): void {
 }
 
 export function prefetchPropertyDetail(dispatch: AppDispatch, id: number): void {
-  dispatch(propertiesApi.util.prefetch("getProperty", id, { ifOlderThan: PREFETCH_AGE_SECONDS }));
+  void dispatch(
+    propertiesApi.util.prefetch("getProperty", id, { ifOlderThan: PREFETCH_AGE_SECONDS }),
+  );
 }
 
 export function prefetchTenantDetail(dispatch: AppDispatch, id: number): void {
-  dispatch(tenantsApi.util.prefetch("getTenant", id, { ifOlderThan: PREFETCH_AGE_SECONDS }));
+  void dispatch(tenantsApi.util.prefetch("getTenant", id, { ifOlderThan: PREFETCH_AGE_SECONDS }));
 }
