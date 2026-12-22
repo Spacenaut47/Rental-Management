@@ -1,0 +1,139 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, within } from "@testing-library/react";
+import PaymentsPage from "./PaymentsPage";
+import { paged, postRequestBody, stubApi } from "../test/apiStub";
+import { authState, renderWithProviders } from "../test/utils";
+import { dialogClosed, property, tenant, unit, lease, payment } from "./pagesTestFixtures";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("PaymentsPage", () => {
+  it("filters, records, edits and deletes payments", async () => {
+    const fetchMock = stubApi({
+      "/api/payments/lease/1/total": 1250,
+      "/api/payments/lease/1": paged([payment]),
+      "/api/payments": paged([payment]),
+      "/api/leases": paged([lease]),
+    });
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+
+    expect(await screen.findByRole("button", { name: "Edit payment 1" })).toBeInTheDocument();
+
+    await user.type(screen.getByRole("searchbox", { name: "Search" }), "REF-1");
+    expect(await screen.findByText("Search: REF-1")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Add payment" }));
+    expect(await screen.findByRole("dialog", { name: "Record payment" })).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Amount (USD)"));
+    await user.type(screen.getByLabelText("Amount (USD)"), "450.25");
+    await user.selectOptions(screen.getByLabelText("Method"), "2");
+    await user.type(screen.getByLabelText("Reference (optional)"), "CARD-TEST");
+    await user.click(screen.getByRole("button", { name: "Record Payment" }));
+    await dialogClosed();
+    expect(await postRequestBody(fetchMock)).not.toHaveProperty("paidOnUtc");
+
+    await user.click(screen.getByRole("button", { name: "Add payment" }));
+    expect(await screen.findByRole("dialog", { name: "Record payment" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Paid on"), { target: { value: "2026-01-15" } });
+    await user.click(screen.getByRole("button", { name: "Record Payment" }));
+    await dialogClosed();
+    expect(await postRequestBody(fetchMock)).toMatchObject({
+      paidOnUtc: "2026-01-15T00:00:00Z",
+    });
+
+    await user.click(screen.getByRole("button", { name: "Edit payment 1" }));
+    expect(await screen.findByRole("dialog", { name: "Edit payment" })).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Amount (USD)"));
+    await user.type(screen.getByLabelText("Amount (USD)"), "275.50");
+    await user.click(screen.getByRole("button", { name: "Save Payment" }));
+    await dialogClosed();
+
+    await user.click(screen.getByRole("button", { name: "Delete payment 1" }));
+    await user.click(screen.getByRole("button", { name: "Confirm delete" }));
+    await dialogClosed();
+  });
+
+  it("opens a printable payment receipt for a payment", async () => {
+    const enrichedPayment = {
+      ...payment,
+      code: "PAY-001",
+      leaseCode: "LSE-001",
+      propertyId: property.id,
+      propertyName: property.name,
+      unitNumber: unit.unitNumber,
+      tenantName: `${tenant.firstName} ${tenant.lastName}`,
+      tenantEmail: tenant.email,
+    };
+    stubApi({
+      "/api/payments/lease/1/total": 1250,
+      "/api/payments/lease/1": paged([enrichedPayment]),
+      "/api/payments": paged([enrichedPayment]),
+      "/api/leases": paged([lease]),
+    });
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Staff") });
+
+    await user.click(await screen.findByRole("button", { name: "View Receipt" }));
+    const dialog = await screen.findByRole("dialog", { name: "Payment Receipt" });
+    expect(within(dialog).getByText("REC-1")).toBeInTheDocument();
+    expect(within(dialog).getByText("Ada Lovelace")).toBeInTheDocument();
+    expect(within(dialog).getByText("ada@test.local")).toBeInTheDocument();
+    expect(within(dialog).getByText("Alpha Property · Unit 2A")).toBeInTheDocument();
+    expect(within(dialog).getByText("$1,250.00")).toBeInTheDocument();
+    expect(within(dialog).getByText("Bank transfer")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Print Receipt" })).toBeInTheDocument();
+  });
+
+  it("switches leases from the payments header without opening filters", async () => {
+    const secondLease = { ...lease, id: 2, unitId: 2, tenantId: 2 };
+    const firstPayment = { ...payment, id: 1, leaseId: 1, reference: "LEASE-ONE" };
+    const secondPayment = { ...payment, id: 2, leaseId: 2, reference: "LEASE-TWO" };
+    stubApi({
+      "/api/payments/lease/1/total": 100,
+      "/api/payments/lease/2/total": 200,
+      "/api/payments/lease/1": paged([firstPayment]),
+      "/api/payments/lease/2": paged([secondPayment]),
+      "/api/payments": paged([firstPayment]),
+      "/api/leases": paged([lease, secondLease]),
+    });
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+
+    expect(await screen.findByText(/LEASE-ONE/)).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Switch lease"), "2");
+
+    expect(await screen.findByText(/LEASE-TWO/)).toBeInTheDocument();
+    expect(screen.queryByText(/LEASE-ONE/)).not.toBeInTheDocument();
+    expect(screen.getByText("Payments for Lease #2")).toBeInTheDocument();
+  });
+  it("renders enriched and unenriched payments and opens fallback receipt", async () => {
+    stubApi({
+      "/api/leases": paged([lease]),
+      "/api/payments/lease/1/total": 2500,
+      "/api/payments/lease/1": paged([
+        {
+          ...payment,
+          code: "PAY-001",
+          propertyId: 1,
+          propertyName: "Alpha Property",
+          unitNumber: "2A",
+          tenantName: "Ada Lovelace",
+          tenantEmail: "ada@test.local",
+        },
+        {
+          ...payment,
+          id: 2,
+        },
+      ]),
+    });
+
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+
+    expect(await screen.findByText(/PAY-001/)).toBeInTheDocument();
+    expect(screen.getByText(/Payment #2/)).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("button", { name: /receipt/i })[1]);
+    expect(await screen.findByRole("dialog", { name: /Payment receipt/i })).toBeInTheDocument();
+  });
+});

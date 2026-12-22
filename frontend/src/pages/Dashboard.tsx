@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Suspense, lazy, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -15,36 +15,15 @@ import {
   Wrench,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { Badge } from "../components/ui/badge";
 import Button from "../components/ui/Button";
 import LeaseRenewalDrawer from "../components/leases/LeaseRenewalDrawer";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
-import {
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "../components/ui/chart";
 import { Skeleton } from "../components/ui/skeleton";
 import StatCard from "../components/ui/StatCard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import RoleGate from "../features/auth/RoleGate";
 import {
-  formatAxisCurrency,
   formatCurrency,
   formatCurrencyIn,
   formatWholeCurrency,
@@ -58,6 +37,23 @@ import {
   useGetDashboardSummaryQuery,
 } from "../services/endpoints/dashboardApi";
 import type { DashboardAnalytics, RevenuePoint } from "../services/endpoints/dashboardApi";
+
+const CollectionBarChart = lazy(() =>
+  import("../components/dashboard/DashboardCharts").then((m) => ({
+    default: m.CollectionBarChart,
+  })),
+);
+const OccupancyPieChart = lazy(() =>
+  import("../components/dashboard/DashboardCharts").then((m) => ({ default: m.OccupancyPieChart })),
+);
+const VelocityAreaChart = lazy(() =>
+  import("../components/dashboard/DashboardCharts").then((m) => ({ default: m.VelocityAreaChart })),
+);
+const MaintenanceBarChart = lazy(() =>
+  import("../components/dashboard/DashboardCharts").then((m) => ({
+    default: m.MaintenanceBarChart,
+  })),
+);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXPIRING_WINDOW_DAYS = 30;
@@ -82,47 +78,11 @@ type MonthlyRevenuePoint = {
   pending: number;
 };
 
-const collectionConfig = {
-  collected: {
-    label: "Collected",
-    color: "var(--chart-1)",
-  },
-  pending: {
-    label: "Pending",
-    color: "var(--chart-4)",
-  },
-} satisfies ChartConfig;
-
-const velocityConfig = {
-  amount: {
-    label: "Daily revenue",
-    color: "var(--chart-1)",
-  },
-} satisfies ChartConfig;
-
-const maintenanceConfig = {
-  count: {
-    label: "Requests",
-    color: "var(--chart-2)",
-  },
-} satisfies ChartConfig;
-
 const dayFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
   timeZone: "UTC",
 });
-
-const occupancyConfig = {
-  occupied: {
-    label: "Occupied",
-    color: "var(--chart-2)",
-  },
-  vacant: {
-    label: "Vacant",
-    color: "var(--chart-4)",
-  },
-} satisfies ChartConfig;
 
 const maintenanceStatusTone = [
   "var(--chart-1)",
@@ -691,53 +651,9 @@ export default function Dashboard() {
                       role="img"
                       aria-label={`Bar chart of monthly rent collected versus expected rent for the last ${timeframe}`}
                     >
-                      <ChartContainer
-                        config={collectionConfig}
-                        className="aspect-auto h-[280px] w-full"
-                      >
-                        <BarChart
-                          accessibilityLayer
-                          data={monthlySeries}
-                          barGap={6}
-                          margin={{ left: 4, right: 4 }}
-                        >
-                          <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                          <XAxis
-                            dataKey="label"
-                            tickLine={false}
-                            tickMargin={10}
-                            axisLine={false}
-                            tickFormatter={(value) => String(value).split(" ")[0]}
-                          />
-                          <YAxis
-                            tickLine={false}
-                            axisLine={false}
-                            width={52}
-                            tickFormatter={(value: number) => formatAxisCurrency(value, currency)}
-                          />
-                          <ChartTooltip
-                            cursor={false}
-                            content={
-                              <ChartTooltipContent
-                                valueFormatter={(value) => formatCurrency(Number(value))}
-                              />
-                            }
-                          />
-                          <ChartLegend content={<ChartLegendContent />} />
-                          <Bar
-                            dataKey="collected"
-                            fill="var(--color-collected)"
-                            maxBarSize={28}
-                            radius={[6, 6, 0, 0]}
-                          />
-                          <Bar
-                            dataKey="pending"
-                            fill="var(--color-pending)"
-                            maxBarSize={28}
-                            radius={[6, 6, 0, 0]}
-                          />
-                        </BarChart>
-                      </ChartContainer>
+                      <Suspense fallback={<Skeleton className="h-[280px] w-full" />}>
+                        <CollectionBarChart data={monthlySeries} currency={currency} />
+                      </Suspense>
                     </div>
                     <p className="sr-only">
                       {monthlySeries
@@ -813,34 +729,13 @@ export default function Dashboard() {
                         role="img"
                         aria-label={`Occupancy donut chart: ${summary.occupiedUnits} occupied and ${vacancy} vacant of ${summary.units} units`}
                       >
-                        <ChartContainer
-                          config={occupancyConfig}
-                          className="mx-auto aspect-square max-h-[200px] w-full"
+                        <Suspense
+                          fallback={
+                            <Skeleton className="mx-auto aspect-square max-h-[200px] w-full" />
+                          }
                         >
-                          <PieChart accessibilityLayer>
-                            <ChartTooltip
-                              content={
-                                <ChartTooltipContent
-                                  hideLabel
-                                  nameKey="key"
-                                  valueFormatter={(value) => `${Number(value)} units`}
-                                />
-                              }
-                            />
-                            <Pie
-                              data={occupancyData}
-                              dataKey="value"
-                              nameKey="key"
-                              innerRadius="62%"
-                              outerRadius="88%"
-                              paddingAngle={2}
-                              strokeWidth={0}
-                            >
-                              <Cell fill="var(--color-occupied)" />
-                              <Cell fill="var(--color-vacant)" />
-                            </Pie>
-                          </PieChart>
-                        </ChartContainer>
+                          <OccupancyPieChart data={occupancyData} />
+                        </Suspense>
                       </div>
                       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                         <span className="text-2xl font-semibold tabular-nums text-ink">
@@ -950,48 +845,9 @@ export default function Dashboard() {
                   role="img"
                   aria-label={`Area chart of daily rent payments for the last ${timeframe}`}
                 >
-                  <ChartContainer config={velocityConfig} className="aspect-auto h-[230px] w-full">
-                    <AreaChart
-                      accessibilityLayer
-                      data={dailyVelocityData}
-                      margin={{ left: 4, right: 4 }}
-                    >
-                      <defs>
-                        <linearGradient id="revenueVelocityFill" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="var(--color-amount)" stopOpacity={0.28} />
-                          <stop offset="95%" stopColor="var(--color-amount)" stopOpacity={0.02} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                      <XAxis
-                        dataKey="label"
-                        tickLine={false}
-                        axisLine={false}
-                        tickMargin={8}
-                        minTickGap={24}
-                      />
-                      <YAxis
-                        tickLine={false}
-                        axisLine={false}
-                        width={52}
-                        tickFormatter={(value: number) => formatAxisCurrency(value, currency)}
-                      />
-                      <ChartTooltip
-                        content={
-                          <ChartTooltipContent
-                            valueFormatter={(value) => formatCurrency(Number(value))}
-                          />
-                        }
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="amount"
-                        stroke="var(--color-amount)"
-                        strokeWidth={2}
-                        fill="url(#revenueVelocityFill)"
-                      />
-                    </AreaChart>
-                  </ChartContainer>
+                  <Suspense fallback={<Skeleton className="h-[230px] w-full" />}>
+                    <VelocityAreaChart data={dailyVelocityData} currency={currency} />
+                  </Suspense>
                 </div>
                 <p className="sr-only">
                   {dailyVelocityData
@@ -1035,41 +891,9 @@ export default function Dashboard() {
             ) : maintenanceChartData.length > 0 ? (
               <CardContent className="flex flex-1 flex-col gap-4">
                 <div role="img" aria-label="Horizontal bar chart of maintenance requests by status">
-                  <ChartContainer
-                    config={maintenanceConfig}
-                    className="aspect-auto h-[170px] w-full"
-                  >
-                    <BarChart
-                      accessibilityLayer
-                      data={maintenanceChartData}
-                      layout="vertical"
-                      margin={{ left: 4, right: 16 }}
-                    >
-                      <CartesianGrid horizontal={false} strokeDasharray="3 3" />
-                      <XAxis type="number" allowDecimals={false} hide />
-                      <YAxis
-                        type="category"
-                        dataKey="label"
-                        tickLine={false}
-                        axisLine={false}
-                        width={88}
-                      />
-                      <ChartTooltip
-                        cursor={false}
-                        content={
-                          <ChartTooltipContent
-                            hideLabel
-                            valueFormatter={(value) => `${Number(value)} requests`}
-                          />
-                        }
-                      />
-                      <Bar dataKey="count" radius={[0, 6, 6, 0]} maxBarSize={22}>
-                        {maintenanceChartData.map((entry) => (
-                          <Cell key={entry.status} fill={entry.fill} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ChartContainer>
+                  <Suspense fallback={<Skeleton className="h-[170px] w-full" />}>
+                    <MaintenanceBarChart data={maintenanceChartData} />
+                  </Suspense>
                 </div>
                 <ul className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
                   {maintenanceChartData.map((entry) => (
