@@ -387,4 +387,56 @@ test.describe("Units and leases", () => {
     expect((await request.get("/api/units")).status()).toBe(401);
     expect((await request.get("/api/leases")).status()).toBe(401);
   });
+
+  test("switches between table and availability grid views and filters by property", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const vacantUnit = await createUnit(request, token, property.id, unique("Vacant"));
+
+    await uiLogin(page);
+    await page.goto("/units");
+
+    await page.getByRole("radio", { name: "Grid" }).click();
+    expect(await page.evaluate(() => window.localStorage.getItem("rm_units_view"))).toBe("grid");
+
+    await selectFilter(page, "Property", `#${property.id} — ${property.name}`);
+    const grid = page.locator('[aria-label="Unit availability grid"]');
+    await expect(grid).toBeVisible();
+    await expect(grid.getByText(vacantUnit.unitNumber)).toBeVisible();
+    await expect(grid.getByText("Vacant").first()).toBeVisible();
+
+    await page.getByRole("radio", { name: "Table" }).click();
+    expect(await page.evaluate(() => window.localStorage.getItem("rm_units_view"))).toBe("table");
+    await expect(page.locator("main tbody tr", { hasText: vacantUnit.unitNumber })).toBeVisible();
+  });
+
+  test("opens lease renewal drawer, verifies details, and closes cleanly", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const unit = await createUnit(request, token, property.id);
+    const tenant = await createTenant(request, token);
+    const lease = await createLease(request, token, unit.id, tenant.id);
+
+    await uiLogin(page);
+    await page.goto("/leases");
+    await page.getByRole("searchbox", { name: "Search" }).fill(unit.unitNumber);
+    await expect(page).toHaveURL(/search=/);
+
+    const row = page.locator("main tbody tr", { hasText: `Unit #${unit.id}` }).first();
+    await expect(row).toBeVisible();
+    await row.getByRole("button", { name: `Renew lease ${lease.id}` }).click();
+
+    const drawer = page.getByRole("dialog");
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toContainText(/Renew/i);
+
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+  });
 });

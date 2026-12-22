@@ -194,4 +194,29 @@ test.describe("Properties", () => {
     expect((await request.get("/api/properties", { headers })).status()).toBe(403);
     expect((await request.post("/api/properties", { headers, data: {} })).status()).toBe(403);
   });
+
+  test("navigates to property 360 detail hub from list row and opens quick actions", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+
+    await uiLogin(page);
+    await page.goto("/properties");
+    await page.getByRole("searchbox", { name: "Search" }).fill(property.name);
+    await expect(page).toHaveURL(/search=/);
+
+    await page
+      .locator("main tbody tr", { hasText: property.name })
+      .getByRole("link")
+      .first()
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/properties/${property.id}$`));
+    await expect(page.getByRole("heading", { name: property.name })).toBeVisible();
+
+    await page.getByRole("button", { name: "Add Unit" }).first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+  });
 });

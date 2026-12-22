@@ -251,4 +251,115 @@ test.describe("Maintenance", () => {
     expect(page.url()).toContain("sortDir=asc");
     await expect(page.locator("main tbody tr", { hasText: item.title })).toBeVisible();
   });
+
+  test("persists list/board view toggle and moves cards across kanban columns", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const item = await createMaintenance(
+      request,
+      token,
+      property.id,
+      undefined,
+      unique("KanbanCard"),
+    );
+
+    await uiLogin(page);
+    await page.goto("/maintenance");
+
+    await page.getByRole("radio", { name: "Board" }).click();
+    expect(await page.evaluate(() => window.localStorage.getItem("rm_maintenance_view"))).toBe(
+      "board",
+    );
+
+    await page.reload();
+    await expect(page.getByRole("radio", { name: "Board" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    await page.getByRole("searchbox", { name: "Search" }).fill(item.title);
+    await expect(page).toHaveURL(/search=/);
+
+    const card = page
+      .locator("article, [data-testid='kanban-card'], div", { hasText: item.title })
+      .first();
+    await expect(card).toBeVisible();
+
+    const moveButton = page.getByRole("button", {
+      name: `Move to another status for request ${item.id}`,
+    });
+    await expect(moveButton).toBeVisible();
+    await moveButton.click();
+    await page.getByRole("menuitem", { name: "Move to In progress" }).click();
+    await expect(
+      page.locator('[aria-label="In progress column"]', { hasText: item.title }),
+    ).toBeVisible();
+
+    await page.getByRole("radio", { name: "List" }).click();
+    expect(await page.evaluate(() => window.localStorage.getItem("rm_maintenance_view"))).toBe(
+      "list",
+    );
+  });
+
+  test("uploads, previews, and deletes photo attachments in editor and shows read-only in board details", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+    const item = await createMaintenance(
+      request,
+      token,
+      property.id,
+      undefined,
+      unique("PhotoTicket"),
+    );
+
+    await uiLogin(page);
+    await page.goto("/maintenance");
+    await page.getByRole("searchbox", { name: "Search" }).fill(item.title);
+    await expect(page).toHaveURL(/search=/);
+
+    await page
+      .locator("main tbody tr", { hasText: item.title })
+      .getByRole("button", { name: `Edit request ${item.id}` })
+      .click();
+
+    const pngBytes = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const fileInput = page.locator('input[type="file"]');
+    await fileInput.setInputFiles({
+      name: "leak.png",
+      mimeType: "image/png",
+      buffer: pngBytes,
+    });
+    await expect(page.getByText("leak.png")).toBeVisible();
+
+    await page.getByRole("button", { name: "View photo leak.png" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("radio", { name: "Board" }).click();
+    await page.getByRole("button", { name: `Inspect request ${item.id}: ${item.title}` }).click();
+    const detailsSheet = page.getByRole("dialog");
+    await expect(detailsSheet).toBeVisible();
+    await expect(detailsSheet.getByText("leak.png")).toBeVisible();
+    await expect(detailsSheet.locator('input[type="file"]')).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("radio", { name: "List" }).click();
+    await page
+      .locator("main tbody tr", { hasText: item.title })
+      .getByRole("button", { name: `Edit request ${item.id}` })
+      .click();
+    await page.getByRole("button", { name: "Delete photo leak.png" }).click();
+    await expect(page.getByText("leak.png")).toHaveCount(0);
+  });
 });

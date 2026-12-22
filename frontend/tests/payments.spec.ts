@@ -286,4 +286,29 @@ test.describe("Payments", () => {
     expect((await request.put("/api/payments/1", { data: {} })).status()).toBe(401);
     expect((await request.delete("/api/payments/1")).status()).toBe(401);
   });
+
+  test("opens printable payment receipt modal, verifies details, and closes", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const lease = await leaseFixture(request, token);
+    await createPayment(request, token, lease.id, 345);
+
+    await uiLogin(page);
+    await page.goto("/payments");
+    await page.locator("#payments-lease-switcher").selectOption(String(lease.id));
+
+    const row = page.locator("main tbody tr", { hasText: "$345" }).first();
+    await expect(row).toBeVisible();
+    await row.getByRole("button", { name: "View Receipt" }).click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("$345");
+    await expect(dialog.getByRole("button", { name: /Print/i })).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
 });
