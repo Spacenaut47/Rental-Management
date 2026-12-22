@@ -293,9 +293,9 @@ test.describe("Maintenance", () => {
     });
     await expect(moveButton).toBeVisible();
     await moveButton.click();
-    await page.getByRole("menuitem", { name: "Move to In Progress" }).click();
+    await page.getByRole("menuitem", { name: "Move to In progress" }).click();
     await expect(
-      page.locator('[aria-label="In Progress column"]', { hasText: item.title }),
+      page.locator('[aria-label="In progress column"]', { hasText: item.title }),
     ).toBeVisible();
 
     await page.getByRole("radio", { name: "List" }).click();
