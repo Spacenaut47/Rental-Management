@@ -1018,6 +1018,9 @@ export type GetApiExportsAuditData = {
         UnitId?: number | string;
         TenantId?: number | string;
         LeaseId?: number | string;
+        Method?: PaymentMethod;
+        FromUtc?: string;
+        ToUtc?: string;
         Active?: boolean;
         Entity?: string;
     };
@@ -1055,6 +1058,9 @@ export type GetApiExportsByEntityData = {
         UnitId?: number | string;
         TenantId?: number | string;
         LeaseId?: number | string;
+        Method?: PaymentMethod;
+        FromUtc?: string;
+        ToUtc?: string;
         Active?: boolean;
         Entity?: string;
     };

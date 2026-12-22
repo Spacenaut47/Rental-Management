@@ -119,4 +119,29 @@ public sealed class PaymentQueriesTests : IAsyncLifetime
         var julySummary = await queries.GetSummaryAsync(new PaymentFilter(propId, leaseId, tenantId, ToUtc: new DateTime(2026, 7, 15, 23, 59, 59, DateTimeKind.Utc)), TestContext.Current.CancellationToken);
         julySummary.Overdue.Should().Be(1500m);
     }
+
+    [Fact]
+    public async Task GetPagedAsync_IncludesFinalSubMillisecondOfDay()
+    {
+        var leaseId = await _db.Leases.Select(l => l.Id).FirstAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var finalTick = new DateTime(2026, 6, 30, 23, 59, 59, DateTimeKind.Utc).AddTicks(9_995_000);
+        _db.Payments.Add(new Payment
+        {
+            LeaseId = leaseId,
+            Amount = 250m,
+            Method = PaymentMethod.Cash,
+            PaidOnUtc = finalTick,
+            Reference = "REF-FINAL-TICK"
+        });
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var queries = new PaymentQueries(_db);
+        var toUtc = new DateTime(2026, 6, 30, 23, 59, 59, DateTimeKind.Utc).AddTicks(9_999_999);
+        var result = await queries.GetPagedAsync(
+            new PagedQuery { Search = "REF-FINAL-TICK" },
+            new PaymentFilter(LeaseId: leaseId, ToUtc: toUtc),
+            TestContext.Current.CancellationToken);
+
+        result.Total.Should().Be(1);
+    }
 }

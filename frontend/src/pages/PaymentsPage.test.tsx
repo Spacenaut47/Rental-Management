@@ -167,4 +167,20 @@ describe("PaymentsPage", () => {
     await dialogClosed();
     expect(await postRequestBody(fetchMock)).toMatchObject({ leaseId: lease.id });
   });
+
+  it("shows summary error and unavailable total when summary fails while keeping list usable", async () => {
+    stubApi({
+      "/api/leases": paged([lease]),
+      "/api/payments/summary": () =>
+        new Response(JSON.stringify({ message: "fail" }), { status: 500 }),
+      "/api/payments": paged([payment]),
+    });
+
+    renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+
+    expect(await screen.findByText("Failed to load payment summary.")).toBeInTheDocument();
+    expect(screen.getByText("Total collected: Unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Edit payment 1" })).toBeInTheDocument();
+  });
 });

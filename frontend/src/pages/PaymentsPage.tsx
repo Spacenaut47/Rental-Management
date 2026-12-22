@@ -625,7 +625,9 @@ export default function PaymentsPage() {
           value={filters.toUtc ? filters.toUtc.slice(0, 10) : ""}
           onChange={(e) =>
             applyFilters({
-              filters: { toUtc: e.target.value ? `${e.target.value}T23:59:59.999Z` : undefined },
+              filters: {
+                toUtc: e.target.value ? `${e.target.value}T23:59:59.9999999Z` : undefined,
+              },
             })
           }
         />
@@ -675,7 +677,9 @@ export default function PaymentsPage() {
         <span className="text-sm text-muted sm:ml-auto">
           {selectedLeaseId > 0
             ? `Total paid: ${formatCurrency(total ?? 0)}`
-            : `Total collected: ${formatCurrency(summary?.collected ?? 0)}`}
+            : summaryError
+              ? "Total collected: Unavailable"
+              : `Total collected: ${formatCurrency(summary?.collected ?? 0)}`}
         </span>
       </section>
 
