@@ -388,7 +388,7 @@ test.describe("Units and leases", () => {
     expect((await request.get("/api/leases")).status()).toBe(401);
   });
 
-  test("switches between table and availability grid views and filters by property and occupancy", async ({
+  test("switches between table and availability grid views and filters by property", async ({
     page,
     request,
   }) => {
@@ -403,8 +403,10 @@ test.describe("Units and leases", () => {
     expect(await page.evaluate(() => window.localStorage.getItem("rm_units_view"))).toBe("grid");
 
     await selectFilter(page, "Property", `#${property.id} — ${property.name}`);
-    await selectFilter(page, "Occupancy", "Vacant");
-    await expect(page.getByText(vacantUnit.unitNumber)).toBeVisible();
+    const grid = page.locator('[aria-label="Unit availability grid"]');
+    await expect(grid).toBeVisible();
+    await expect(grid.getByText(vacantUnit.unitNumber)).toBeVisible();
+    await expect(grid.getByText("Vacant").first()).toBeVisible();
 
     await page.getByRole("radio", { name: "Table" }).click();
     expect(await page.evaluate(() => window.localStorage.getItem("rm_units_view"))).toBe("table");

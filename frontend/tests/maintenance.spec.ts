@@ -288,11 +288,15 @@ test.describe("Maintenance", () => {
       .first();
     await expect(card).toBeVisible();
 
-    const statusSelect = card.getByRole("combobox").first();
-    if ((await statusSelect.count()) > 0) {
-      await statusSelect.selectOption({ label: "In Progress" });
-      await expect(page.getByText("In Progress")).toBeVisible();
-    }
+    const moveButton = page.getByRole("button", {
+      name: `Move to another status for request ${item.id}`,
+    });
+    await expect(moveButton).toBeVisible();
+    await moveButton.click();
+    await page.getByRole("menuitem", { name: "Move to In Progress" }).click();
+    await expect(
+      page.locator('[aria-label="In Progress column"]', { hasText: item.title }),
+    ).toBeVisible();
 
     await page.getByRole("radio", { name: "List" }).click();
     expect(await page.evaluate(() => window.localStorage.getItem("rm_maintenance_view"))).toBe(
@@ -321,7 +325,7 @@ test.describe("Maintenance", () => {
 
     await page
       .locator("main tbody tr", { hasText: item.title })
-      .getByRole("button", { name: `Edit ${item.title}` })
+      .getByRole("button", { name: `Edit request ${item.id}` })
       .click();
 
     const pngBytes = Buffer.from(
@@ -343,7 +347,7 @@ test.describe("Maintenance", () => {
     await page.keyboard.press("Escape");
 
     await page.getByRole("radio", { name: "Board" }).click();
-    await page.getByText(item.title).first().click();
+    await page.getByRole("button", { name: `Inspect request ${item.id}: ${item.title}` }).click();
     const detailsSheet = page.getByRole("dialog");
     await expect(detailsSheet).toBeVisible();
     await expect(detailsSheet.getByText("leak.png")).toBeVisible();
@@ -353,7 +357,7 @@ test.describe("Maintenance", () => {
     await page.getByRole("radio", { name: "List" }).click();
     await page
       .locator("main tbody tr", { hasText: item.title })
-      .getByRole("button", { name: `Edit ${item.title}` })
+      .getByRole("button", { name: `Edit request ${item.id}` })
       .click();
     await page.getByRole("button", { name: "Delete photo leak.png" }).click();
     await expect(page.getByText("leak.png")).toHaveCount(0);

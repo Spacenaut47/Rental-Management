@@ -215,7 +215,7 @@ test.describe("Properties", () => {
     await expect(page).toHaveURL(new RegExp(`/properties/${property.id}$`));
     await expect(page.getByRole("heading", { name: property.name })).toBeVisible();
 
-    await page.getByRole("button", { name: "Add Unit" }).click();
+    await page.getByRole("button", { name: "Add Unit" }).first().click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
   });
