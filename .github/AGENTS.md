@@ -27,7 +27,7 @@ user's request first, preserve unrelated work, and keep each change focused.
   account-recovery configuration, lease agreements and digital signing, and
   accrued-rent rules.
 - `.github/workflows/ci.yml` — unified, path-filtered PR, `main` push, weekly,
-  and manual validation workflow (`backend`, `frontend`, `api-drift`, 3-shard
+  and manual validation workflow (`backend`, `frontend`, `api-drift`, 4-shard
   Playwright E2E, `yaml`, `containers`, and `CI gate`), plus scan-before-push
   GHCR image publishing and `release-metadata` generation on `main`.
 - `.github/workflows/cleanup-images.yml` — weekly GHCR retention cleanup keeping
@@ -154,9 +154,10 @@ user's request first, preserve unrelated work, and keep each change focused.
   rebuilds back to the tag workflow. The Railway free plan is for demo or
   low-traffic use and sleeps when idle; see `RAILWAY.md` for limits and required
   configuration.
-  The frontend uses `VITE_API_BASE` when `RAILWAY_API_URL` is configured and
-  otherwise falls back to a same-origin `/api` proxy. Main CI requires
-  `RAILWAY_API_URL` so the uploaded release artifact is production-ready.
+  The frontend uses `/api` as its same-origin base; main CI proxies `/api/*`
+  to `RAILWAY_API_URL` via `dist/_redirects` so cookies stay first-party.
+  Main CI requires `RAILWAY_API_URL` so the uploaded release artifact is
+  production-ready.
 - Pull-request previews run only for same-repository pull requests, use the
   dedicated `NETLIFY_PREVIEW_SITE_ID`
   variable, and never target the production Netlify site. Preview sites are

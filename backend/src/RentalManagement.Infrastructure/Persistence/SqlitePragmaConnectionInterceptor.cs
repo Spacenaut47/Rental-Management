@@ -5,16 +5,19 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace RentalManagement.Infrastructure.Persistence;
 
 /// <summary>
-/// Applies per-connection SQLite pragmas that EF Core does not set by
-/// default. Only the busy timeout is configured here: EF Core's SQLite
-/// provider already switches the database to WAL mode (which lets readers —
-/// including long-running CSV export snapshots — run concurrently with
-/// writers), while its busy timeout defaults to 0, so a contended writer
-/// would fail immediately with SQLITE_BUSY instead of waiting briefly.
+/// Applies per-connection SQLite pragmas for concurrency and performance:
+/// <c>busy_timeout = 5000</c>, <c>temp_store = MEMORY</c>, and
+/// <c>cache_size = -20000</c> on all SQLite connections, plus
+/// <c>journal_mode = WAL</c> and <c>synchronous = NORMAL</c> on file-backed
+/// databases (skipping <c>:memory:</c> connections where WAL is a no-op).
 /// </summary>
 public sealed class SqlitePragmaConnectionInterceptor : DbConnectionInterceptor
 {
-    private const string BusyTimeoutSql = "PRAGMA busy_timeout = 5000;";
+    private const string CommonPragmasSql =
+        "PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -20000;";
+
+    private const string FileBackedPragmasSql =
+        "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;";
 
     public override void ConnectionOpened(
         DbConnection connection,
@@ -35,21 +38,33 @@ public sealed class SqlitePragmaConnectionInterceptor : DbConnectionInterceptor
 
     private static void Apply(DbConnection connection)
     {
-        if (connection is not SqliteConnection)
+        if (connection is not SqliteConnection sqlite)
             return;
 
         using var command = connection.CreateCommand();
-        command.CommandText = BusyTimeoutSql;
+        command.CommandText = BuildPragmaSql(sqlite);
         command.ExecuteNonQuery();
     }
 
     private static async Task ApplyAsync(DbConnection connection, CancellationToken cancellationToken)
     {
-        if (connection is not SqliteConnection)
+        if (connection is not SqliteConnection sqlite)
             return;
 
         await using var command = connection.CreateCommand();
-        command.CommandText = BusyTimeoutSql;
+        command.CommandText = BuildPragmaSql(sqlite);
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static string BuildPragmaSql(SqliteConnection sqlite)
+    {
+        var isInMemory =
+            string.IsNullOrWhiteSpace(sqlite.DataSource) ||
+            string.Equals(sqlite.DataSource, ":memory:", StringComparison.OrdinalIgnoreCase) ||
+            sqlite.ConnectionString.Contains("Mode=Memory", StringComparison.OrdinalIgnoreCase);
+
+        return isInMemory
+            ? CommonPragmasSql
+            : $"{FileBackedPragmasSql} {CommonPragmasSql}";
     }
 }

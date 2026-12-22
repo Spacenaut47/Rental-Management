@@ -2,7 +2,8 @@ import { NavLink, useMatch } from "react-router-dom";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { NavItem } from "../../lib/navigation";
 import { navigationSectionsFor } from "../../lib/navigation";
-import { useAppSelector } from "../../app/hooks";
+import { useAppDispatch, useAppSelector } from "../../app/hooks";
+import { prefetchRoute } from "../../lib/prefetch";
 import { useSidebarCollapsed } from "@/hooks/useSidebarCollapsed";
 import { cn } from "@/lib/utils";
 import { Separator } from "@/components/ui/separator";
@@ -10,13 +11,19 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 
 function SidebarNavItem({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   const { to, label, icon: Icon, preload } = item;
+  const dispatch = useAppDispatch();
   const isActive = Boolean(useMatch({ path: to, end: to === "/" }));
+
+  const warmRoute = () => {
+    void preload?.().catch(() => undefined);
+    if (!isActive) prefetchRoute(dispatch, to);
+  };
 
   const link = (
     <NavLink
       to={to}
-      onMouseEnter={() => void preload?.().catch(() => undefined)}
-      onFocus={() => void preload?.().catch(() => undefined)}
+      onMouseEnter={warmRoute}
+      onFocus={warmRoute}
       className={cn(
         "flex items-center rounded-lg text-sm font-medium transition-colors",
         collapsed ? "mx-auto h-10 w-10 justify-center" : "gap-3 px-3 py-2",
