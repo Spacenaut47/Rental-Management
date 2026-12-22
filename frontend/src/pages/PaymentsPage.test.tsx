@@ -141,4 +141,32 @@ describe("PaymentsPage", () => {
     await user.click(screen.getAllByRole("button", { name: /receipt/i })[1]);
     expect(await screen.findByRole("dialog", { name: /Payment receipt/i })).toBeInTheDocument();
   });
+
+  it("filters by date range, clears active filter chips, and records a payment in portfolio mode", async () => {
+    const fetchMock = stubApi({
+      "/api/leases": paged([lease]),
+      "/api/properties": paged([property]),
+      "/api/tenants": paged([tenant]),
+      "/api/payments/summary": { collected: 1250, pending: 0, overdue: 0, paymentCount: 1 },
+      "/api/payments": paged([payment]),
+    });
+
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+    expect(await screen.findByRole("button", { name: "Edit payment 1" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2026-12-31" } });
+    expect(await screen.findByText("From: 2026-01-01")).toBeInTheDocument();
+    expect(screen.getByText("To: 2026-12-31")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(screen.queryByText("From: 2026-01-01")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Add payment" }));
+    const dialog = await screen.findByRole("dialog", { name: "Record payment" });
+    await user.selectOptions(within(dialog).getByLabelText("Lease"), String(lease.id));
+    await user.click(within(dialog).getByRole("button", { name: "Record Payment" }));
+    await dialogClosed();
+    expect(await postRequestBody(fetchMock)).toMatchObject({ leaseId: lease.id });
+  });
 });
