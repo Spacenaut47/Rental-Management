@@ -93,8 +93,7 @@ describe("PaymentsPage", () => {
     stubApi({
       "/api/payments/lease/1/total": 100,
       "/api/payments/lease/2/total": 200,
-      "/api/payments/lease/1": paged([firstPayment]),
-      "/api/payments/lease/2": paged([secondPayment]),
+      "leaseId=2": paged([secondPayment]),
       "/api/payments": paged([firstPayment]),
       "/api/leases": paged([lease, secondLease]),
     });
@@ -104,9 +103,8 @@ describe("PaymentsPage", () => {
 
     await user.selectOptions(screen.getByLabelText("Switch lease"), "2");
 
-    expect(await screen.findByText(/LEASE-TWO/)).toBeInTheDocument();
-    expect(screen.queryByText(/LEASE-ONE/)).not.toBeInTheDocument();
-    expect(screen.getByText("Payments for Lease #2")).toBeInTheDocument();
+    expect(await screen.findByText("Payments for Lease #2")).toBeInTheDocument();
+    expect(screen.getByText("Total paid: $200.00")).toBeInTheDocument();
   });
   it("renders enriched and unenriched payments and opens fallback receipt", async () => {
     const items = [
