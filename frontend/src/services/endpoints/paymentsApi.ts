@@ -32,10 +32,42 @@ export interface PaymentUpdate {
   reference?: string;
   notes?: string;
 }
+export interface PaymentSummary {
+  collected: number;
+  pending: number;
+  overdue: number;
+  paymentCount: number;
+}
+export interface PaymentListParams extends ListParams {
+  propertyId?: number;
+  leaseId?: number;
+  tenantId?: number;
+  method?: number;
+  fromUtc?: string;
+  toUtc?: string;
+}
 export type PaymentMutation = { id: number; leaseId: number; body: PaymentUpdate };
 
 export const paymentsApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
+    listPayments: b.query<PagedResult<Payment>, PaymentListParams | void>({
+      query: (params) => ({
+        url: `/payments${queryString((params ?? {}) as Record<string, string | number | boolean | null | undefined>)}`,
+      }),
+      providesTags: (result) => [
+        ...(result?.items ?? []).map((p) => ({ type: "Payment" as const, id: p.id })),
+        { type: "Payment" as const, id: "LIST" },
+      ],
+    }),
+    getPaymentSummary: b.query<
+      PaymentSummary,
+      Omit<PaymentListParams, "page" | "pageSize" | "search" | "sortBy" | "sortDir"> | void
+    >({
+      query: (params) => ({
+        url: `/payments/summary${queryString((params ?? {}) as Record<string, string | number | boolean | null | undefined>)}`,
+      }),
+      providesTags: [{ type: "Payment" as const, id: "SUMMARY" }],
+    }),
     listPaymentsForLease: b.query<PagedResult<Payment>, { leaseId: number } & ListParams>({
       query: ({ leaseId, ...params }) => ({
         url: `/payments/lease/${leaseId}${queryString(params)}`,
@@ -56,6 +88,8 @@ export const paymentsApi = baseApi.injectEndpoints({
     createPayment: b.mutation<Payment, PaymentCreate>({
       query: (body) => ({ url: "/payments", method: "POST", body }),
       invalidatesTags: (_r, _e, body) => [
+        { type: "Payment", id: "LIST" },
+        { type: "Payment", id: "SUMMARY" },
         { type: "Payment", id: `LEASE-${body.leaseId}` },
         { type: "Payment", id: `TOTAL-${body.leaseId}` },
         "Dashboard",
@@ -66,6 +100,8 @@ export const paymentsApi = baseApi.injectEndpoints({
       query: ({ id, body }) => ({ url: `/payments/${id}`, method: "PUT", body }),
       invalidatesTags: (_r, _e, { id, leaseId }) => [
         { type: "Payment", id },
+        { type: "Payment", id: "LIST" },
+        { type: "Payment", id: "SUMMARY" },
         { type: "Payment", id: `LEASE-${leaseId}` },
         { type: "Payment", id: `TOTAL-${leaseId}` },
         "Dashboard",
@@ -76,6 +112,8 @@ export const paymentsApi = baseApi.injectEndpoints({
       query: ({ id }) => ({ url: `/payments/${id}`, method: "DELETE" }),
       invalidatesTags: (_r, _e, { id, leaseId }) => [
         { type: "Payment", id },
+        { type: "Payment", id: "LIST" },
+        { type: "Payment", id: "SUMMARY" },
         { type: "Payment", id: `LEASE-${leaseId}` },
         { type: "Payment", id: `TOTAL-${leaseId}` },
         "Dashboard",
@@ -86,6 +124,8 @@ export const paymentsApi = baseApi.injectEndpoints({
 });
 
 export const {
+  useListPaymentsQuery,
+  useGetPaymentSummaryQuery,
   useListPaymentsForLeaseQuery,
   useGetPaymentQuery,
   useTotalPaidForLeaseQuery,

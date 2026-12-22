@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { adminLinks, managerLinks, navigationFor, tenantLinks, workspaceLinks } from "./navigation";
+import {
+  adminLinks,
+  managerLinks,
+  navigationFor,
+  navigationSectionsFor,
+  tenantLinks,
+  workspaceLinks,
+} from "./navigation";
 
 describe("navigation", () => {
   it("keeps privileged links separate from workspace links", () => {
@@ -28,5 +35,22 @@ describe("navigation", () => {
     expect(links.map((item) => item.to)).toEqual(["/tenant"]);
     expect(links.map((item) => item.label)).not.toContain("Properties");
     expect(links.map((item) => item.label)).not.toContain("Audit");
+  });
+
+  it("groups operator navigation by workflow sections", () => {
+    const adminSections = navigationSectionsFor("Admin");
+    expect(adminSections.map((s) => s.heading)).toEqual([
+      "Portfolio",
+      "Finance & Legal",
+      "Operations",
+    ]);
+    expect(adminSections[2].items.map((i) => i.label)).toEqual([
+      "Maintenance",
+      "Invitations",
+      "Audit",
+    ]);
+
+    const staffSections = navigationSectionsFor("Staff");
+    expect(staffSections[2].items.map((i) => i.label)).toEqual(["Maintenance"]);
   });
 });

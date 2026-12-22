@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import {
+  useListPaymentsQuery,
+  useGetPaymentSummaryQuery,
   useListPaymentsForLeaseQuery,
   useGetPaymentQuery,
   useTotalPaidForLeaseQuery,
@@ -10,16 +13,19 @@ import {
 } from "../services/endpoints/paymentsApi";
 import type { Payment, PaymentUpdate } from "../services/endpoints/paymentsApi";
 import { useListLeasesQuery } from "../services/endpoints/leasesApi";
+import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
+import { useListTenantsQuery } from "../services/endpoints/tenantsApi";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import Button from "../components/ui/Button";
 import BulkActionBar from "../components/ui/BulkActionBar";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
-import FilterBar from "../components/ui/FilterBar";
+import FilterBar, { FilterSelect, type ActiveFilterChip } from "../components/ui/FilterBar";
 import FormSheet from "../components/ui/FormSheet";
 import PageToolbar from "../components/ui/PageToolbar";
 import PaymentReceiptModal from "../components/payments/PaymentReceiptModal";
+import StatCard from "../components/ui/StatCard";
 import PaginationControls from "./PaginationControls";
 import RoleGate from "../features/auth/RoleGate";
 import { formatCurrency } from "../lib/currency";
@@ -44,8 +50,22 @@ function todayInputValue() {
 const defaultSort = { sortBy: "paidOnUtc", sortDir: "desc" } as const;
 const pageSize = 20;
 
-type PaymentFilters = { leaseId?: number };
-const defaultFilters: PaymentFilters = { leaseId: 0 };
+type PaymentFilters = {
+  leaseId?: number;
+  propertyId?: number;
+  tenantId?: number;
+  method?: number;
+  fromUtc?: string;
+  toUtc?: string;
+};
+const defaultFilters: PaymentFilters = {
+  leaseId: undefined,
+  propertyId: undefined,
+  tenantId: undefined,
+  method: undefined,
+  fromUtc: undefined,
+  toUtc: undefined,
+};
 
 function PaymentFields({
   form,
@@ -161,16 +181,39 @@ export default function PaymentsPage() {
   const [editing, setEditing] = useState<Payment | "new" | null>(null);
   const [receiptPayment, setReceiptPayment] = useState<Payment | null>(null);
   const [form, setForm] = useState<PaymentUpdate>(emptyForm);
+  const [formLeaseId, setFormLeaseId] = useState<number>(0);
   const [paidOn, setPaidOn] = useState(todayInputValue);
   const [error, setError] = useState("");
 
   const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
+  const { data: propertiesData } = useListPropertiesQuery({ pageSize: 200 });
+  const { data: tenantsData } = useListTenantsQuery({ pageSize: 200 });
   const leases = leasesData?.items ?? [];
-  const selectedLeaseId = filters.leaseId || leases[0]?.id || 0;
-  const { data, isLoading, isError, refetch } = useListPaymentsForLeaseQuery(
-    { ...listParams, leaseId: selectedLeaseId },
-    { skip: !selectedLeaseId, refetchOnMountOrArgChange: true },
+  const properties = propertiesData?.items ?? [];
+  const tenants = tenantsData?.items ?? [];
+  const selectedLeaseId = filters.leaseId && filters.leaseId > 0 ? filters.leaseId : 0;
+
+  const summaryParams = {
+    propertyId: filters.propertyId,
+    leaseId: selectedLeaseId || undefined,
+    tenantId: filters.tenantId,
+    method: filters.method,
+    fromUtc: filters.fromUtc,
+    toUtc: filters.toUtc,
+  };
+  const { data: summary, isLoading: summaryLoading } = useGetPaymentSummaryQuery(summaryParams);
+
+  const portfolioQuery = useListPaymentsQuery(
+    { ...listParams, ...summaryParams },
+    { skip: selectedLeaseId > 0, refetchOnMountOrArgChange: true },
   );
+  const leaseQuery = useListPaymentsForLeaseQuery(
+    { ...listParams, leaseId: selectedLeaseId },
+    { skip: selectedLeaseId === 0, refetchOnMountOrArgChange: true },
+  );
+  const activeQuery = selectedLeaseId > 0 ? leaseQuery : portfolioQuery;
+  const { data, isLoading, isError, refetch } = activeQuery;
+
   const { data: total } = useTotalPaidForLeaseQuery(selectedLeaseId, {
     skip: !selectedLeaseId,
   });
@@ -190,11 +233,12 @@ export default function PaymentsPage() {
   const payments = (data?.items ?? []).filter((payment) => !isDismissed(payment.id));
 
   const clearAll = () => {
-    clearFilters({ filters: { leaseId: selectedLeaseId } });
+    clearFilters({ filters: defaultFilters });
   };
 
   const openCreate = () => {
     setForm(emptyForm);
+    setFormLeaseId(selectedLeaseId || leases[0]?.id || 0);
     setPaidOn(todayInputValue());
     setError("");
     setEditing("new");
@@ -238,20 +282,24 @@ export default function PaymentsPage() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!selectedLeaseId) return;
+    const targetLeaseId =
+      editing === "new"
+        ? selectedLeaseId || formLeaseId || leases[0]?.id || 0
+        : (editing?.leaseId ?? 0);
+    if (!targetLeaseId) return;
     setError("");
     try {
       if (editing === "new") {
         const paidOnUtc =
           paidOn && paidOn !== todayInputValue() ? `${paidOn}T00:00:00Z` : undefined;
         await createPayment({
-          leaseId: selectedLeaseId,
+          leaseId: targetLeaseId,
           ...form,
           paidOnUtc,
         }).unwrap();
         dispatch(toastAdded("Payment recorded", "success"));
       } else if (editing) {
-        await updatePayment({ id: editing.id, leaseId: selectedLeaseId, body: form }).unwrap();
+        await updatePayment({ id: editing.id, leaseId: editing.leaseId, body: form }).unwrap();
         dispatch(toastAdded("Payment saved", "success"));
       }
       closeEditor();
@@ -266,7 +314,9 @@ export default function PaymentsPage() {
     if (!target) return;
     try {
       if (target.kind === "single") {
-        await deletePayment({ id: target.id, leaseId: selectedLeaseId }).unwrap();
+        const rowLeaseId =
+          payments.find((payment) => payment.id === target.id)?.leaseId ?? selectedLeaseId;
+        await deletePayment({ id: target.id, leaseId: rowLeaseId }).unwrap();
         dismiss(target.id);
         dispatch(toastAdded("Payment deleted", "success"));
         return;
@@ -298,12 +348,54 @@ export default function PaymentsPage() {
   };
 
   const exportCsv = () => {
-    void downloadCsv("payments", { ...listParams, leaseId: selectedLeaseId }, "payments").catch(
-      (err) => {
-        dispatch(toastAdded(getErrorMessage(err, "Failed to export payments CSV."), "error"));
-      },
-    );
+    void downloadCsv("payments", { ...listParams, ...summaryParams }, "payments").catch((err) => {
+      dispatch(toastAdded(getErrorMessage(err, "Failed to export payments CSV."), "error"));
+    });
   };
+
+  const activeFilters: ActiveFilterChip[] = [];
+  if (filters.propertyId !== undefined) {
+    const prop = properties.find((p) => p.id === filters.propertyId);
+    activeFilters.push({
+      key: "propertyId",
+      label: "Property",
+      value: prop ? prop.name : `#${filters.propertyId}`,
+      onRemove: () => applyFilters({ filters: { propertyId: undefined } }),
+    });
+  }
+  if (filters.tenantId !== undefined) {
+    const t = tenants.find((item) => item.id === filters.tenantId);
+    activeFilters.push({
+      key: "tenantId",
+      label: "Tenant",
+      value: t ? `${t.firstName} ${t.lastName}` : `#${filters.tenantId}`,
+      onRemove: () => applyFilters({ filters: { tenantId: undefined } }),
+    });
+  }
+  if (filters.method !== undefined) {
+    activeFilters.push({
+      key: "method",
+      label: "Method",
+      value: paymentMethodLabel(filters.method),
+      onRemove: () => applyFilters({ filters: { method: undefined } }),
+    });
+  }
+  if (filters.fromUtc) {
+    activeFilters.push({
+      key: "fromUtc",
+      label: "From",
+      value: filters.fromUtc.slice(0, 10),
+      onRemove: () => applyFilters({ filters: { fromUtc: undefined } }),
+    });
+  }
+  if (filters.toUtc) {
+    activeFilters.push({
+      key: "toUtc",
+      label: "To",
+      value: filters.toUtc.slice(0, 10),
+      onRemove: () => applyFilters({ filters: { toUtc: undefined } }),
+    });
+  }
 
   const allSelected = payments.length > 0 && payments.every((payment) => selected.has(payment.id));
   const pendingCount =
@@ -428,12 +520,102 @@ export default function PaymentsPage() {
         }
       />
 
+      <section aria-label="Payment summary" className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Collected"
+          value={summary?.collected ?? 0}
+          format={formatCurrency}
+          hint={`${summary?.paymentCount ?? 0} payments recorded`}
+          icon={CheckCircle2}
+          loading={summaryLoading}
+        />
+        <StatCard
+          label="Pending"
+          value={summary?.pending ?? 0}
+          format={formatCurrency}
+          hint="Due within grace period"
+          icon={Clock}
+          loading={summaryLoading}
+        />
+        <StatCard
+          label="Overdue"
+          value={summary?.overdue ?? 0}
+          format={formatCurrency}
+          hint="Past due balance"
+          icon={AlertTriangle}
+          loading={summaryLoading}
+        />
+      </section>
+
       <FilterBar
         searchValue={search}
         onSearchChange={(value) => applyFilters({ search: value })}
-        searchPlaceholder="Reference or notes"
+        searchPlaceholder="Reference, notes, tenant or property"
+        activeFilters={activeFilters}
         onClearAll={clearAll}
-      />
+      >
+        <FilterSelect
+          label="Property"
+          value={filters.propertyId !== undefined ? String(filters.propertyId) : "all"}
+          onValueChange={(value) =>
+            applyFilters({
+              filters: { propertyId: value === "all" ? undefined : Number(value) },
+            })
+          }
+          options={properties.map((p) => ({ value: String(p.id), label: p.name }))}
+          allLabel="All properties"
+        />
+        <FilterSelect
+          label="Tenant"
+          value={filters.tenantId !== undefined ? String(filters.tenantId) : "all"}
+          onValueChange={(value) =>
+            applyFilters({
+              filters: { tenantId: value === "all" ? undefined : Number(value) },
+            })
+          }
+          options={tenants.map((t) => ({
+            value: String(t.id),
+            label: `${t.firstName} ${t.lastName}`,
+          }))}
+          allLabel="All tenants"
+        />
+        <FilterSelect
+          label="Method"
+          value={filters.method !== undefined ? String(filters.method) : "all"}
+          onValueChange={(value) =>
+            applyFilters({
+              filters: { method: value === "all" ? undefined : Number(value) },
+            })
+          }
+          options={Object.entries(paymentMethodLabels).map(([value, name]) => ({
+            value,
+            label: name,
+          }))}
+          allLabel="All methods"
+        />
+        <input
+          type="date"
+          aria-label="From date"
+          className="field-input h-9 w-36 text-xs"
+          value={filters.fromUtc ? filters.fromUtc.slice(0, 10) : ""}
+          onChange={(e) =>
+            applyFilters({
+              filters: { fromUtc: e.target.value ? `${e.target.value}T00:00:00Z` : undefined },
+            })
+          }
+        />
+        <input
+          type="date"
+          aria-label="To date"
+          className="field-input h-9 w-36 text-xs"
+          value={filters.toUtc ? filters.toUtc.slice(0, 10) : ""}
+          onChange={(e) =>
+            applyFilters({
+              filters: { toUtc: e.target.value ? `${e.target.value}T23:59:59Z` : undefined },
+            })
+          }
+        />
+      </FilterBar>
 
       {canDelete ? (
         <BulkActionBar
@@ -458,11 +640,13 @@ export default function PaymentsPage() {
           disabled={leases.length === 0}
           onChange={(event) => {
             clear();
+            const nextId = Number(event.target.value);
             applyFilters({
-              filters: { leaseId: Number(event.target.value) },
+              filters: { leaseId: nextId > 0 ? nextId : undefined },
             });
           }}
         >
+          <option value={0}>All leases (Portfolio)</option>
           {leases.map((lease) => (
             <option key={lease.id} value={lease.id}>
               Lease #{lease.id} — Unit #{lease.unitId} • Tenant #{lease.tenantId}
@@ -470,10 +654,14 @@ export default function PaymentsPage() {
           ))}
         </select>
         <h2 className="text-sm font-semibold text-ink-soft">
-          Payments for Lease #{selectedLeaseId}
+          {selectedLeaseId > 0
+            ? `Payments for Lease #${selectedLeaseId}`
+            : "All Portfolio Payments"}
         </h2>
         <span className="text-sm text-muted sm:ml-auto">
-          Total paid: {formatCurrency(total ?? 0)}
+          {selectedLeaseId > 0
+            ? `Total paid: ${formatCurrency(total ?? 0)}`
+            : `Total collected: ${formatCurrency(summary?.collected ?? 0)}`}
         </span>
       </section>
 
@@ -503,8 +691,8 @@ export default function PaymentsPage() {
             ? "Try a different search term or clear the filters."
             : "Record a payment for this lease to get started."
         }
-        emptyActionLabel={canManage && selectedLeaseId ? "Record your first payment" : undefined}
-        onEmptyAction={canManage && selectedLeaseId ? openCreate : undefined}
+        emptyActionLabel={canManage && leases.length > 0 ? "Record your first payment" : undefined}
+        onEmptyAction={canManage && leases.length > 0 ? openCreate : undefined}
       />
 
       <PaginationControls
@@ -536,9 +724,29 @@ export default function PaymentsPage() {
           onClose={closeEditor}
         >
           <form onSubmit={submit}>
-            <div className="mb-3 rounded-md border border-line bg-surface-muted px-3 py-2 text-sm text-muted">
-              Lease #{selectedLeaseId}
-            </div>
+            {editing === "new" && !selectedLeaseId ? (
+              <div className="mb-3 field">
+                <label htmlFor="payment-lease-select" className="field-label">
+                  Lease
+                </label>
+                <select
+                  id="payment-lease-select"
+                  className="field-input"
+                  value={formLeaseId || leases[0]?.id || 0}
+                  onChange={(e) => setFormLeaseId(Number(e.target.value))}
+                >
+                  {leases.map((lease) => (
+                    <option key={lease.id} value={lease.id}>
+                      Lease #{lease.id} — Unit #{lease.unitId} • Tenant #{lease.tenantId}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="mb-3 rounded-md border border-line bg-surface-muted px-3 py-2 text-sm text-muted">
+                Lease #{editing === "new" ? selectedLeaseId : editing?.leaseId}
+              </div>
+            )}
             <PaymentFields
               form={form}
               setForm={setForm}
@@ -557,7 +765,11 @@ export default function PaymentsPage() {
               </Button>
               <Button
                 type="submit"
-                disabled={creating || updating || !selectedLeaseId}
+                disabled={
+                  creating ||
+                  updating ||
+                  (editing === "new" && !selectedLeaseId && !formLeaseId && leases.length === 0)
+                }
                 aria-label={editing === "new" ? "Record Payment" : "Save Payment"}
               >
                 {creating || updating

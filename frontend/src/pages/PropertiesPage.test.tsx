@@ -206,6 +206,37 @@ it("hides write controls from Staff on PropertiesPage", async () => {
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
 });
 
+it("toggles between table and architectural grid view and persists to localStorage", async () => {
+  stubApi({
+    "/api/properties": paged([property]),
+    "/api/units": paged([
+      {
+        id: 10,
+        propertyId: property.id,
+        unitNumber: "101",
+        bedrooms: 2,
+        bathrooms: 1,
+        rent: 1500,
+        sizeSqFt: 850,
+        isOccupied: true,
+      },
+    ]),
+  });
+
+  const { user } = renderWithProviders(<PropertiesPage />, { auth: authState("Admin") });
+
+  expect(await screen.findByRole("table", { name: "Properties" })).toBeInTheDocument();
+
+  await user.click(screen.getByRole("radio", { name: "Grid" }));
+
+  expect(
+    await screen.findByRole("region", { name: "Properties architectural grid" }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("progressbar", { name: "Alpha Property occupancy" })).toBeInTheDocument();
+  expect(screen.getByText("$1,500.00")).toBeInTheDocument();
+  expect(window.localStorage.getItem("rm_properties_view")).toBe("grid");
+});
+
 describe("SortFields", () => {
   it("reports changes to both sort controls", async () => {
     const onChange = vi.fn();

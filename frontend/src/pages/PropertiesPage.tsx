@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { LayoutGrid, List as ListIcon } from "lucide-react";
 import {
   useListPropertiesQuery,
   useGetPropertyQuery,
@@ -7,6 +8,7 @@ import {
   useUpdatePropertyMutation,
   useDeletePropertyMutation,
 } from "../services/endpoints/propertiesApi";
+import { useListUnitsQuery } from "../services/endpoints/unitsApi";
 import type { Property, PropertyCreate } from "../types/property";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
@@ -26,6 +28,8 @@ import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
 import FilterBar from "../components/ui/FilterBar";
 import FormSheet from "../components/ui/FormSheet";
 import PageToolbar from "../components/ui/PageToolbar";
+import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
+import PropertyCardGrid from "../components/properties/PropertyCardGrid";
 import PaginationControls from "./PaginationControls";
 
 const emptyForm: PropertyCreate = {
@@ -41,6 +45,17 @@ const emptyForm: PropertyCreate = {
 
 const defaultSort = { sortBy: "createdAt", sortDir: "desc" } as const;
 const pageSize = 20;
+const PROPERTY_VIEW_STORAGE_KEY = "rm_properties_view";
+
+type PropertyView = "table" | "grid";
+
+function readPropertyView(): PropertyView {
+  try {
+    return window.localStorage.getItem(PROPERTY_VIEW_STORAGE_KEY) === "grid" ? "grid" : "table";
+  } catch {
+    return "table";
+  }
+}
 
 type FieldProps = {
   form: PropertyCreate;
@@ -166,8 +181,19 @@ export default function PropertiesPage() {
   const [editing, setEditing] = useState<Property | "new" | null>(null);
   const [form, setForm] = useState<PropertyCreate>(emptyForm);
   const [error, setError] = useState("");
+  const [view, setView] = useState<PropertyView>(readPropertyView);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PROPERTY_VIEW_STORAGE_KEY, view);
+    } catch {
+      // Ignore storage errors in restricted environments.
+    }
+  }, [view]);
 
   const { data, isLoading, isError, refetch } = useListPropertiesQuery(listParams);
+  const { data: unitsData } = useListUnitsQuery({ pageSize: 200 });
+  const units = unitsData?.items ?? [];
   const { editId, clearEditParam } = useEditParam();
   const { data: deepLinkProperty } = useGetPropertyQuery(editId ?? 0, {
     skip: editId === null || !canManage,
@@ -380,14 +406,33 @@ export default function PropertiesPage() {
         addLabel={canManage ? "Property" : undefined}
         onAdd={canManage ? openCreate : undefined}
         actions={
-          <Button
-            type="button"
-            variant="secondary"
-            aria-label="Export properties CSV"
-            onClick={exportCsv}
-          >
-            Export properties CSV
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ToggleGroup
+              type="single"
+              value={view}
+              onValueChange={(next) => {
+                if (next === "table" || next === "grid") setView(next);
+              }}
+              aria-label="Properties view"
+            >
+              <ToggleGroupItem value="table" aria-label="Table">
+                <ListIcon className="h-4 w-4" aria-hidden="true" />
+                <span>Table</span>
+              </ToggleGroupItem>
+              <ToggleGroupItem value="grid" aria-label="Grid">
+                <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+                <span>Grid</span>
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <Button
+              type="button"
+              variant="secondary"
+              aria-label="Export properties CSV"
+              onClick={exportCsv}
+            >
+              Export properties CSV
+            </Button>
+          </div>
         }
       />
 
@@ -410,35 +455,59 @@ export default function PropertiesPage() {
         />
       ) : null}
 
-      <DataTable
-        title="Properties List"
-        tableLabel="Properties"
-        columns={columns}
-        data={properties}
-        sort={{ sortBy, sortDir }}
-        onSortChange={(next) => applyFilters(next)}
-        selection={
-          canDelete
-            ? {
-                selected,
-                onToggle: toggle,
-                getRowLabel: (property) => `Select property ${property.name}`,
-              }
-            : undefined
-        }
-        isLoading={isLoading}
-        isError={isError}
-        errorMessage="Failed to load properties."
-        onRetry={() => void refetch()}
-        emptyTitle="No properties found"
-        emptyDescription={
-          search
-            ? "Try a different search term or clear the filters."
-            : "Add a property to get started."
-        }
-        emptyActionLabel={canManage ? "Add your first property" : undefined}
-        onEmptyAction={canManage ? openCreate : undefined}
-      />
+      {view === "grid" ? (
+        <PropertyCardGrid
+          properties={properties}
+          units={units}
+          canManage={canManage}
+          canDelete={canDelete}
+          selected={selected}
+          onToggleSelect={toggle}
+          onEdit={openEdit}
+          onDelete={(property) => setPendingDelete({ kind: "single", id: property.id })}
+          isLoading={isLoading}
+          isError={isError}
+          onRetry={() => void refetch()}
+          emptyTitle="No properties found"
+          emptyDescription={
+            search
+              ? "Try a different search term or clear the filters."
+              : "Add a property to get started."
+          }
+          emptyActionLabel={canManage ? "Add your first property" : undefined}
+          onEmptyAction={canManage ? openCreate : undefined}
+        />
+      ) : (
+        <DataTable
+          title="Properties List"
+          tableLabel="Properties"
+          columns={columns}
+          data={properties}
+          sort={{ sortBy, sortDir }}
+          onSortChange={(next) => applyFilters(next)}
+          selection={
+            canDelete
+              ? {
+                  selected,
+                  onToggle: toggle,
+                  getRowLabel: (property) => `Select property ${property.name}`,
+                }
+              : undefined
+          }
+          isLoading={isLoading}
+          isError={isError}
+          errorMessage="Failed to load properties."
+          onRetry={() => void refetch()}
+          emptyTitle="No properties found"
+          emptyDescription={
+            search
+              ? "Try a different search term or clear the filters."
+              : "Add a property to get started."
+          }
+          emptyActionLabel={canManage ? "Add your first property" : undefined}
+          onEmptyAction={canManage ? openCreate : undefined}
+        />
+      )}
 
       <PaginationControls
         page={page}

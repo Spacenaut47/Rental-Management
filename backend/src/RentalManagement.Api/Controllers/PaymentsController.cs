@@ -1,5 +1,6 @@
 using RentalManagement.Application.Dtos.Common;
 using RentalManagement.Application.Dtos.Payments;
+using RentalManagement.Domain.Enums;
 using RentalManagement.Api.Security;
 using RentalManagement.Application.Contracts;
 using FluentValidation;
@@ -27,6 +28,29 @@ public class PaymentsController : ControllerBase
         _createValidator = createValidator ?? throw new ArgumentNullException(nameof(createValidator));
         _updateValidator = updateValidator ?? throw new ArgumentNullException(nameof(updateValidator));
     }
+
+    [HttpGet]
+    public async Task<ActionResult<PagedResult<PaymentReadDto>>> GetAll(
+        [FromQuery] PagedQuery paging,
+        [FromQuery] int? propertyId = null,
+        [FromQuery] int? leaseId = null,
+        [FromQuery] int? tenantId = null,
+        [FromQuery] PaymentMethod? method = null,
+        [FromQuery] DateTime? fromUtc = null,
+        [FromQuery] DateTime? toUtc = null,
+        CancellationToken cancellationToken = default)
+        => Ok(await _service.GetPagedAsync(paging, propertyId, leaseId, tenantId, method, fromUtc, toUtc, cancellationToken));
+
+    [HttpGet("summary")]
+    public async Task<ActionResult<PaymentSummaryDto>> GetSummary(
+        [FromQuery] int? propertyId = null,
+        [FromQuery] int? leaseId = null,
+        [FromQuery] int? tenantId = null,
+        [FromQuery] PaymentMethod? method = null,
+        [FromQuery] DateTime? fromUtc = null,
+        [FromQuery] DateTime? toUtc = null,
+        CancellationToken cancellationToken = default)
+        => Ok(await _service.GetSummaryAsync(propertyId, leaseId, tenantId, method, fromUtc, toUtc, cancellationToken));
 
     [HttpGet("lease/{leaseId:int}")]
     [ProducesResponseType(typeof(PagedResult<PaymentReadDto>), StatusCodes.Status200OK)]
