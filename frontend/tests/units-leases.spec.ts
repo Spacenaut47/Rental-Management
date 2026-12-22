@@ -399,14 +399,14 @@ test.describe("Units and leases", () => {
     await uiLogin(page);
     await page.goto("/units");
 
-    await page.getByRole("button", { name: "Grid" }).click();
+    await page.getByRole("radio", { name: "Grid" }).click();
     expect(await page.evaluate(() => window.localStorage.getItem("rm_units_view"))).toBe("grid");
 
-    await selectFilter(page, "Property", property.name);
+    await selectFilter(page, "Property", `#${property.id} — ${property.name}`);
     await selectFilter(page, "Occupancy", "Vacant");
     await expect(page.getByText(vacantUnit.unitNumber)).toBeVisible();
 
-    await page.getByRole("button", { name: "Table" }).click();
+    await page.getByRole("radio", { name: "Table" }).click();
     expect(await page.evaluate(() => window.localStorage.getItem("rm_units_view"))).toBe("table");
     await expect(page.locator("main tbody tr", { hasText: vacantUnit.unitNumber })).toBeVisible();
   });
@@ -428,7 +428,7 @@ test.describe("Units and leases", () => {
 
     const row = page.locator("main tbody tr", { hasText: `Unit #${unit.id}` }).first();
     await expect(row).toBeVisible();
-    await row.getByRole("button", { name: new RegExp(`Renew lease #${lease.id}`, "i") }).click();
+    await row.getByRole("button", { name: `Renew lease ${lease.id}` }).click();
 
     const drawer = page.getByRole("dialog");
     await expect(drawer).toBeVisible();

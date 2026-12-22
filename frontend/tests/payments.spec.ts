@@ -293,16 +293,15 @@ test.describe("Payments", () => {
   }) => {
     const token = await apiLogin(request);
     const lease = await leaseFixture(request, token);
-    const payment = await createPayment(request, token, lease.id, 345);
+    await createPayment(request, token, lease.id, 345);
 
     await uiLogin(page);
     await page.goto("/payments");
+    await page.locator("#payments-lease-switcher").selectOption(String(lease.id));
 
-    const row = page.locator("main tbody tr", { hasText: `$345` }).first();
+    const row = page.locator("main tbody tr", { hasText: "$345" }).first();
     await expect(row).toBeVisible();
-    await row
-      .getByRole("button", { name: new RegExp(`Receipt for payment #${payment.id}`, "i") })
-      .click();
+    await row.getByRole("button", { name: "View Receipt" }).click();
 
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();

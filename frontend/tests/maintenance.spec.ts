@@ -265,14 +265,14 @@ test.describe("Maintenance", () => {
     await uiLogin(page);
     await page.goto("/maintenance");
 
-    await page.getByRole("button", { name: "Board" }).click();
+    await page.getByRole("radio", { name: "Board" }).click();
     expect(await page.evaluate(() => window.localStorage.getItem("rm_maintenance_view"))).toBe(
       "board",
     );
 
     await page.reload();
-    await expect(page.getByRole("button", { name: "Board" })).toHaveAttribute(
-      "aria-pressed",
+    await expect(page.getByRole("radio", { name: "Board" })).toHaveAttribute(
+      "aria-checked",
       "true",
     );
 
@@ -290,7 +290,7 @@ test.describe("Maintenance", () => {
       await expect(page.getByText("In Progress")).toBeVisible();
     }
 
-    await page.getByRole("button", { name: "List" }).click();
+    await page.getByRole("radio", { name: "List" }).click();
     expect(await page.evaluate(() => window.localStorage.getItem("rm_maintenance_view"))).toBe(
       "list",
     );
@@ -328,19 +328,26 @@ test.describe("Maintenance", () => {
     });
     await expect(page.getByText("leak.png")).toBeVisible();
 
-    await page.getByRole("button", { name: /Preview leak\.png/i }).click();
+    await page.getByRole("button", { name: "View photo leak.png" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
 
-    await page.getByRole("button", { name: /Delete leak\.png/i }).click();
-    await expect(page.getByText("leak.png")).toHaveCount(0);
-
     await page.keyboard.press("Escape");
 
-    await page.getByRole("button", { name: "Board" }).click();
+    await page.getByRole("radio", { name: "Board" }).click();
     await page.getByText(item.title).first().click();
     const detailsSheet = page.getByRole("dialog");
     await expect(detailsSheet).toBeVisible();
+    await expect(detailsSheet.getByText("leak.png")).toBeVisible();
     await expect(detailsSheet.locator('input[type="file"]')).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("radio", { name: "List" }).click();
+    await page
+      .locator("main tbody tr", { hasText: item.title })
+      .getByRole("button", { name: `Edit ${item.title}` })
+      .click();
+    await page.getByRole("button", { name: "Delete photo leak.png" }).click();
+    await expect(page.getByText("leak.png")).toHaveCount(0);
   });
 });
