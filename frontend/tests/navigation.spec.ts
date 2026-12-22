@@ -52,6 +52,15 @@ test.describe("Navigation and shell", () => {
     await expect(page.locator("aside")).toHaveCount(0);
   });
 
+  test("public /overview landing page renders and links to sign in", async ({ page }) => {
+    await page.goto("/overview");
+    await expect(
+      page.getByRole("heading", { name: /Architectural clarity for modern rental portfolios/i }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: /Sign In to Workspace/i }).click();
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
   test("dashboard renders the welcome panel", async ({ page }) => {
     await uiLogin(page);
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();

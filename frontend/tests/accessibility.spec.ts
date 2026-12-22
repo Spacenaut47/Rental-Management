@@ -451,4 +451,40 @@ test.describe("Accessibility", () => {
     await expect(page.getByText("Failed to load tenants.")).toBeVisible();
     await expectNoSeriousViolations(page, "Tenants page error state");
   });
+
+  test("overview landing page has no serious or critical WCAG violations", async ({ page }) => {
+    await page.goto("/overview");
+    await expect(
+      page.getByRole("heading", { name: /Architectural clarity for modern rental portfolios/i }),
+    ).toBeVisible();
+    await expectNoSeriousViolations(page, "Overview landing page");
+  });
+
+  test("property 360 detail hub has no serious or critical WCAG violations", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const property = await createProperty(request, token);
+
+    await uiLogin(page);
+    await page.goto(`/properties/${property.id}`);
+    await expect(page.getByRole("heading", { name: property.name })).toBeVisible();
+    await expectNoSeriousViolations(page, "Property 360 detail hub");
+  });
+
+  test("tenant 360 detail hub has no serious or critical WCAG violations", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const tenant = await createTenant(request, token);
+
+    await uiLogin(page);
+    await page.goto(`/tenants/${tenant.id}`);
+    await expect(
+      page.getByRole("heading", { name: `${tenant.firstName} ${tenant.lastName}` }),
+    ).toBeVisible();
+    await expectNoSeriousViolations(page, "Tenant 360 detail hub");
+  });
 });

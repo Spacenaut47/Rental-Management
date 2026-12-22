@@ -156,6 +156,33 @@ test.describe("Tenants", () => {
     expect((await request.get("/api/tenants/1")).status()).toBe(401);
     expect((await request.post("/api/tenants", { data: {} })).status()).toBe(401);
   });
+
+  test("navigates to tenant 360 detail hub from list row and opens quick actions", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const tenant = await createTenant(request, token);
+
+    await uiLogin(page);
+    await page.goto("/tenants");
+    await page.getByRole("searchbox", { name: "Search" }).fill(tenant.email);
+    await expect(page).toHaveURL(/search=/);
+
+    await page
+      .locator("main tbody tr", { hasText: tenant.email })
+      .getByRole("link")
+      .first()
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/tenants/${tenant.id}$`));
+    await expect(
+      page.getByRole("heading", { name: `${tenant.firstName} ${tenant.lastName}` }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: /Edit/i }).first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+  });
 });
 
 async function responseText(response: { text(): Promise<string> }) {

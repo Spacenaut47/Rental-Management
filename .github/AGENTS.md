@@ -274,6 +274,9 @@ patterns and the repository's available labels aligned with file layout.
 - Playwright and the full Vitest/coverage suite are left to GitHub Actions;
   run targeted Vitest files locally for changed frontend code and confirm PR CI
   status instead of running them locally.
+- Whenever a new user-facing route, drawer, or auth flow is introduced, add
+  corresponding Playwright E2E specs and axe-core accessibility checks
+  (`frontend/tests/accessibility.spec.ts`), validated in CI.
 - YAML/workflow changes pass the repository's YAML validation and have
   appropriate permissions, triggers, and secret handling.
 - Review the final diff for accidental files, secrets, stale instructions, and

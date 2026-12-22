@@ -23,6 +23,34 @@ test.describe("Authentication", () => {
     await expect(page.locator("header")).toContainText("Hi, admin");
   });
 
+  test("uses refresh-cookie lifecycle without storing tokens in localStorage", async ({ page }) => {
+    await uiLogin(page);
+
+    const storedAuth = await page.evaluate(() => ({
+      token: window.localStorage.getItem("rm_token"),
+      user: window.localStorage.getItem("rm_user"),
+    }));
+    expect(storedAuth.token).toBeNull();
+    expect(storedAuth.user).toBeNull();
+
+    const refreshPromise = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/auth/refresh") && response.request().method() === "POST",
+    );
+    await page.reload();
+    const refreshResponse = await refreshPromise;
+    expect(refreshResponse.status()).toBe(200);
+
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await expect(page.locator("header")).toContainText("Hi, admin");
+
+    await page.getByRole("button", { name: "Logout" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
   test("logs in with an email address", async ({ page }) => {
     await page.goto("/login");
     await page.getByPlaceholder("Username or Email").fill("admin@local.test");
