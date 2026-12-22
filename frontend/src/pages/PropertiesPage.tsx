@@ -192,7 +192,12 @@ export default function PropertiesPage() {
   }, [view]);
 
   const { data, isLoading, isError, refetch } = useListPropertiesQuery(listParams);
-  const { data: unitsData } = useListUnitsQuery({ pageSize: 200 });
+  const {
+    data: unitsData,
+    isLoading: unitsLoading,
+    isError: unitsError,
+    refetch: refetchUnits,
+  } = useListUnitsQuery({ pageSize: 200 });
   const units = unitsData?.items ?? [];
   const { editId, clearEditParam } = useEditParam();
   const { data: deepLinkProperty } = useGetPropertyQuery(editId ?? 0, {
@@ -468,6 +473,9 @@ export default function PropertiesPage() {
           isLoading={isLoading}
           isError={isError}
           onRetry={() => void refetch()}
+          unitsLoading={unitsLoading}
+          unitsError={unitsError}
+          onRetryUnits={() => void refetchUnits()}
           emptyTitle="No properties found"
           emptyDescription={
             search

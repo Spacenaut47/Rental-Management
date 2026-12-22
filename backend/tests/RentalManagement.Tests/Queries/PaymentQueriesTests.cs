@@ -43,13 +43,13 @@ public sealed class PaymentQueriesTests : IAsyncLifetime
         _db.Tenants.Add(tenant);
         await _db.SaveChangesAsync();
 
-        var now = DateTime.UtcNow;
+        var now = new DateTime(2026, 6, 15, 12, 0, 0, DateTimeKind.Utc);
         var lease = new Lease
         {
             UnitId = unit.Id,
             TenantId = tenant.Id,
-            StartDateUtc = now.AddDays(-30),
-            EndDateUtc = now.AddDays(300),
+            StartDateUtc = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc),
+            EndDateUtc = new DateTime(2027, 6, 1, 0, 0, 0, DateTimeKind.Utc),
             MonthlyRent = 1500m,
             SecurityDeposit = 1500m,
             IsActive = true
@@ -63,7 +63,7 @@ public sealed class PaymentQueriesTests : IAsyncLifetime
                 LeaseId = lease.Id,
                 Amount = 1000m,
                 Method = PaymentMethod.BankTransfer,
-                PaidOnUtc = now.AddDays(-2),
+                PaidOnUtc = new DateTime(2026, 6, 2, 10, 0, 0, DateTimeKind.Utc),
                 Reference = "REF-100",
                 Notes = "Partial rent"
             },
@@ -72,7 +72,7 @@ public sealed class PaymentQueriesTests : IAsyncLifetime
                 LeaseId = lease.Id,
                 Amount = 500m,
                 Method = PaymentMethod.Card,
-                PaidOnUtc = now.AddDays(-1),
+                PaidOnUtc = new DateTime(2026, 6, 3, 10, 0, 0, DateTimeKind.Utc),
                 Reference = "REF-200",
                 Notes = "Balance"
             });
@@ -97,23 +97,26 @@ public sealed class PaymentQueriesTests : IAsyncLifetime
         all.Total.Should().Be(2);
         all.Items.Select(i => i.Amount).Should().ContainInOrder(500m, 1000m);
 
-        var filtered = await queries.GetPagedAsync(new PagedQuery { Search = "REF-100", SortBy = "paidOnUtc", SortDir = "desc" }, new PaymentFilter(propId, leaseId, tenantId, PaymentMethod.BankTransfer, DateTime.UtcNow.AddDays(-10), DateTime.UtcNow.AddDays(1)), TestContext.Current.CancellationToken);
+        var filtered = await queries.GetPagedAsync(new PagedQuery { Search = "REF-100", SortBy = "paidOnUtc", SortDir = "desc" }, new PaymentFilter(propId, leaseId, tenantId, PaymentMethod.BankTransfer, new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), new DateTime(2026, 6, 30, 23, 59, 59, DateTimeKind.Utc)), TestContext.Current.CancellationToken);
         filtered.Total.Should().Be(1);
         filtered.Items[0].Reference.Should().Be("REF-100");
     }
 
     [Fact]
-    public async Task GetSummaryAsync_ComputesCollectedAndOutstanding()
+    public async Task GetSummaryAsync_ComputesCollectedAndAccruedBalances()
     {
         var queries = new PaymentQueries(_db);
         var propId = await _db.Properties.Select(p => p.Id).FirstAsync(cancellationToken: TestContext.Current.CancellationToken);
         var leaseId = await _db.Leases.Select(l => l.Id).FirstAsync(cancellationToken: TestContext.Current.CancellationToken);
         var tenantId = await _db.Tenants.Select(t => t.Id).FirstAsync(cancellationToken: TestContext.Current.CancellationToken);
 
-        var summary = await queries.GetSummaryAsync(new PaymentFilter(propId, leaseId, tenantId), TestContext.Current.CancellationToken);
-        summary.Collected.Should().Be(1500m);
-        summary.PaymentCount.Should().Be(2);
-        summary.Pending.Should().Be(0m);
-        summary.Overdue.Should().Be(0m);
+        var juneSummary = await queries.GetSummaryAsync(new PaymentFilter(propId, leaseId, tenantId, ToUtc: new DateTime(2026, 6, 15, 23, 59, 59, DateTimeKind.Utc)), TestContext.Current.CancellationToken);
+        juneSummary.Collected.Should().Be(1500m);
+        juneSummary.PaymentCount.Should().Be(2);
+        juneSummary.Pending.Should().Be(0m);
+        juneSummary.Overdue.Should().Be(0m);
+
+        var julySummary = await queries.GetSummaryAsync(new PaymentFilter(propId, leaseId, tenantId, ToUtc: new DateTime(2026, 7, 15, 23, 59, 59, DateTimeKind.Utc)), TestContext.Current.CancellationToken);
+        julySummary.Overdue.Should().Be(1500m);
     }
 }

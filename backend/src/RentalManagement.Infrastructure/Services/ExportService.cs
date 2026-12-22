@@ -432,15 +432,30 @@ public sealed class ExportService : IExportService
         var paging = Normalize(query);
         var source = _db.Payments.AsNoTracking();
 
+        if (query.PropertyId.HasValue)
+            source = source.Where(p => p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.PropertyId == query.PropertyId.Value);
         if (query.LeaseId.HasValue)
             source = source.Where(p => p.LeaseId == query.LeaseId.Value);
+        if (query.TenantId.HasValue)
+            source = source.Where(p => p.Lease != null && p.Lease.TenantId == query.TenantId.Value);
+        if (query.Method.HasValue)
+            source = source.Where(p => p.Method == query.Method.Value);
+        if (query.FromUtc.HasValue)
+            source = source.Where(p => p.PaidOnUtc >= query.FromUtc.Value);
+        if (query.ToUtc.HasValue)
+            source = source.Where(p => p.PaidOnUtc <= query.ToUtc.Value);
 
         if (paging.Search is not null)
         {
             var search = paging.Search;
             source = source.Where(p =>
-                p.Reference != null && p.Reference.Contains(search) ||
-                p.Notes != null && p.Notes.Contains(search));
+                (p.Reference != null && p.Reference.Contains(search)) ||
+                (p.Notes != null && p.Notes.Contains(search)) ||
+                (p.Lease != null && p.Lease.Tenant != null &&
+                    (p.Lease.Tenant.FirstName.Contains(search) || p.Lease.Tenant.LastName.Contains(search))) ||
+                (p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.UnitNumber.Contains(search)) ||
+                (p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.Property != null &&
+                    p.Lease.Unit.Property.Name.Contains(search)));
         }
 
         var descending = Descending(paging);

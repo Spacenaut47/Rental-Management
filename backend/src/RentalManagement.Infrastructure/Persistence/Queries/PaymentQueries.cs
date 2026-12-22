@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using RentalManagement.Application.Common;
 using RentalManagement.Application.Dtos.Common;
 using RentalManagement.Application.Dtos.Payments;
 using RentalManagement.Application.Persistence;
@@ -55,12 +56,11 @@ public sealed class PaymentQueries : IPaymentQueries
         var paymentCount = amounts.Count;
 
         var nowUtc = DateTime.UtcNow;
-        var windowStart = f.FromUtc ?? new DateTime(nowUtc.Year, nowUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var windowEnd = f.ToUtc ?? nowUtc;
+        var asOfUtc = f.ToUtc ?? nowUtc;
 
         var activeLeasesQuery = _db.Leases
             .AsNoTracking()
-            .Where(l => l.IsActive && l.StartDateUtc <= nowUtc && l.EndDateUtc > nowUtc);
+            .Where(l => l.IsActive && l.StartDateUtc <= asOfUtc && l.EndDateUtc > asOfUtc);
 
         if (f.PropertyId.HasValue)
             activeLeasesQuery = activeLeasesQuery.Where(l => l.Unit != null && l.Unit.PropertyId == f.PropertyId.Value);
@@ -70,7 +70,7 @@ public sealed class PaymentQueries : IPaymentQueries
             activeLeasesQuery = activeLeasesQuery.Where(l => l.TenantId == f.TenantId.Value);
 
         var activeLeases = await activeLeasesQuery
-            .Select(l => new { l.Id, l.MonthlyRent })
+            .Select(l => new { l.Id, l.StartDateUtc, l.EndDateUtc, l.MonthlyRent })
             .ToListAsync(cancellationToken);
 
         var pending = 0m;
@@ -79,25 +79,42 @@ public sealed class PaymentQueries : IPaymentQueries
         if (activeLeases.Count > 0)
         {
             var leaseIds = activeLeases.Select(l => l.Id).ToList();
-            var windowPayments = await _db.Payments
+            var paymentsUpToAsOf = await _db.Payments
                 .AsNoTracking()
-                .Where(p => leaseIds.Contains(p.LeaseId) && p.PaidOnUtc >= windowStart && p.PaidOnUtc <= windowEnd)
-                .Select(p => new { p.LeaseId, p.Amount })
+                .Where(p => leaseIds.Contains(p.LeaseId) && p.PaidOnUtc <= asOfUtc)
+                .Select(p => new { p.LeaseId, p.Id, p.PaidOnUtc, p.Amount })
                 .ToListAsync(cancellationToken);
 
-            var paidByLease = windowPayments
+            var paymentsByLease = paymentsUpToAsOf
                 .GroupBy(p => p.LeaseId)
-                .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Select(x => new RentPaymentInput
+                    {
+                        Id = x.Id,
+                        PaidOnUtc = x.PaidOnUtc,
+                        Amount = x.Amount
+                    }).ToList());
 
-            var isPastGracePeriod = nowUtc.Day > 5;
             foreach (var lease in activeLeases)
             {
-                var paid = paidByLease.GetValueOrDefault(lease.Id, 0m);
-                var outstanding = Math.Max(0m, lease.MonthlyRent - paid);
-                if (isPastGracePeriod)
-                    overdue += outstanding;
-                else
-                    pending += outstanding;
+                var leasePayments = paymentsByLease.GetValueOrDefault(lease.Id) ?? new List<RentPaymentInput>();
+                var accrual = RentAccrualCalculator.Calculate(
+                    lease.StartDateUtc,
+                    lease.EndDateUtc,
+                    lease.MonthlyRent,
+                    leasePayments,
+                    asOfUtc);
+                if (!accrual.IsComplete) continue;
+
+                foreach (var charge in accrual.Charges)
+                {
+                    if (charge.Remaining <= 0) continue;
+                    if (charge.DueDateUtc.AddDays(5) < asOfUtc.Date)
+                        overdue += charge.Remaining;
+                    else
+                        pending += charge.Remaining;
+                }
             }
         }
 

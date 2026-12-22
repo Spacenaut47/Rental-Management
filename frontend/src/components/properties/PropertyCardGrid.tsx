@@ -22,6 +22,9 @@ type PropertyCardGridProps = {
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
+  unitsLoading?: boolean;
+  unitsError?: boolean;
+  onRetryUnits?: () => void;
   emptyTitle: string;
   emptyDescription: string;
   emptyActionLabel?: string;
@@ -40,6 +43,9 @@ export default function PropertyCardGrid({
   isLoading,
   isError,
   onRetry,
+  unitsLoading = false,
+  unitsError = false,
+  onRetryUnits,
   emptyTitle,
   emptyDescription,
   emptyActionLabel,
@@ -135,32 +141,52 @@ export default function PropertyCardGrid({
                 ) : null}
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted">Occupancy</span>
-                  <span className="font-medium text-ink">
-                    {occupiedUnits} / {totalUnits} units ({occupancyPct}%)
-                  </span>
+              {unitsLoading ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-3 w-full" />
+                  <Skeleton className="h-8 w-full" />
                 </div>
-                <div
-                  role="progressbar"
-                  aria-label={`${property.name} occupancy`}
-                  aria-valuenow={occupancyPct}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  className="h-2 w-full overflow-hidden rounded-full bg-surface-muted"
-                >
-                  <div
-                    className="h-full rounded-full bg-brand transition-all"
-                    style={{ width: `${occupancyPct}%` }}
-                  />
+              ) : unitsError ? (
+                <div className="flex items-center justify-between rounded-md bg-danger-soft px-3 py-2 text-xs text-danger-dark">
+                  <span>Unit metrics unavailable</span>
+                  {onRetryUnits ? (
+                    <Button type="button" variant="ghost" size="sm" onClick={onRetryUnits}>
+                      Retry
+                    </Button>
+                  ) : null}
                 </div>
-              </div>
+              ) : (
+                <>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted">Occupancy</span>
+                      <span className="font-medium text-ink">
+                        {occupiedUnits} / {totalUnits} units ({occupancyPct}%)
+                      </span>
+                    </div>
+                    <div
+                      role="progressbar"
+                      aria-label={`${property.name} occupancy`}
+                      aria-valuenow={occupancyPct}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      className="h-2 w-full overflow-hidden rounded-full bg-surface-muted"
+                    >
+                      <div
+                        className="h-full rounded-full bg-brand transition-all"
+                        style={{ width: `${occupancyPct}%` }}
+                      />
+                    </div>
+                  </div>
 
-              <div className="flex items-center justify-between rounded-md bg-surface-muted px-3 py-2 text-xs">
-                <span className="text-muted">Monthly rent roll-up</span>
-                <span className="font-semibold text-ink">{formatCurrency(monthlyRentRollup)}</span>
-              </div>
+                  <div className="flex items-center justify-between rounded-md bg-surface-muted px-3 py-2 text-xs">
+                    <span className="text-muted">Monthly rent roll-up</span>
+                    <span className="font-semibold text-ink">
+                      {formatCurrency(monthlyRentRollup)}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
 
             {canManage ? (

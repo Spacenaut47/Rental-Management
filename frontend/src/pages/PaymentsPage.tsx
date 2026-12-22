@@ -4,7 +4,6 @@ import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import {
   useListPaymentsQuery,
   useGetPaymentSummaryQuery,
-  useListPaymentsForLeaseQuery,
   useGetPaymentQuery,
   useTotalPaidForLeaseQuery,
   useCreatePaymentMutation,
@@ -201,18 +200,17 @@ export default function PaymentsPage() {
     fromUtc: filters.fromUtc,
     toUtc: filters.toUtc,
   };
-  const { data: summary, isLoading: summaryLoading } = useGetPaymentSummaryQuery(summaryParams);
+  const {
+    data: summary,
+    isLoading: summaryLoading,
+    isError: summaryError,
+    refetch: refetchSummary,
+  } = useGetPaymentSummaryQuery(summaryParams, { refetchOnMountOrArgChange: true });
 
-  const portfolioQuery = useListPaymentsQuery(
+  const { data, isLoading, isError, refetch } = useListPaymentsQuery(
     { ...listParams, ...summaryParams },
-    { skip: selectedLeaseId > 0, refetchOnMountOrArgChange: true },
+    { refetchOnMountOrArgChange: true },
   );
-  const leaseQuery = useListPaymentsForLeaseQuery(
-    { ...listParams, leaseId: selectedLeaseId },
-    { skip: selectedLeaseId === 0, refetchOnMountOrArgChange: true },
-  );
-  const activeQuery = selectedLeaseId > 0 ? leaseQuery : portfolioQuery;
-  const { data, isLoading, isError, refetch } = activeQuery;
 
   const { data: total } = useTotalPaidForLeaseQuery(selectedLeaseId, {
     skip: !selectedLeaseId,
@@ -520,32 +518,48 @@ export default function PaymentsPage() {
         }
       />
 
-      <section aria-label="Payment summary" className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Collected"
-          value={summary?.collected ?? 0}
-          format={formatCurrency}
-          hint={`${summary?.paymentCount ?? 0} payments recorded`}
-          icon={CheckCircle2}
-          loading={summaryLoading}
-        />
-        <StatCard
-          label="Pending"
-          value={summary?.pending ?? 0}
-          format={formatCurrency}
-          hint="Due within grace period"
-          icon={Clock}
-          loading={summaryLoading}
-        />
-        <StatCard
-          label="Overdue"
-          value={summary?.overdue ?? 0}
-          format={formatCurrency}
-          hint="Past due balance"
-          icon={AlertTriangle}
-          loading={summaryLoading}
-        />
-      </section>
+      {summaryError ? (
+        <section
+          aria-label="Payment summary"
+          role="alert"
+          className="mb-4 flex items-center justify-between rounded-card border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-dark"
+        >
+          <span>Failed to load payment summary.</span>
+          <Button type="button" variant="secondary" size="sm" onClick={() => void refetchSummary()}>
+            Retry
+          </Button>
+        </section>
+      ) : (
+        <section
+          aria-label="Payment summary"
+          className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3"
+        >
+          <StatCard
+            label="Collected"
+            value={summary?.collected ?? 0}
+            format={formatCurrency}
+            hint={`${summary?.paymentCount ?? 0} payments recorded`}
+            icon={CheckCircle2}
+            loading={summaryLoading}
+          />
+          <StatCard
+            label="Pending"
+            value={summary?.pending ?? 0}
+            format={formatCurrency}
+            hint="Due within grace period"
+            icon={Clock}
+            loading={summaryLoading}
+          />
+          <StatCard
+            label="Overdue"
+            value={summary?.overdue ?? 0}
+            format={formatCurrency}
+            hint="Past due balance"
+            icon={AlertTriangle}
+            loading={summaryLoading}
+          />
+        </section>
+      )}
 
       <FilterBar
         searchValue={search}
@@ -611,7 +625,7 @@ export default function PaymentsPage() {
           value={filters.toUtc ? filters.toUtc.slice(0, 10) : ""}
           onChange={(e) =>
             applyFilters({
-              filters: { toUtc: e.target.value ? `${e.target.value}T23:59:59Z` : undefined },
+              filters: { toUtc: e.target.value ? `${e.target.value}T23:59:59.999Z` : undefined },
             })
           }
         />

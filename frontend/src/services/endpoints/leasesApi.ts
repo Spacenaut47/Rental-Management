@@ -49,6 +49,7 @@ export const leasesApi = baseApi.injectEndpoints({
       query: (body) => ({ url: "/leases", method: "POST", body }),
       invalidatesTags: [
         { type: "Lease", id: "LIST" },
+        { type: "Payment", id: "SUMMARY" },
         "Unit",
         "Dashboard",
         { type: "Audit", id: "LIST" },
@@ -59,6 +60,7 @@ export const leasesApi = baseApi.injectEndpoints({
       invalidatesTags: (_res, _err, arg) => [
         { type: "Lease", id: arg.id },
         { type: "Lease", id: "LIST" },
+        { type: "Payment", id: "SUMMARY" },
         "Unit",
         "Dashboard",
         { type: "Audit", id: "LIST" },
@@ -69,6 +71,7 @@ export const leasesApi = baseApi.injectEndpoints({
       invalidatesTags: (_result, _error, id) => [
         { type: "Lease" as const, id },
         { type: "Lease" as const, id: "LIST" },
+        { type: "Payment" as const, id: "SUMMARY" },
         "Unit" as const,
         "Dashboard" as const,
         { type: "Audit" as const, id: "LIST" },
@@ -79,6 +82,7 @@ export const leasesApi = baseApi.injectEndpoints({
       invalidatesTags: (_res, _err, id) => [
         { type: "Lease", id },
         { type: "Lease", id: "LIST" },
+        { type: "Payment", id: "SUMMARY" },
         "Unit",
         "Dashboard",
         { type: "Audit", id: "LIST" },

@@ -70,7 +70,8 @@ function getLeaseTimeline(lease: Lease) {
   const totalMs = Math.max(1, endMs - startMs);
   const progressPct = Math.max(0, Math.min(100, Math.round(((nowMs - startMs) / totalMs) * 100)));
   const daysRemaining = Math.ceil((endMs - nowMs) / (24 * 3600 * 1000));
-  const isExpiringSoon = lease.isActive && daysRemaining >= 0 && daysRemaining <= 30;
+  const currentlyActive = lease.storedIsActive && startMs <= nowMs && nowMs < endMs;
+  const isExpiringSoon = currentlyActive && daysRemaining >= 0 && daysRemaining <= 30;
   return { progressPct, daysRemaining, isExpiringSoon };
 }
 
