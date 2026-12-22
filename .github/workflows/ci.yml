@@ -200,26 +200,27 @@ jobs:
         working-directory: frontend
         shell: bash
         env:
-          VITE_API_BASE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RAILWAY_API_URL || '' }}
+          RAILWAY_API_URL: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RAILWAY_API_URL || '' }}
         run: |
           set -euo pipefail
-          connect_src="'self'"
-          if [[ -n "${VITE_API_BASE:-}" ]]; then
-            base="${VITE_API_BASE%/}"
+          npm run build
+          if [[ -n "${RAILWAY_API_URL:-}" ]]; then
+            base="${RAILWAY_API_URL%/}"
             if [[ "$base" != */api ]]; then
               base="${base}/api"
             fi
-            export VITE_API_BASE="$base"
-            api_origin="$(sed -E 's#^(https?://[^/]+).*#\1#' <<< "$base")"
-            connect_src="'self' ${api_origin}"
-          fi
-          npm run build
-          if [[ -n "${VITE_API_BASE:-}" ]] && ! grep -R -q -F -- "$VITE_API_BASE" dist; then
-            echo "::error::The built frontend does not contain VITE_API_BASE=${VITE_API_BASE}."
-            exit 1
+            cat > dist/_redirects <<EOF
+          /api/*  ${base}/:splat  200!
+          /assets/*  /assets/:splat  404
+          /*  /index.html  200
+          EOF
+            if ! grep -q -F -- "/api/*  ${base}/:splat  200!" dist/_redirects; then
+              echo "::error::dist/_redirects is missing the /api/* proxy rule for ${base}."
+              exit 1
+            fi
           fi
           csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-          csp+="img-src 'self' data: blob:; font-src 'self'; connect-src ${connect_src}; "
+          csp+="img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; "
           csp+="object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
           cat > dist/_headers <<EOF
           /assets/*
@@ -281,7 +282,7 @@ jobs:
         run: npm run check:api
 
   e2e:
-    name: E2E (shard ${{ matrix.shard }}/3)
+    name: E2E (shard ${{ matrix.shard }}/4)
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
@@ -291,7 +292,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -341,14 +342,14 @@ jobs:
             echo "::warning::Linux visual snapshots are missing; visual tests are skipped until they are committed."
           fi
 
-      - name: E2E tests (shard ${{ matrix.shard }}/3)
+      - name: E2E tests (shard ${{ matrix.shard }}/4)
         working-directory: frontend
         timeout-minutes: 25
         env:
           SNAPSHOTS_AVAILABLE: ${{ steps.snapshots.outputs.available }}
         shell: bash
         run: |
-          args=(--shard="${{ matrix.shard }}/3" --workers=2)
+          args=(--shard="${{ matrix.shard }}/4" --workers=4)
           if [ "$SNAPSHOTS_AVAILABLE" != "true" ]; then
             args+=(--grep-invert "Visual regression")
           fi
