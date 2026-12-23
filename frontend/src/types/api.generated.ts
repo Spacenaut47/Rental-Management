@@ -369,6 +369,13 @@ export type PaymentReadDto = {
     notes?: null | string;
 };
 
+export type PaymentSummaryDto = {
+    collected?: number | string;
+    pending?: number | string;
+    overdue?: number | string;
+    paymentCount?: number | string;
+};
+
 export type PaymentUpdateDto = {
     amount: number | string;
     method?: PaymentMethod;
@@ -1011,6 +1018,9 @@ export type GetApiExportsAuditData = {
         UnitId?: number | string;
         TenantId?: number | string;
         LeaseId?: number | string;
+        Method?: PaymentMethod;
+        FromUtc?: string;
+        ToUtc?: string;
         Active?: boolean;
         Entity?: string;
     };
@@ -1048,6 +1058,9 @@ export type GetApiExportsByEntityData = {
         UnitId?: number | string;
         TenantId?: number | string;
         LeaseId?: number | string;
+        Method?: PaymentMethod;
+        FromUtc?: string;
+        ToUtc?: string;
         Active?: boolean;
         Entity?: string;
     };
@@ -1383,6 +1396,73 @@ export type GetApiMaintenanceByIdAttachmentsByAttachmentIdResponses = {
     200: unknown;
 };
 
+export type GetApiPaymentsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        Page?: number | string;
+        PageSize?: number | string;
+        Search?: string;
+        SortBy?: string;
+        SortDir?: string;
+        propertyId?: number | string;
+        leaseId?: number | string;
+        tenantId?: number | string;
+        method?: PaymentMethod;
+        fromUtc?: string;
+        toUtc?: string;
+    };
+    url: '/api/Payments';
+};
+
+export type GetApiPaymentsResponses = {
+    /**
+     * OK
+     */
+    200: PagedResultOfPaymentReadDto;
+};
+
+export type GetApiPaymentsResponse = GetApiPaymentsResponses[keyof GetApiPaymentsResponses];
+
+export type PostApiPaymentsData = {
+    body: PaymentCreateDto;
+    path?: never;
+    query?: never;
+    url: '/api/Payments';
+};
+
+export type PostApiPaymentsResponses = {
+    /**
+     * OK
+     */
+    200: PaymentReadDto;
+};
+
+export type PostApiPaymentsResponse = PostApiPaymentsResponses[keyof PostApiPaymentsResponses];
+
+export type GetApiPaymentsSummaryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        propertyId?: number | string;
+        leaseId?: number | string;
+        tenantId?: number | string;
+        method?: PaymentMethod;
+        fromUtc?: string;
+        toUtc?: string;
+    };
+    url: '/api/Payments/summary';
+};
+
+export type GetApiPaymentsSummaryResponses = {
+    /**
+     * OK
+     */
+    200: PaymentSummaryDto;
+};
+
+export type GetApiPaymentsSummaryResponse = GetApiPaymentsSummaryResponses[keyof GetApiPaymentsSummaryResponses];
+
 export type GetApiPaymentsLeaseByLeaseIdData = {
     body?: never;
     path: {
@@ -1476,22 +1556,6 @@ export type PutApiPaymentsByIdResponses = {
 };
 
 export type PutApiPaymentsByIdResponse = PutApiPaymentsByIdResponses[keyof PutApiPaymentsByIdResponses];
-
-export type PostApiPaymentsData = {
-    body: PaymentCreateDto;
-    path?: never;
-    query?: never;
-    url: '/api/Payments';
-};
-
-export type PostApiPaymentsResponses = {
-    /**
-     * OK
-     */
-    200: PaymentReadDto;
-};
-
-export type PostApiPaymentsResponse = PostApiPaymentsResponses[keyof PostApiPaymentsResponses];
 
 export type GetApiPropertiesData = {
     body?: never;

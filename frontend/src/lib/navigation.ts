@@ -117,14 +117,24 @@ export function navigationSectionsFor(role?: Role): NavSection[] {
   if (role === "Tenant") {
     return [{ heading: "Workspace", items: tenantLinks }];
   }
-  const sections: NavSection[] = [{ heading: "Workspace", items: workspaceLinks }];
+
+  const byPath = new Map(navigation.map((item) => [item.to, item]));
+  const pick = (paths: string[]) =>
+    paths.map((path) => byPath.get(path)).filter((item): item is NavItem => item !== undefined);
+
+  const operations = pick(["/maintenance"]);
   if (role === "Admin" || role === "Manager") {
-    sections.push({ heading: "Tenant access", items: managerLinks });
+    operations.push(...pick(["/invitations"]));
   }
   if (role === "Admin") {
-    sections.push({ heading: "Administration", items: adminLinks });
+    operations.push(...pick(["/admin/audit"]));
   }
-  return sections;
+
+  return [
+    { heading: "Portfolio", items: pick(["/", "/properties", "/units", "/tenants"]) },
+    { heading: "Finance & Legal", items: pick(["/leases", "/payments", "/documents"]) },
+    { heading: "Operations", items: operations },
+  ];
 }
 
 export function navigationFor(role?: Role): NavItem[] {

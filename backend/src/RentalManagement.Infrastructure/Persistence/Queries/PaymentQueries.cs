@@ -1,9 +1,11 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using RentalManagement.Application.Common;
 using RentalManagement.Application.Dtos.Common;
 using RentalManagement.Application.Dtos.Payments;
 using RentalManagement.Application.Persistence;
 using RentalManagement.Domain.Entities;
+using RentalManagement.Domain.Enums;
 
 namespace RentalManagement.Infrastructure.Persistence.Queries;
 
@@ -22,17 +24,147 @@ public sealed class PaymentQueries : IPaymentQueries
         if (!await _db.Leases.AnyAsync(l => l.Id == leaseId, cancellationToken))
             throw new KeyNotFoundException($"Lease {leaseId} does not exist.");
 
-        paging.Normalize();
         var query = _db.Payments
             .AsNoTracking()
             .Where(p => p.LeaseId == leaseId);
+
+        return await ToPagedResultAsync(query, paging, cancellationToken);
+    }
+
+    public Task<PagedResult<PaymentReadDto>> GetPagedAsync(
+        PagedQuery paging,
+        PaymentFilter? filter = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = ApplyFilters(_db.Payments.AsNoTracking(), filter);
+
+        return ToPagedResultAsync(query, paging, cancellationToken);
+    }
+
+    public async Task<PaymentSummaryDto> GetSummaryAsync(
+        PaymentFilter? filter = null,
+        CancellationToken cancellationToken = default)
+    {
+        var f = filter ?? new PaymentFilter();
+        var filteredPayments = ApplyFilters(_db.Payments.AsNoTracking(), f);
+
+        var amounts = await filteredPayments
+            .Select(p => p.Amount)
+            .ToListAsync(cancellationToken);
+
+        var collected = amounts.Sum();
+        var paymentCount = amounts.Count;
+
+        var nowUtc = DateTime.UtcNow;
+        var asOfUtc = f.ToUtc ?? nowUtc;
+
+        var activeLeasesQuery = _db.Leases
+            .AsNoTracking()
+            .Where(l => l.IsActive && l.StartDateUtc <= asOfUtc && l.EndDateUtc > asOfUtc);
+
+        if (f.PropertyId.HasValue)
+            activeLeasesQuery = activeLeasesQuery.Where(l => l.Unit != null && l.Unit.PropertyId == f.PropertyId.Value);
+        if (f.LeaseId.HasValue)
+            activeLeasesQuery = activeLeasesQuery.Where(l => l.Id == f.LeaseId.Value);
+        if (f.TenantId.HasValue)
+            activeLeasesQuery = activeLeasesQuery.Where(l => l.TenantId == f.TenantId.Value);
+
+        var activeLeases = await activeLeasesQuery
+            .Select(l => new { l.Id, l.StartDateUtc, l.EndDateUtc, l.MonthlyRent })
+            .ToListAsync(cancellationToken);
+
+        var pending = 0m;
+        var overdue = 0m;
+
+        if (activeLeases.Count > 0)
+        {
+            var leaseIds = activeLeases.Select(l => l.Id).ToList();
+            var paymentsUpToAsOf = await _db.Payments
+                .AsNoTracking()
+                .Where(p => leaseIds.Contains(p.LeaseId) && p.PaidOnUtc <= asOfUtc)
+                .Select(p => new { p.LeaseId, p.Id, p.PaidOnUtc, p.Amount })
+                .ToListAsync(cancellationToken);
+
+            var paymentsByLease = paymentsUpToAsOf
+                .GroupBy(p => p.LeaseId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Select(x => new RentPaymentInput
+                    {
+                        Id = x.Id,
+                        PaidOnUtc = x.PaidOnUtc,
+                        Amount = x.Amount
+                    }).ToList());
+
+            foreach (var lease in activeLeases)
+            {
+                var leasePayments = paymentsByLease.GetValueOrDefault(lease.Id) ?? [];
+                var accrual = RentAccrualCalculator.Calculate(
+                    lease.StartDateUtc,
+                    lease.EndDateUtc,
+                    lease.MonthlyRent,
+                    leasePayments,
+                    asOfUtc);
+                if (!accrual.IsComplete) continue;
+
+                foreach (var charge in accrual.Charges)
+                {
+                    if (charge.Remaining <= 0) continue;
+                    if (charge.DueDateUtc.AddDays(5) < asOfUtc.Date)
+                        overdue += charge.Remaining;
+                    else
+                        pending += charge.Remaining;
+                }
+            }
+        }
+
+        return new PaymentSummaryDto
+        {
+            Collected = collected,
+            Pending = pending,
+            Overdue = overdue,
+            PaymentCount = paymentCount
+        };
+    }
+
+    private static IQueryable<Payment> ApplyFilters(
+        IQueryable<Payment> query,
+        PaymentFilter? filter)
+    {
+        if (filter is null) return query;
+        if (filter.PropertyId.HasValue)
+            query = query.Where(p => p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.PropertyId == filter.PropertyId.Value);
+        if (filter.LeaseId.HasValue)
+            query = query.Where(p => p.LeaseId == filter.LeaseId.Value);
+        if (filter.TenantId.HasValue)
+            query = query.Where(p => p.Lease != null && p.Lease.TenantId == filter.TenantId.Value);
+        if (filter.Method.HasValue)
+            query = query.Where(p => p.Method == filter.Method.Value);
+        if (filter.FromUtc.HasValue)
+            query = query.Where(p => p.PaidOnUtc >= filter.FromUtc.Value);
+        if (filter.ToUtc.HasValue)
+            query = query.Where(p => p.PaidOnUtc <= filter.ToUtc.Value);
+        return query;
+    }
+
+    private static async Task<PagedResult<PaymentReadDto>> ToPagedResultAsync(
+        IQueryable<Payment> query,
+        PagedQuery paging,
+        CancellationToken cancellationToken)
+    {
+        paging.Normalize();
 
         if (paging.Search is not null)
         {
             var search = paging.Search;
             query = query.Where(p =>
-                p.Reference != null && p.Reference.Contains(search) ||
-                p.Notes != null && p.Notes.Contains(search));
+                (p.Reference != null && p.Reference.Contains(search)) ||
+                (p.Notes != null && p.Notes.Contains(search)) ||
+                (p.Lease != null && p.Lease.Tenant != null &&
+                    (p.Lease.Tenant.FirstName.Contains(search) || p.Lease.Tenant.LastName.Contains(search))) ||
+                (p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.UnitNumber.Contains(search)) ||
+                (p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.Property != null &&
+                    p.Lease.Unit.Property.Name.Contains(search)));
         }
 
         var total = await query.CountAsync(cancellationToken);

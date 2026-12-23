@@ -135,6 +135,7 @@ test.describe("Bulk actions and inline edits", () => {
     await uiLogin(page);
     await page.goto("/payments");
     await page.selectOption("#payments-lease-switcher", String(lease.id));
+    await expect(page.getByText(`Payments for Lease #${lease.id}`)).toBeVisible();
     await page.getByRole("checkbox", { name: `Select payment ${first.id}` }).check();
     await page.getByRole("checkbox", { name: `Select payment ${second.id}` }).check();
     await page.getByRole("button", { name: "Delete selected" }).click();

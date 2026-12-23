@@ -63,6 +63,18 @@ function toDateInput(iso: string): string {
   return /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : "";
 }
 
+function getLeaseTimeline(lease: Lease) {
+  const startMs = new Date(lease.startDateUtc).getTime();
+  const endMs = new Date(lease.endDateUtc).getTime();
+  const nowMs = Date.now();
+  const totalMs = Math.max(1, endMs - startMs);
+  const progressPct = Math.max(0, Math.min(100, Math.round(((nowMs - startMs) / totalMs) * 100)));
+  const daysRemaining = Math.ceil((endMs - nowMs) / (24 * 3600 * 1000));
+  const currentlyActive = lease.storedIsActive && startMs <= nowMs && nowMs < endMs;
+  const isExpiringSoon = currentlyActive && daysRemaining >= 0 && daysRemaining <= 30;
+  return { progressPct, daysRemaining, isExpiringSoon };
+}
+
 function createEmptyForm(): LeaseCreate {
   const start = new Date();
   const end = new Date(start.getTime() + 365 * 24 * 3600 * 1000);
@@ -496,10 +508,33 @@ export default function LeasesPage() {
     },
     {
       id: "status",
-      header: "Status",
+      header: "Term & Status",
       cell: (lease) => {
         const status = leaseStatusBadge(lease);
-        return <Badge variant={status.variant}>{status.label}</Badge>;
+        const { progressPct, daysRemaining, isExpiringSoon } = getLeaseTimeline(lease);
+        return (
+          <div className="min-w-36 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant={status.variant}>{status.label}</Badge>
+              {isExpiringSoon ? (
+                <Badge variant="warning">Expiring in {daysRemaining}d</Badge>
+              ) : null}
+            </div>
+            <div
+              role="progressbar"
+              aria-label={`Lease ${lease.id} term progress`}
+              aria-valuenow={progressPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted"
+            >
+              <div
+                className="h-full rounded-full bg-brand transition-all"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+        );
       },
     },
     {

@@ -1,3 +1,5 @@
+using RentalManagement.Domain.Enums;
+
 namespace RentalManagement.Application.Dtos.Exports;
 
 public sealed class ExportQuery
@@ -11,6 +13,9 @@ public sealed class ExportQuery
     public int? UnitId { get; set; }
     public int? TenantId { get; set; }
     public int? LeaseId { get; set; }
+    public PaymentMethod? Method { get; set; }
+    public DateTime? FromUtc { get; set; }
+    public DateTime? ToUtc { get; set; }
     public bool? Active { get; set; }
     public string? Entity { get; set; }
 }

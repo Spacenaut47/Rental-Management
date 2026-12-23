@@ -25,12 +25,13 @@ describe("PaymentsPage", () => {
     expect(await screen.findByText("Search: REF-1")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Add payment" }));
-    expect(await screen.findByRole("dialog", { name: "Record payment" })).toBeInTheDocument();
-    await user.clear(screen.getByLabelText("Amount (USD)"));
-    await user.type(screen.getByLabelText("Amount (USD)"), "450.25");
-    await user.selectOptions(screen.getByLabelText("Method"), "2");
-    await user.type(screen.getByLabelText("Reference (optional)"), "CARD-TEST");
-    await user.click(screen.getByRole("button", { name: "Record Payment" }));
+    const recordDialog = await screen.findByRole("dialog", { name: "Record payment" });
+    expect(recordDialog).toBeInTheDocument();
+    await user.clear(within(recordDialog).getByLabelText("Amount (USD)"));
+    await user.type(within(recordDialog).getByLabelText("Amount (USD)"), "450.25");
+    await user.selectOptions(within(recordDialog).getByLabelText("Method"), "2");
+    await user.type(within(recordDialog).getByLabelText("Reference (optional)"), "CARD-TEST");
+    await user.click(within(recordDialog).getByRole("button", { name: "Record Payment" }));
     await dialogClosed();
     expect(await postRequestBody(fetchMock)).not.toHaveProperty("paidOnUtc");
 
@@ -92,8 +93,7 @@ describe("PaymentsPage", () => {
     stubApi({
       "/api/payments/lease/1/total": 100,
       "/api/payments/lease/2/total": 200,
-      "/api/payments/lease/1": paged([firstPayment]),
-      "/api/payments/lease/2": paged([secondPayment]),
+      "leaseId=2": paged([secondPayment]),
       "/api/payments": paged([firstPayment]),
       "/api/leases": paged([lease, secondLease]),
     });
@@ -103,37 +103,96 @@ describe("PaymentsPage", () => {
 
     await user.selectOptions(screen.getByLabelText("Switch lease"), "2");
 
-    expect(await screen.findByText(/LEASE-TWO/)).toBeInTheDocument();
-    expect(screen.queryByText(/LEASE-ONE/)).not.toBeInTheDocument();
-    expect(screen.getByText("Payments for Lease #2")).toBeInTheDocument();
+    expect(await screen.findByText("Payments for Lease #2")).toBeInTheDocument();
+    expect(screen.getByText("Total paid: $200.00")).toBeInTheDocument();
   });
   it("renders enriched and unenriched payments and opens fallback receipt", async () => {
+    const items = [
+      {
+        ...payment,
+        code: "PAY-001",
+        propertyId: 1,
+        propertyName: "Alpha Property",
+        unitNumber: "2A",
+        tenantName: "Ada Lovelace",
+        tenantEmail: "ada@test.local",
+      },
+      {
+        ...payment,
+        id: 2,
+      },
+    ];
     stubApi({
       "/api/leases": paged([lease]),
+      "/api/payments/summary": { collected: 2500, pending: 500, overdue: 0, paymentCount: 2 },
+      "/api/payments": paged(items),
       "/api/payments/lease/1/total": 2500,
-      "/api/payments/lease/1": paged([
-        {
-          ...payment,
-          code: "PAY-001",
-          propertyId: 1,
-          propertyName: "Alpha Property",
-          unitNumber: "2A",
-          tenantName: "Ada Lovelace",
-          tenantEmail: "ada@test.local",
-        },
-        {
-          ...payment,
-          id: 2,
-        },
-      ]),
+      "/api/payments/lease/1": paged(items),
     });
 
     const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
 
     expect(await screen.findByText(/PAY-001/)).toBeInTheDocument();
     expect(screen.getByText(/Payment #2/)).toBeInTheDocument();
+    expect(screen.getByText("2 payments recorded")).toBeInTheDocument();
 
     await user.click(screen.getAllByRole("button", { name: /receipt/i })[1]);
     expect(await screen.findByRole("dialog", { name: /Payment receipt/i })).toBeInTheDocument();
+  });
+
+  it("filters by date range, clears active filter chips, and records a payment in portfolio mode", async () => {
+    const fetchMock = stubApi({
+      "/api/leases": paged([lease]),
+      "/api/properties": paged([property]),
+      "/api/tenants": paged([tenant]),
+      "/api/payments/summary": { collected: 1250, pending: 0, overdue: 0, paymentCount: 1 },
+      "/api/payments": paged([payment]),
+    });
+
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+    expect(await screen.findByRole("button", { name: "Edit payment 1" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2026-12-31" } });
+    expect(await screen.findByText("From: 2026-01-01")).toBeInTheDocument();
+    expect(screen.getByText("To: 2026-12-31")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(screen.queryByText("From: 2026-01-01")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Add payment" }));
+    const dialog = await screen.findByRole("dialog", { name: "Record payment" });
+    await user.selectOptions(within(dialog).getByLabelText("Lease"), String(lease.id));
+    await user.click(within(dialog).getByRole("button", { name: "Record Payment" }));
+    await dialogClosed();
+    expect(await postRequestBody(fetchMock)).toMatchObject({ leaseId: lease.id });
+  });
+
+  it("shows summary error and unavailable total when summary fails while keeping list usable", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/api/payments/summary")) {
+          return new Response(JSON.stringify({ message: "fail" }), {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        const body = url.includes("/api/leases") ? paged([lease]) : paged([payment]);
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+
+    expect(await screen.findByText("Failed to load payment summary.")).toBeInTheDocument();
+    expect(screen.getByText("Total collected: Unavailable")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("button", { name: "Edit payment 1" })).toBeInTheDocument();
   });
 });

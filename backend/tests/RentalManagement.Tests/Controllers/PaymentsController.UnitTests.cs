@@ -59,6 +59,42 @@ namespace RentalManagement.Tests.Controllers
         }
 
         [Fact]
+        public async Task GetAll_ReturnsOk_WithPagedPayments()
+        {
+            var expected = new PagedResult<PaymentReadDto>
+            {
+                Items = new[] { new PaymentReadDto { Id = 1, LeaseId = 1, Amount = 500m } },
+                Page = 1,
+                PageSize = 20,
+                Total = 1
+            };
+            _serviceMock.Setup(s => s.GetPagedAsync(
+                    It.IsAny<PagedQuery>(), It.IsAny<PaymentFilter?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(expected);
+
+            var result = await CreateController().GetAll(
+                new PagedQuery(), cancellationToken: TestContext.Current.CancellationToken);
+
+            var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
+            ok.Value.Should().BeSameAs(expected);
+        }
+
+        [Fact]
+        public async Task GetSummary_ReturnsOk_WithSummaryDto()
+        {
+            var summary = new PaymentSummaryDto { Collected = 1200m, Pending = 300m, Overdue = 0m, PaymentCount = 2 };
+            _serviceMock.Setup(s => s.GetSummaryAsync(
+                    It.IsAny<PaymentFilter?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(summary);
+
+            var result = await CreateController().GetSummary(
+                cancellationToken: TestContext.Current.CancellationToken);
+
+            var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
+            ok.Value.Should().BeSameAs(summary);
+        }
+
+        [Fact]
         public async Task GetTotalPaid_ReturnsOk_WithTotal()
         {
             _serviceMock.Setup(s => s.GetTotalPaidAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(123.45m);

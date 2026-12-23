@@ -213,4 +213,31 @@ describe("LeasesPage renewal action", () => {
     expect(await screen.findByRole("table", { name: "Leases" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Renew lease 7" })).not.toBeInTheDocument();
   });
+
+  it("renders a term progress bar and expiring-soon badge for leases ending within 30 days", async () => {
+    const now = Date.now();
+    const soonEnd = new Date(now + 10 * 24 * 3600 * 1000).toISOString();
+    const pastStart = new Date(now - 300 * 24 * 3600 * 1000).toISOString();
+    stubApi({
+      "/api/leases": paged([
+        {
+          ...lease,
+          id: 7,
+          startDateUtc: pastStart,
+          endDateUtc: soonEnd,
+          isActive: true,
+          storedIsActive: true,
+        },
+      ]),
+      "/api/units": paged([unit]),
+      "/api/tenants": paged([tenant]),
+    });
+
+    renderWithProviders(<LeasesPage />, { auth: authState("Manager") });
+
+    expect(
+      await screen.findByRole("progressbar", { name: "Lease 7 term progress" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Expiring in \d+d/)).toBeInTheDocument();
+  });
 });

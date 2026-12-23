@@ -41,6 +41,17 @@ public sealed class PaymentService : IPaymentService
         CancellationToken cancellationToken = default)
         => _queries.GetForLeaseAsync(query, leaseId, cancellationToken);
 
+    public Task<PagedResult<PaymentReadDto>> GetPagedAsync(
+        PagedQuery paging,
+        PaymentFilter? filter = null,
+        CancellationToken cancellationToken = default)
+        => _queries.GetPagedAsync(paging, filter, cancellationToken);
+
+    public Task<PaymentSummaryDto> GetSummaryAsync(
+        PaymentFilter? filter = null,
+        CancellationToken cancellationToken = default)
+        => _queries.GetSummaryAsync(filter, cancellationToken);
+
     public Task<PaymentReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
         => _queries.GetByIdAsync(id, cancellationToken);
 
