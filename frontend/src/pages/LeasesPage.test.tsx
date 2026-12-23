@@ -276,6 +276,12 @@ describe("LeasesPage renewal action", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "Add co-tenant" }));
     expect(within(dialog).getByLabelText("Co-tenant 2")).toBeInTheDocument();
+    // Co-tenant 2 must exclude tenant 4 already chosen in row 1
+    expect(
+      within(within(dialog).getByLabelText("Co-tenant 2")).queryByRole("option", {
+        name: /Grace Hopper/,
+      }),
+    ).not.toBeInTheDocument();
     const removeButtons = within(dialog).getAllByRole("button", { name: "Remove" });
     await user.click(removeButtons[1]);
     expect(within(dialog).queryByLabelText("Co-tenant 2")).not.toBeInTheDocument();

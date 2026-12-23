@@ -142,5 +142,15 @@ public sealed class InvoicesControllerUnitTests
             DueDate = new DateOnly(2026, 8, 5),
             Amount = 0m
         }).IsValid.Should().BeFalse();
+
+        validator.Validate(new RentInvoiceCreateDto
+        {
+            LeaseId = 1,
+            Type = ChargeType.DepositRefund,
+            BillingPeriodStart = new DateOnly(2026, 7, 1),
+            BillingPeriodEnd = new DateOnly(2026, 7, 31),
+            DueDate = new DateOnly(2026, 7, 5),
+            Amount = 500m
+        }).IsValid.Should().BeFalse();
     }
 }

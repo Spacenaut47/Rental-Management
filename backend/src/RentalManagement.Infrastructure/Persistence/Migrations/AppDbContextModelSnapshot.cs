@@ -465,6 +465,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("PaidOnUtc")
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("PreferredInvoiceId")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("Reference")
                     .HasColumnType("TEXT");
 

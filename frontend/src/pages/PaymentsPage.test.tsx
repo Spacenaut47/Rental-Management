@@ -257,4 +257,43 @@ describe("PaymentsPage", () => {
       ),
     ).toBe(true);
   });
+
+  it("clears selected invoice when payment lease changes in portfolio mode", async () => {
+    const lease2 = { ...lease, id: 2, unitId: 2 };
+    const inv1 = {
+      id: 101,
+      leaseId: 1,
+      type: 1,
+      billingPeriodStart: "2026-06-01",
+      billingPeriodEnd: "2026-06-30",
+      dueDate: "2026-06-05",
+      amount: 1500,
+      allocatedAmount: 0,
+      remainingAmount: 1500,
+      balanceDue: 1500,
+      status: 1,
+      description: "Lease 1 Rent",
+      createdAtUtc: "2026-06-01T00:00:00Z",
+      voidedAtUtc: null,
+      concurrencyStamp: "s1",
+    };
+
+    stubApi({
+      "/api/payments/summary": { totalAmount: 0, count: 0 },
+      "/api/payments": paged([]),
+      "/api/leases": paged([lease, lease2]),
+      "/api/invoices": paged([inv1]),
+    });
+
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+    await user.click(await screen.findByRole("button", { name: "Add payment" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Record payment" });
+    const invoiceSelect = within(dialog).getByLabelText("Apply to invoice (optional)");
+    await user.selectOptions(invoiceSelect, "101");
+    expect(invoiceSelect).toHaveValue("101");
+
+    await user.selectOptions(within(dialog).getByLabelText("Lease"), "2");
+    expect(within(dialog).getByLabelText("Apply to invoice (optional)")).toHaveValue("0");
+  });
 });

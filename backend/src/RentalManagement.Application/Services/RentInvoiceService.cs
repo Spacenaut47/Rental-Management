@@ -41,15 +41,16 @@ public sealed class RentInvoiceService : IRentInvoiceService
     public Task<RentInvoiceReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
         => _queries.GetByIdAsync(id, cancellationToken);
 
-    public async Task<LeaseLedgerBalanceDto> GetLeaseBalanceAsync(
+    public Task<LeaseLedgerBalanceDto> GetLeaseBalanceAsync(
         int leaseId,
         CancellationToken cancellationToken = default)
-    {
-        if (!await _leases.ExistsAsync(leaseId, cancellationToken))
-            throw new KeyNotFoundException($"Lease {leaseId} does not exist.");
+        => _uow.ExecuteInReadTransactionAsync(async ct =>
+        {
+            if (!await _leases.ExistsAsync(leaseId, ct))
+                throw new KeyNotFoundException($"Lease {leaseId} does not exist.");
 
-        return await _queries.GetLeaseBalanceAsync(leaseId, cancellationToken);
-    }
+            return await _queries.GetLeaseBalanceAsync(leaseId, ct);
+        }, cancellationToken);
 
     public Task<RentInvoiceReadDto> CreateAsync(
         RentInvoiceCreateDto dto,
@@ -83,7 +84,7 @@ public sealed class RentInvoiceService : IRentInvoiceService
             _store.Add(entity);
             await _uow.SaveChangesAsync(ct);
 
-            await _store.ReallocateLeasePaymentsAsync(dto.LeaseId, preferredInvoiceId: null, ct);
+            await _store.ReallocateLeasePaymentsAsync(dto.LeaseId, ct);
             await _audit.AddAsync(
                 actor,
                 "Created",
@@ -119,7 +120,7 @@ public sealed class RentInvoiceService : IRentInvoiceService
 
             await _uow.SaveChangesAsync(ct);
 
-            await _store.ReallocateLeasePaymentsAsync(existing.LeaseId, preferredInvoiceId: null, ct);
+            await _store.ReallocateLeasePaymentsAsync(existing.LeaseId, ct);
             await _audit.AddAsync(
                 actor,
                 "Voided",

@@ -198,7 +198,8 @@ public sealed class RentInvoiceServiceUnitTests
             TestContext.Current.CancellationToken);
         await conflictAct.Should().ThrowAsync<InvalidOperationException>();
 
-        var voided = await invoiceService.VoidAsync(inv2.Id, new RentInvoiceVoidDto { ConcurrencyStamp = inv2.ConcurrencyStamp }, "admin", TestContext.Current.CancellationToken);
+        var inv2Latest = await invoiceQueries.GetByIdAsync(inv2.Id, TestContext.Current.CancellationToken);
+        var voided = await invoiceService.VoidAsync(inv2.Id, new RentInvoiceVoidDto { ConcurrencyStamp = inv2Latest!.ConcurrencyStamp }, "admin", TestContext.Current.CancellationToken);
         voided!.Status.Should().Be(InvoiceStatus.Void);
 
         var balance = await invoiceService.GetLeaseBalanceAsync(lease.Id, TestContext.Current.CancellationToken);
@@ -424,5 +425,170 @@ public sealed class RentInvoiceServiceUnitTests
             null,
             TestContext.Current.CancellationToken);
         await invalidSort.Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
+    public async Task Ledger_PreservesExplicitSelection_RotatesStamp_AndKeepsVoidLedgerMode()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var db = database.Db;
+        var (propId, unitId, primaryId, coSignerId) = await SeedBaseAsync(db);
+
+        var time = new FixedTimeProvider(Now);
+        var uow = new UnitOfWork(db);
+        var audit = new AuditLogWriter(db);
+        var mapper = TestMapper.Create();
+
+        var leaseService = new LeaseService(
+            new LeaseStore(db),
+            new LeaseQueries(db, time),
+            new UnitStore(db),
+            new TenantStore(db),
+            uow,
+            audit,
+            mapper,
+            time);
+
+        // Reject invalid role and multiple primary tenants
+        var invalidRole = () => leaseService.CreateAsync(
+            new LeaseCreateDto
+            {
+                UnitId = unitId,
+                Tenants = [new LeaseTenantInputDto { TenantId = primaryId, Role = (LeaseTenantRole)99 }],
+                StartDateUtc = Now.UtcDateTime,
+                EndDateUtc = Now.UtcDateTime.AddDays(30),
+                MonthlyRent = 1000m,
+                SecurityDeposit = 1000m
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+        await invalidRole.Should().ThrowAsync<ArgumentException>().WithMessage("*role*");
+
+        var multiPrimary = () => leaseService.CreateAsync(
+            new LeaseCreateDto
+            {
+                UnitId = unitId,
+                Tenants =
+                [
+                    new LeaseTenantInputDto { TenantId = primaryId, Role = LeaseTenantRole.Primary },
+                    new LeaseTenantInputDto { TenantId = coSignerId, Role = LeaseTenantRole.Primary }
+                ],
+                StartDateUtc = Now.UtcDateTime,
+                EndDateUtc = Now.UtcDateTime.AddDays(30),
+                MonthlyRent = 1000m,
+                SecurityDeposit = 1000m
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+        await multiPrimary.Should().ThrowAsync<ArgumentException>().WithMessage("*primary*");
+
+        var lease = await leaseService.CreateAsync(
+            new LeaseCreateDto
+            {
+                UnitId = unitId,
+                TenantId = primaryId,
+                StartDateUtc = Now.UtcDateTime.AddDays(-20),
+                EndDateUtc = Now.UtcDateTime.AddDays(300),
+                MonthlyRent = 1000m,
+                SecurityDeposit = 1000m
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        var invoiceStore = new RentInvoiceStore(db);
+        var invoiceQueries = new RentInvoiceQueries(db, time);
+        var invoiceService = new RentInvoiceService(invoiceStore, invoiceQueries, new LeaseStore(db), uow, audit, time);
+
+        var invA = await invoiceService.CreateAsync(
+            new RentInvoiceCreateDto
+            {
+                LeaseId = lease.Id,
+                Type = ChargeType.Rent,
+                BillingPeriodStart = new DateOnly(2026, 6, 1),
+                BillingPeriodEnd = new DateOnly(2026, 6, 30),
+                DueDate = new DateOnly(2026, 6, 5),
+                Amount = 1000m
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        var invB = await invoiceService.CreateAsync(
+            new RentInvoiceCreateDto
+            {
+                LeaseId = lease.Id,
+                Type = ChargeType.LateFee,
+                BillingPeriodStart = new DateOnly(2026, 6, 1),
+                BillingPeriodEnd = new DateOnly(2026, 6, 30),
+                DueDate = new DateOnly(2026, 6, 10),
+                Amount = 100m
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        var paymentService = new PaymentService(
+            new PaymentStore(db),
+            new PaymentQueries(db),
+            new LeaseStore(db),
+            invoiceStore,
+            new IdempotencyStore(db),
+            uow,
+            audit,
+            mapper,
+            time);
+
+        // Explicit invalid invoice ID fails
+        var missingInv = () => paymentService.CreateAsync(
+            new PaymentCreateDto { LeaseId = lease.Id, InvoiceId = 99999, Amount = 100m, Method = PaymentMethod.Cash },
+            "admin",
+            cancellationToken: TestContext.Current.CancellationToken);
+        await missingInv.Should().ThrowAsync<ArgumentException>();
+
+        // Pay invB explicitly while invA is still open
+        await paymentService.CreateAsync(
+            new PaymentCreateDto { LeaseId = lease.Id, InvoiceId = invB.Id, Amount = 100m, Method = PaymentMethod.Card },
+            "admin",
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // ConcurrencyStamp of invB rotated when it became Paid
+        var invBAfterPay = await invoiceQueries.GetByIdAsync(invB.Id, TestContext.Current.CancellationToken);
+        invBAfterPay!.Status.Should().Be(InvoiceStatus.Paid);
+        invBAfterPay.ConcurrencyStamp.Should().NotBe(invB.ConcurrencyStamp);
+
+        // Creating another invoice triggers reallocation, preserving explicit selection on invB!
+        var invC = await invoiceService.CreateAsync(
+            new RentInvoiceCreateDto
+            {
+                LeaseId = lease.Id,
+                Type = ChargeType.Utility,
+                BillingPeriodStart = new DateOnly(2026, 6, 1),
+                BillingPeriodEnd = new DateOnly(2026, 6, 30),
+                DueDate = new DateOnly(2026, 6, 15),
+                Amount = 50m
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        var invBAfterRebuild = await invoiceQueries.GetByIdAsync(invB.Id, TestContext.Current.CancellationToken);
+        invBAfterRebuild!.Status.Should().Be(InvoiceStatus.Paid);
+        var invAAfterRebuild = await invoiceQueries.GetByIdAsync(invA.Id, TestContext.Current.CancellationToken);
+        invAAfterRebuild!.Status.Should().Be(InvoiceStatus.Open);
+
+        // Void invB -> BalanceDue must be 0
+        var voidB = await invoiceService.VoidAsync(invB.Id, new RentInvoiceVoidDto { ConcurrencyStamp = invBAfterRebuild.ConcurrencyStamp }, "admin", TestContext.Current.CancellationToken);
+        voidB!.Status.Should().Be(InvoiceStatus.Void);
+        var voidBRead = await invoiceQueries.GetByIdAsync(invB.Id, TestContext.Current.CancellationToken);
+        voidBRead!.BalanceDue.Should().Be(0m);
+
+        // Void remaining invoices (invA, invC) -> summary stays in ledger mode (0 overdue/pending, not accrual fallback)
+        var invACurr = await invoiceQueries.GetByIdAsync(invA.Id, TestContext.Current.CancellationToken);
+        await invoiceService.VoidAsync(invA.Id, new RentInvoiceVoidDto { ConcurrencyStamp = invACurr!.ConcurrencyStamp }, "admin", TestContext.Current.CancellationToken);
+        var invCCurr = await invoiceQueries.GetByIdAsync(invC.Id, TestContext.Current.CancellationToken);
+        await invoiceService.VoidAsync(invC.Id, new RentInvoiceVoidDto { ConcurrencyStamp = invCCurr!.ConcurrencyStamp }, "admin", TestContext.Current.CancellationToken);
+
+        var summary = await new PaymentQueries(db).GetSummaryAsync(
+            new PaymentFilter(LeaseId: lease.Id, ToUtc: Now.UtcDateTime),
+            TestContext.Current.CancellationToken);
+        summary.Pending.Should().Be(0m);
+        summary.Overdue.Should().Be(0m);
     }
 }

@@ -8,7 +8,7 @@ public interface IRentInvoiceStore
 {
     Task<RentInvoice?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RentInvoice>> GetOpenForLeaseAsync(int leaseId, CancellationToken cancellationToken = default);
-    Task ReallocateLeasePaymentsAsync(int leaseId, int? preferredInvoiceId = null, CancellationToken cancellationToken = default);
+    Task ReallocateLeasePaymentsAsync(int leaseId, CancellationToken cancellationToken = default);
     void Add(RentInvoice invoice);
 }
 

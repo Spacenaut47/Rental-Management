@@ -169,6 +169,12 @@ public partial class _20261223171845_Phase2DomainCoreLedgerAndTenancy : Migratio
             INNER JOIN RentInvoices ri ON ri.LeaseId = p.LeaseId AND ri.Description = 'Backfilled historical rent balance';
             """);
 
+        migrationBuilder.AddColumn<int>(
+            name: "PreferredInvoiceId",
+            table: "Payments",
+            type: "INTEGER",
+            nullable: true);
+
         migrationBuilder.CreateIndex(
             name: "IX_IdempotencyRecords_Key_Actor_Endpoint",
             table: "IdempotencyRecords",
@@ -218,6 +224,10 @@ public partial class _20261223171845_Phase2DomainCoreLedgerAndTenancy : Migratio
         migrationBuilder.DropColumn(
             name: "ConcurrencyStamp",
             table: "Leases");
+
+        migrationBuilder.DropColumn(
+            name: "PreferredInvoiceId",
+            table: "Payments");
 
         migrationBuilder.AddColumn<bool>(
             name: "IsOccupied",

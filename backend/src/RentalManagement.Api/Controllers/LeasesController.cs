@@ -66,6 +66,7 @@ public class LeasesController : ControllerBase
         {
             UnitId = dto.UnitId,
             TenantId = dto.TenantId,
+            Tenants = dto.Tenants,
             StartDateUtc = dto.StartDateUtc,
             EndDateUtc = dto.EndDateUtc,
             MonthlyRent = dto.MonthlyRent,

@@ -7,6 +7,7 @@ using RentalManagement.Application.Dtos.Common;
 using RentalManagement.Application.Dtos.Payments;
 using RentalManagement.Application.Persistence;
 using RentalManagement.Domain.Entities;
+using RentalManagement.Domain.Enums;
 
 namespace RentalManagement.Application.Services;
 
@@ -97,12 +98,22 @@ public sealed class PaymentService : IPaymentService
             if (dto.Amount <= 0)
                 throw new ArgumentException("Amount must be positive.");
 
+            if (dto.InvoiceId.HasValue)
+            {
+                var targetInvoice = await _invoices.GetByIdAsync(dto.InvoiceId.Value, ct);
+                if (targetInvoice is null || targetInvoice.LeaseId != dto.LeaseId)
+                    throw new ArgumentException("Selected invoice does not exist for this lease.");
+                if (targetInvoice.Status == InvoiceStatus.Void || targetInvoice.Status == InvoiceStatus.Paid)
+                    throw new InvalidOperationException("Selected invoice is not eligible for allocation.");
+            }
+
             var entity = _mapper.Map<Payment>(dto);
             entity.PaidOnUtc = paidOnUtc;
+            entity.PreferredInvoiceId = dto.InvoiceId;
             _store.Add(entity);
             await _uow.SaveChangesAsync(ct);
 
-            await _invoices.ReallocateLeasePaymentsAsync(dto.LeaseId, dto.InvoiceId, ct);
+            await _invoices.ReallocateLeasePaymentsAsync(dto.LeaseId, ct);
             await _audit.AddAsync(
                 actor,
                 "Created",
@@ -146,7 +157,7 @@ public sealed class PaymentService : IPaymentService
             _mapper.Map(dto, entity);
             await _uow.SaveChangesAsync(ct);
 
-            await _invoices.ReallocateLeasePaymentsAsync(entity.LeaseId, null, ct);
+            await _invoices.ReallocateLeasePaymentsAsync(entity.LeaseId, ct);
             await _audit.AddAsync(
                 actor,
                 "Updated",
@@ -172,7 +183,7 @@ public sealed class PaymentService : IPaymentService
             _store.Remove(entity);
             await _uow.SaveChangesAsync(ct);
 
-            await _invoices.ReallocateLeasePaymentsAsync(leaseId, null, ct);
+            await _invoices.ReallocateLeasePaymentsAsync(leaseId, ct);
             await _audit.AddAsync(
                 actor,
                 "Deleted",

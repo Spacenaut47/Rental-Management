@@ -28,7 +28,6 @@ public sealed class RentInvoiceStore : IRentInvoiceStore
 
     public async Task ReallocateLeasePaymentsAsync(
         int leaseId,
-        int? preferredInvoiceId = null,
         CancellationToken cancellationToken = default)
     {
         var invoices = await _db.RentInvoices
@@ -41,34 +40,38 @@ public sealed class RentInvoiceStore : IRentInvoiceStore
             .Where(pa => pa.Payment!.LeaseId == leaseId || pa.RentInvoice!.LeaseId == leaseId)
             .ToListAsync(cancellationToken);
 
+        var previousAllocatedByInvoice = existingAllocations
+            .GroupBy(pa => pa.RentInvoiceId)
+            .ToDictionary(g => g.Key, g => g.Sum(a => a.Amount));
+        var previousStatusByInvoice = invoices.ToDictionary(i => i.Id, i => i.Status);
+
         if (existingAllocations.Count > 0)
             _db.PaymentAllocations.RemoveRange(existingAllocations);
 
         if (invoices.Count == 0)
             return;
 
-        var orderedInvoices = preferredInvoiceId.HasValue
-            ? invoices
-                .OrderByDescending(i => i.Id == preferredInvoiceId.Value)
-                .ThenBy(i => i.DueDate)
-                .ThenBy(i => i.Id)
-                .ToList()
-            : invoices;
-
         var payments = await _db.Payments
             .AsNoTracking()
             .Where(p => p.LeaseId == leaseId && p.Amount > 0)
             .OrderBy(p => p.PaidOnUtc)
             .ThenBy(p => p.Id)
-            .Select(p => new { p.Id, p.Amount, p.PaidOnUtc })
+            .Select(p => new { p.Id, p.Amount, p.PaidOnUtc, p.PreferredInvoiceId })
             .ToListAsync(cancellationToken);
 
-        var remainingByInvoice = orderedInvoices.ToDictionary(i => i.Id, i => i.Amount);
+        var remainingByInvoice = invoices.ToDictionary(i => i.Id, i => i.Amount);
 
         foreach (var payment in payments)
         {
             var remainingPayment = payment.Amount;
-            foreach (var invoice in orderedInvoices)
+            IEnumerable<RentInvoice> candidateInvoices = payment.PreferredInvoiceId.HasValue
+                ? invoices
+                    .OrderByDescending(i => i.Id == payment.PreferredInvoiceId.Value)
+                    .ThenBy(i => i.DueDate)
+                    .ThenBy(i => i.Id)
+                : invoices;
+
+            foreach (var invoice in candidateInvoices)
             {
                 if (remainingPayment <= 0m) break;
                 var needed = remainingByInvoice[invoice.Id];
@@ -88,14 +91,22 @@ public sealed class RentInvoiceStore : IRentInvoiceStore
             }
         }
 
-        foreach (var invoice in orderedInvoices)
+        foreach (var invoice in invoices)
         {
             var remaining = remainingByInvoice[invoice.Id];
-            invoice.Status = remaining <= 0m
+            var newAllocated = invoice.Amount - remaining;
+            var newStatus = remaining <= 0m
                 ? InvoiceStatus.Paid
                 : remaining < invoice.Amount
                     ? InvoiceStatus.PartiallyPaid
                     : InvoiceStatus.Open;
+
+            var oldAllocated = previousAllocatedByInvoice.GetValueOrDefault(invoice.Id, 0m);
+            var oldStatus = previousStatusByInvoice[invoice.Id];
+            invoice.Status = newStatus;
+
+            if (newStatus != oldStatus || newAllocated != oldAllocated)
+                invoice.ConcurrencyStamp = Guid.NewGuid();
         }
     }
 

@@ -97,16 +97,17 @@ public sealed class TenantPortalService : ITenantPortalService
         return await _queries.GetPaymentsAsync(tenant.Id, paging, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<TenantPortalRentSummaryDto>> GetRentSummaryAsync(
+    public Task<IReadOnlyList<TenantPortalRentSummaryDto>> GetRentSummaryAsync(
         int userId,
         CancellationToken cancellationToken = default)
-    {
-        var (_, tenant) = await ResolveUserAndTenantAsync(userId, cancellationToken);
-        return await _queries.GetRentSummaryAsync(
-            tenant.Id,
-            _timeProvider.GetUtcNow().UtcDateTime,
-            cancellationToken);
-    }
+        => _uow.ExecuteInReadTransactionAsync(async ct =>
+        {
+            var (_, tenant) = await ResolveUserAndTenantAsync(userId, ct);
+            return await _queries.GetRentSummaryAsync(
+                tenant.Id,
+                _timeProvider.GetUtcNow().UtcDateTime,
+                ct);
+        }, cancellationToken);
 
     public async Task<PagedResult<TenantPortalMaintenanceDto>> GetMaintenanceAsync(
         int userId,

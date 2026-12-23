@@ -162,7 +162,9 @@ public sealed class RentInvoiceQueries : IRentInvoiceQueries
             DueDate = ri.DueDate,
             Amount = ri.Amount,
             AmountPaid = ri.Allocations.Sum(a => (decimal?)a.Amount) ?? 0m,
-            BalanceDue = Math.Max(0m, ri.Amount - (ri.Allocations.Sum(a => (decimal?)a.Amount) ?? 0m)),
+            BalanceDue = ri.Status == InvoiceStatus.Void
+                ? 0m
+                : Math.Max(0m, ri.Amount - (ri.Allocations.Sum(a => (decimal?)a.Amount) ?? 0m)),
             Status = ri.Status,
             IsOverdue = ri.Status != InvoiceStatus.Void && ri.Status != InvoiceStatus.Paid && ri.DueDate < today,
             Description = ri.Description,

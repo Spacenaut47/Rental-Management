@@ -264,6 +264,9 @@ public sealed class LeaseService : ILeaseService
         List<LeaseTenantInputDto>? tenants,
         CancellationToken ct)
     {
+        if (tenants is not null && tenants.Any(t => t is null))
+            throw new ArgumentException("Tenant entries cannot be null.");
+
         var list = tenants is { Count: > 0 }
             ? tenants.Select(t => new LeaseTenantInputDto { TenantId = t.TenantId, Role = t.Role }).ToList()
             : tenantId > 0
@@ -273,8 +276,14 @@ public sealed class LeaseService : ILeaseService
         if (list.Count == 0)
             throw new ArgumentException("At least one tenant is required.");
 
+        if (list.Any(t => !Enum.IsDefined(t.Role)))
+            throw new ArgumentException("Invalid tenant role.");
+
         if (list.Select(t => t.TenantId).Distinct().Count() != list.Count)
             throw new ArgumentException("Duplicate tenants are not allowed on a lease.");
+
+        if (list.Count(t => t.Role == LeaseTenantRole.Primary) > 1)
+            throw new ArgumentException("Only one primary tenant is allowed per lease.");
 
         if (!list.Any(t => t.Role == LeaseTenantRole.Primary))
             list[0].Role = LeaseTenantRole.Primary;

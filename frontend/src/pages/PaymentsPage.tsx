@@ -267,15 +267,36 @@ export default function PaymentsPage() {
 
   const payments = (data?.items ?? []).filter((payment) => !isDismissed(payment.id));
 
-  const { data: invoicesData, isLoading: invoicesLoading } = useListInvoicesQuery({
+  const [invoicePage, setInvoicePage] = useState(1);
+  const {
+    data: invoicesData,
+    isLoading: invoicesLoading,
+    isError: invoicesError,
+    refetch: refetchInvoices,
+  } = useListInvoicesQuery({
     leaseId: selectedLeaseId || undefined,
     propertyId: filters.propertyId,
     tenantId: filters.tenantId,
-    pageSize: 50,
+    page: invoicePage,
+    pageSize,
   });
+  const effectiveFormLeaseId = selectedLeaseId || formLeaseId || leases[0]?.id || 0;
+  const { data: formInvoicesData } = useListInvoicesQuery(
+    {
+      leaseId: effectiveFormLeaseId,
+      page: 1,
+      pageSize: 100,
+      sortBy: "dueDate",
+      sortDir: "asc",
+    },
+    { skip: editing !== "new" || effectiveFormLeaseId <= 0 },
+  );
   const [createInvoice, { isLoading: creatingInvoice }] = useCreateInvoiceMutation();
   const [voidInvoice] = useVoidInvoiceMutation();
   const invoices = invoicesData?.items ?? [];
+  const eligibleFormInvoices = (formInvoicesData?.items ?? []).filter(
+    (inv) => inv.leaseId === effectiveFormLeaseId && inv.status !== 3 && inv.status !== 4,
+  );
 
   const clearAll = () => {
     clearFilters({ filters: defaultFilters });
@@ -339,9 +360,11 @@ export default function PaymentsPage() {
       if (editing === "new") {
         const paidOnUtc =
           paidOn && paidOn !== todayInputValue() ? `${paidOn}T00:00:00Z` : undefined;
+        const eligibleIds = new Set(eligibleFormInvoices.map((inv) => inv.id));
         await createPayment({
           leaseId: targetLeaseId,
-          invoiceId: formInvoiceId > 0 ? formInvoiceId : undefined,
+          invoiceId:
+            formInvoiceId > 0 && eligibleIds.has(formInvoiceId) ? formInvoiceId : undefined,
           idempotencyKey,
           ...form,
           paidOnUtc,
@@ -899,9 +922,17 @@ export default function PaymentsPage() {
             ]}
             data={invoices}
             isLoading={invoicesLoading}
-            isError={false}
+            isError={invoicesError}
+            onRetry={() => void refetchInvoices()}
             emptyTitle="No invoices issued"
             emptyDescription="Issue a rent or fee charge to track itemized balances."
+          />
+
+          <PaginationControls
+            page={invoicePage}
+            pageSize={pageSize}
+            total={invoicesData?.total ?? 0}
+            onPageChange={setInvoicePage}
           />
         </TabsContent>
       </Tabs>
@@ -937,7 +968,10 @@ export default function PaymentsPage() {
                   id="payment-lease-select"
                   className="field-input"
                   value={formLeaseId || leases[0]?.id || 0}
-                  onChange={(e) => setFormLeaseId(Number(e.target.value))}
+                  onChange={(e) => {
+                    setFormLeaseId(Number(e.target.value));
+                    setFormInvoiceId(0);
+                  }}
                 >
                   {leases.map((lease) => (
                     <option key={lease.id} value={lease.id}>
@@ -963,19 +997,12 @@ export default function PaymentsPage() {
                   onChange={(e) => setFormInvoiceId(Number(e.target.value))}
                 >
                   <option value={0}>Auto-allocate (oldest open FIFO)</option>
-                  {invoices
-                    .filter(
-                      (inv) =>
-                        inv.leaseId === (selectedLeaseId || formLeaseId || leases[0]?.id || 0) &&
-                        inv.status !== 3 &&
-                        inv.status !== 4,
-                    )
-                    .map((inv) => (
-                      <option key={inv.id} value={inv.id}>
-                        {inv.code ?? `INV-${inv.id}`} — {chargeTypeLabel(inv.type)} (Due{" "}
-                        {formatCurrency(inv.balanceDue)})
-                      </option>
-                    ))}
+                  {eligibleFormInvoices.map((inv) => (
+                    <option key={inv.id} value={inv.id}>
+                      {inv.code ?? `INV-${inv.id}`} — {chargeTypeLabel(inv.type)} (Due{" "}
+                      {formatCurrency(inv.balanceDue)})
+                    </option>
+                  ))}
                 </select>
               </div>
             ) : null}
@@ -1065,11 +1092,13 @@ export default function PaymentsPage() {
                   value={invoiceForm.type}
                   onChange={(e) => setInvoiceForm({ ...invoiceForm, type: Number(e.target.value) })}
                 >
-                  {Object.entries(chargeTypeLabels).map(([val, name]) => (
-                    <option key={val} value={Number(val)}>
-                      {name}
-                    </option>
-                  ))}
+                  {Object.entries(chargeTypeLabels)
+                    .filter(([val]) => Number(val) !== 6)
+                    .map(([val, name]) => (
+                      <option key={val} value={Number(val)}>
+                        {name}
+                      </option>
+                    ))}
                 </select>
               </div>
               <div className="field">

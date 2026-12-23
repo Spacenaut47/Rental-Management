@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   leasesApi,
@@ -117,8 +117,19 @@ function LeaseFields({
   const coTenants = (form.tenants ?? []).filter(
     (t) => t.role !== 1 && t.tenantId !== primaryTenantId,
   );
+  const [coTenantKeys, setCoTenantKeys] = useState<string[]>([]);
+  const nextKeyId = useRef(0);
+  const allocKey = () => {
+    nextKeyId.current += 1;
+    return `cotenant-${nextKeyId.current}`;
+  };
+  const resolvedKeys =
+    coTenantKeys.length === coTenants.length
+      ? coTenantKeys
+      : coTenants.map((_, i) => coTenantKeys[i] ?? `cotenant-init-${i}`);
 
-  const setCoTenants = (next: LeaseTenantInput[]) => {
+  const setCoTenants = (next: LeaseTenantInput[], nextKeys?: string[]) => {
+    if (nextKeys) setCoTenantKeys(nextKeys);
     setForm({
       ...form,
       tenants: [...(primaryTenantId ? [{ tenantId: primaryTenantId, role: 1 }] : []), ...next],
@@ -129,7 +140,10 @@ function LeaseFields({
     const taken = new Set([primaryTenantId, ...coTenants.map((c) => c.tenantId)]);
     const candidate = tenants.find((t) => !taken.has(t.id));
     if (!candidate) return;
-    setCoTenants([...coTenants, { tenantId: candidate.id, role: 2 }]);
+    setCoTenants(
+      [...coTenants, { tenantId: candidate.id, role: 2 }],
+      [...resolvedKeys, allocKey()],
+    );
   };
 
   return (
@@ -191,7 +205,7 @@ function LeaseFields({
             </Button>
           </div>
           {coTenants.map((co, idx) => (
-            <div key={`${co.tenantId}-${idx}`} className="flex items-center gap-2">
+            <div key={resolvedKeys[idx]} className="flex items-center gap-2">
               <select
                 aria-label={`Co-tenant ${idx + 1}`}
                 className="field-input flex-1"
@@ -199,11 +213,17 @@ function LeaseFields({
                 onChange={(e) => {
                   const next = [...coTenants];
                   next[idx] = { ...co, tenantId: Number(e.target.value) };
-                  setCoTenants(next);
+                  setCoTenants(next, resolvedKeys);
                 }}
               >
                 {tenants
-                  .filter((t) => t.id !== primaryTenantId)
+                  .filter(
+                    (t) =>
+                      t.id !== primaryTenantId &&
+                      !coTenants.some(
+                        (other, otherIdx) => otherIdx !== idx && other.tenantId === t.id,
+                      ),
+                  )
                   .map((t) => (
                     <option key={t.id} value={t.id}>
                       Tenant #{t.id} — {t.firstName} {t.lastName}
@@ -217,7 +237,7 @@ function LeaseFields({
                 onChange={(e) => {
                   const next = [...coTenants];
                   next[idx] = { ...co, role: Number(e.target.value) };
-                  setCoTenants(next);
+                  setCoTenants(next, resolvedKeys);
                 }}
               >
                 <option value={2}>Co-signer</option>
@@ -228,7 +248,12 @@ function LeaseFields({
                 variant="ghost"
                 size="sm"
                 className="text-danger"
-                onClick={() => setCoTenants(coTenants.filter((_, i) => i !== idx))}
+                onClick={() =>
+                  setCoTenants(
+                    coTenants.filter((_, i) => i !== idx),
+                    resolvedKeys.filter((_, i) => i !== idx),
+                  )
+                }
               >
                 Remove
               </Button>

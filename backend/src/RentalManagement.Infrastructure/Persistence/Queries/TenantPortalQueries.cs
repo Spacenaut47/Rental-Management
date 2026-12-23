@@ -122,13 +122,14 @@ public sealed class TenantPortalQueries : ITenantPortalQueries
         var leaseIds = leases.Select(l => l.Id).ToList();
         var persistedInvoices = await _db.RentInvoices
             .AsNoTracking()
-            .Where(ri => leaseIds.Contains(ri.LeaseId) && ri.Status != InvoiceStatus.Void)
+            .Where(ri => leaseIds.Contains(ri.LeaseId))
             .OrderBy(ri => ri.DueDate)
             .ThenBy(ri => ri.Id)
             .Select(ri => new
             {
                 ri.Id,
                 ri.LeaseId,
+                ri.Status,
                 ri.Type,
                 ri.Description,
                 ri.BillingPeriodStart,
@@ -170,8 +171,9 @@ public sealed class TenantPortalQueries : ITenantPortalQueries
         foreach (var lease in leases)
         {
             var leasePayments = paymentsByLease.GetValueOrDefault(lease.Id) ?? [];
-            if (invoicesByLease.TryGetValue(lease.Id, out var leaseInvoices) && leaseInvoices.Count > 0)
+            if (invoicesByLease.TryGetValue(lease.Id, out var allLeaseInvoices) && allLeaseInvoices.Count > 0)
             {
+                var leaseInvoices = allLeaseInvoices.Where(i => i.Status != InvoiceStatus.Void).ToList();
                 var totalCharged = leaseInvoices.Sum(i => i.Amount);
                 var totalAllocated = leaseInvoices.Sum(i => i.Paid);
                 var totalPaid = leasePayments.Sum(p => p.Amount);

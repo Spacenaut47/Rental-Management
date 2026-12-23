@@ -83,13 +83,16 @@ public sealed class PaymentQueries : IPaymentQueries
 
             var persistedInvoices = await _db.RentInvoices
                 .AsNoTracking()
-                .Where(ri => leaseIds.Contains(ri.LeaseId) && ri.Status != InvoiceStatus.Void)
+                .Where(ri => leaseIds.Contains(ri.LeaseId))
                 .Select(ri => new
                 {
                     ri.LeaseId,
+                    ri.Status,
                     ri.Amount,
                     ri.DueDate,
-                    Paid = ri.Allocations.Sum(a => (decimal?)a.Amount) ?? 0m
+                    Paid = ri.Allocations
+                        .Where(a => a.Payment != null && a.Payment.PaidOnUtc <= asOfUtc)
+                        .Sum(a => (decimal?)a.Amount) ?? 0m
                 })
                 .ToListAsync(cancellationToken);
 
@@ -120,6 +123,7 @@ public sealed class PaymentQueries : IPaymentQueries
                 {
                     foreach (var inv in leaseInvoices)
                     {
+                        if (inv.Status == InvoiceStatus.Void) continue;
                         var remaining = Math.Max(0m, inv.Amount - inv.Paid);
                         if (remaining <= 0) continue;
                         if (inv.DueDate < asOfDate)
