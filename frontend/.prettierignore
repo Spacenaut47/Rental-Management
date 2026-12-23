@@ -3,5 +3,6 @@ dist
 coverage
 test-results
 playwright-report
+pnpm-lock.yaml
 src/types/api.generated.ts
 tests/visual.spec.ts-snapshots

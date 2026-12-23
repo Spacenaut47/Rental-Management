@@ -178,23 +178,27 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: "12.30.1"
+
       - uses: actions/setup-node@v7
         with:
           node-version: 26.x
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Install dependencies
         working-directory: frontend
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Format check
         working-directory: frontend
-        run: npm run format:check
+        run: pnpm run format:check
 
       - name: Lint
         working-directory: frontend
-        run: npm run lint
+        run: pnpm run lint
 
       - name: Build
         working-directory: frontend
@@ -203,7 +207,7 @@ jobs:
           RAILWAY_API_URL: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RAILWAY_API_URL || '' }}
         run: |
           set -euo pipefail
-          npm run build
+          pnpm run build
           if [[ -n "${RAILWAY_API_URL:-}" ]]; then
             base="${RAILWAY_API_URL%/}"
             if [[ "$base" != */api ]]; then
@@ -236,7 +240,7 @@ jobs:
 
       - name: Unit tests and coverage
         working-directory: frontend
-        run: npm run test:coverage
+        run: pnpm run test:coverage
 
       - name: Upload frontend artifact
         uses: actions/upload-artifact@v7
@@ -259,15 +263,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: "12.30.1"
+
       - uses: actions/setup-node@v7
         with:
           node-version: 26.x
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Install dependencies
         working-directory: frontend
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Download OpenAPI document
         uses: actions/download-artifact@v8
@@ -279,7 +287,7 @@ jobs:
         working-directory: frontend
         env:
           OPENAPI_INPUT: ${{ runner.temp }}/openapi-v1.json
-        run: npm run check:api
+        run: pnpm run check:api
 
   e2e:
     name: E2E (shard ${{ matrix.shard }}/4)
@@ -309,26 +317,30 @@ jobs:
           key: ${{ runner.os }}-nuget-${{ hashFiles('backend/Directory.Packages.props', 'backend/**/*.csproj') }}
           restore-keys: ${{ runner.os }}-nuget-
 
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: "12.30.1"
+
       - uses: actions/setup-node@v7
         with:
           node-version: 26.x
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Install dependencies
         working-directory: frontend
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Cache Playwright browsers
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/pnpm-lock.yaml') }}
           restore-keys: ${{ runner.os }}-playwright-
 
       - name: Install Chromium
         working-directory: frontend
-        run: npx playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium
 
       - name: Detect visual snapshots
         id: snapshots
@@ -353,7 +365,7 @@ jobs:
           if [ "$SNAPSHOTS_AVAILABLE" != "true" ]; then
             args+=(--grep-invert "Visual regression")
           fi
-          npm run test:e2e -- "${args[@]}"
+          pnpm run test:e2e -- "${args[@]}"
 
       - name: Upload Playwright artifacts
         if: failure()

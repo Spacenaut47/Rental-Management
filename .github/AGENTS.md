@@ -77,8 +77,8 @@ user's request first, preserve unrelated work, and keep each change focused.
   and role-based UI improve navigation but are not security boundaries.
 - Keep API contracts, generated client types, and tests aligned. When changing
   an endpoint or DTO, regenerate `frontend/src/types/api.generated.ts` with
-  `npm run generate:api`; do not hand-edit generated output. Verify it with
-  `npm run check:api`.
+  `pnpm run generate:api`; do not hand-edit generated output. Verify it with
+  `pnpm run check:api`.
 - Preserve established public routes, role gates, accessible names, DOM IDs,
   and test selectors unless the requested behavior intentionally changes.
 - Preserve the current admin-list interaction pattern: the 6 core CRUD pages
@@ -98,10 +98,10 @@ user's request first, preserve unrelated work, and keep each change focused.
 
 ## Code style and quality standards
 
-- **Formatting & linting:** Rely on Prettier (`npm run format`), ESLint, and
+- **Formatting & linting:** Rely on Prettier (`pnpm run format`), ESLint, and
   `dotnet format`; do not introduce unrelated formatting churn.
 - **Coverage gate:** Maintain `>= 80%` new-code line coverage for SonarCloud
-  (`npm run test:coverage` for frontend, `dotnet test` for backend).
+  (`pnpm run test:coverage` for frontend, `dotnet test` for backend).
 - **Frontend (React 19 + TypeScript):**
   - Enforce WCAG 2.1 AA (valid landmarks, proper `<dl>` children, explicit
     `aria-label` on icon/action buttons, `role="status"` / `role="alert"` for
@@ -180,16 +180,16 @@ dotnet test backend/rental-management.slnx
 For frontend work, run from `frontend`:
 
 ```bash
-npm ci
-npm run format
-npm run lint
-npm run build
-npx vitest run src/path/to/File.test.tsx
-npm run check:api
+pnpm install --frozen-lockfile
+pnpm run format
+pnpm run lint
+pnpm run build
+pnpm exec vitest run src/path/to/File.test.tsx
+pnpm run check:api
 ```
 
-Full Vitest (`npm run test` / `npm run test:coverage` / `npm run check`) runs in
-CI. `npm run check:api` starts the local backend when it is not already
+Full Vitest (`pnpm run test` / `pnpm run test:coverage` / `pnpm run check`) runs in
+CI. `pnpm run check:api` starts the local backend when it is not already
 reachable. Use the narrowest checks that cover the change, then run broader
 checks when the change or a failure warrants them.
 
@@ -204,20 +204,20 @@ checks when the change or a failure warrants them.
 - **Start from the issue's `Codebase Context`:** Read the listed files first
   instead of scanning the entire repository, and batch independent file reads or
   edits together.
-- **Skip redundant installs/restores:** Do not run `npm ci` or `dotnet restore`
+- **Skip redundant installs/restores:** Do not run `pnpm install` or `dotnet restore`
   when `frontend/node_modules` or `backend/**/obj` already exist and
-  `package-lock.json` / `Directory.Packages.props` did not change.
+  `pnpm-lock.yaml` / `Directory.Packages.props` did not change.
 - **Scope checks to what changed:** Skip backend checks (`dotnet ...`,
-  `format:dotnet`, `npm run check:api`) on frontend-only changes, and skip
+  `format:dotnet`, `pnpm run check:api`) on frontend-only changes, and skip
   frontend checks on backend-only changes.
 - **Iterate with targeted tests:** Run only the affected test file/class while
   implementing, rather than running the full coverage suite after every edit:
-  - Frontend: `npx vitest run src/path/to/File.test.tsx`
+  - Frontend: `pnpm exec vitest run src/path/to/File.test.tsx`
   - Backend: `dotnet test backend/tests/RentalManagement.Tests --filter "FullyQualifiedName~ClassName"`
-- **Run the gate once before committing:** Format directly (`npm run format`
+- **Run the gate once before committing:** Format directly (`pnpm run format`
   / `dotnet format`) and chain the final verification in one command (e.g.,
-  `npm run format && npm run lint && npm run build` plus targeted
-  `npx vitest run <affected test files>` for frontend, or `dotnet format` and
+  `pnpm run format && pnpm run lint && pnpm run build` plus targeted
+  `pnpm exec vitest run <affected test files>` for frontend, or `dotnet format` and
   `dotnet test` for backend).
 
 **Do not run Playwright locally.** This includes E2E, accessibility, visual,
@@ -226,11 +226,11 @@ Actions runs these checks on pull requests; use those results and artifacts to
 validate browser behavior. Never report Playwright as passing based on a local
 run or skip a failing CI check without explaining the blocker.
 
-**Do not run the full Vitest suite or `npm run test:coverage` locally.** Only
+**Do not run the full Vitest suite or `pnpm run test:coverage` locally.** Only
 run targeted Vitest test files for the code you changed
-(`npx vitest run src/path/to/File.test.tsx`). GitHub Actions runs the full
+(`pnpm exec vitest run src/path/to/File.test.tsx`). GitHub Actions runs the full
 Vitest suite and coverage gate on pull requests; leave full frontend test runs
-and `npm run test:coverage` to CI.
+and `pnpm run test:coverage` to CI.
 
 For workflow or configuration changes, preserve least-privilege
 `permissions`, avoid exposing secrets to untrusted code, and keep `actionlint`,

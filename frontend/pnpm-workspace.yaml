@@ -1,0 +1,13 @@
+packages:
+  - "."
+
+# Block newly published packages (< 3 days old) to mitigate supply-chain compromises.
+minimumReleaseAge: 4320
+
+# pnpm v10+ blocks dependency lifecycle scripts by default; only allow explicitly vetted packages.
+onlyBuiltDependencies:
+  - esbuild
+
+overrides:
+  cross-spawn: ">=7.1.2"
+  js-yaml: ">=4.3.2"

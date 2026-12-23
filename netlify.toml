@@ -3,7 +3,7 @@
 # frontend/nginx.conf.
 [build]
   base = "frontend"
-  command = "npm run build"
+  command = "pnpm run build"
   publish = "dist"
 
 [build.environment]
