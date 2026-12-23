@@ -122,7 +122,7 @@ async function main() {
 
     if (generated !== checkedIn) {
       console.error(
-        `API drift detected: generated types differ from ${checkedInPath}. Run "npm run generate:api" and commit the result.`,
+        `API drift detected: generated types differ from ${checkedInPath}. Run "pnpm run generate:api" and commit the result.`,
       );
       process.exitCode = 1;
       return;

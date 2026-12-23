@@ -70,7 +70,7 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 yarn.lock
-pnpm-lock.yaml
+package-lock.json
 *.tgz
 .npm
 .node_repl_history

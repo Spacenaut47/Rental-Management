@@ -3,11 +3,12 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
     "node": ">=26.0.0"
   },
   "scripts": {
-    "dev": "concurrently -k -n backend,frontend -c blue,green \"npm:backend\" \"npm:vite\"",
+    "dev": "concurrently -k -n backend,frontend -c blue,green \"pnpm run backend\" \"pnpm run vite\"",
     "backend": "dotnet run --project ../backend/src/RentalManagement.Api/RentalManagement.Api.csproj --urls http://127.0.0.1:5180",
     "vite": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
@@ -16,7 +17,7 @@
     "format:check": "prettier --check .",
     "format:dotnet": "dotnet format ../backend/rental-management.slnx",
     "format:dotnet:check": "dotnet format ../backend/rental-management.slnx --verify-no-changes --no-restore",
-    "fix": "npm run format && npm run format:dotnet && npm run lint -- --fix",
+    "fix": "pnpm run format && pnpm run format:dotnet && pnpm run lint -- --fix",
     "preview": "vite preview",
     "test": "vitest run",
     "test:unit": "vitest run",
@@ -26,9 +27,9 @@
     "test:ui": "playwright test --ui",
     "test:headed": "playwright test --headed",
     "check:api": "node scripts/check-api.mjs",
-    "generate:api": "node -e \"const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{execSync}=require('node:child_process');const out=fs.mkdtempSync(path.join(os.tmpdir(),'hey-api-'));try{execSync('npx openapi-ts --input http://127.0.0.1:5180/openapi/v1.json --output '+JSON.stringify(out)+' --silent',{stdio:'inherit'});fs.copyFileSync(path.join(out,'types.gen.ts'),'src/types/api.generated.ts')}finally{fs.rmSync(out,{recursive:true,force:true})}\"",
+    "generate:api": "node -e \"const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{execSync}=require('node:child_process');const out=fs.mkdtempSync(path.join(os.tmpdir(),'hey-api-'));try{execSync('pnpm exec openapi-ts --input http://127.0.0.1:5180/openapi/v1.json --output '+JSON.stringify(out)+' --silent',{stdio:'inherit'});fs.copyFileSync(path.join(out,'types.gen.ts'),'src/types/api.generated.ts')}finally{fs.rmSync(out,{recursive:true,force:true})}\"",
     "test:coverage": "vitest run --coverage",
-    "check": "npm run format:check && npm run format:dotnet:check && npm run lint && npm run build && npm run test:unit"
+    "check": "pnpm run format:check && pnpm run format:dotnet:check && pnpm run lint && pnpm run build && pnpm run test:unit"
   },
   "description": "Modern React + TypeScript + Vite frontend for the Rental Management app",
   "keywords": [

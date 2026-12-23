@@ -33,5 +33,6 @@ dependencies:
   - changed-files:
       - any-glob-to-any-file:
           - "frontend/package.json"
-          - "frontend/package-lock.json"
+          - "frontend/pnpm-lock.yaml"
+          - "frontend/pnpm-workspace.yaml"
           - "backend/Directory.Packages.props"
