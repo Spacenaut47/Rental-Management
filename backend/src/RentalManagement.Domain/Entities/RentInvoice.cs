@@ -18,5 +18,5 @@ public class RentInvoice
     public Guid ConcurrencyStamp { get; set; } = Guid.NewGuid();
 
     public Lease? Lease { get; set; }
-    public ICollection<PaymentAllocation> Allocations { get; set; } = new List<PaymentAllocation>();
+    public ICollection<PaymentAllocation> Allocations { get; set; } = [];
 }

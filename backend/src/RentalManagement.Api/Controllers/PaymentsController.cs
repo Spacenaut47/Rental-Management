@@ -88,7 +88,7 @@ public class PaymentsController : ControllerBase
         if (!result.IsValid) return BadRequest(result.Errors);
 
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var created = await _service.CreateAsync(dto, actor, cancellationToken, idempotencyKey);
+        var created = await _service.CreateAsync(dto, actor, idempotencyKey, cancellationToken);
         return CreatedAtAction(nameof(GetForLease), new { leaseId = created.LeaseId }, created);
     }
 

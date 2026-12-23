@@ -158,7 +158,7 @@ namespace RentalManagement.Tests.Controllers
             var created = new PaymentReadDto { Id = 7, LeaseId = 1, Amount = 100m };
 
             _validatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult());
-            _serviceMock.Setup(s => s.CreateAsync(dto, "testuser", It.IsAny<CancellationToken>(), It.IsAny<string?>())).ReturnsAsync(created);
+            _serviceMock.Setup(s => s.CreateAsync(dto, "testuser", It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(created);
 
             var controller = CreateController();
 

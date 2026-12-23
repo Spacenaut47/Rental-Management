@@ -195,4 +195,66 @@ describe("PaymentsPage", () => {
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("button", { name: "Edit payment 1" })).toBeInTheDocument();
   });
+
+  it("switches to Invoices & Charges tab, issues a charge, and voids an open invoice", async () => {
+    const invoice = {
+      id: 101,
+      leaseId: 1,
+      type: 1,
+      billingPeriodStart: "2026-06-01",
+      billingPeriodEnd: "2026-06-30",
+      dueDate: "2026-06-05",
+      amount: 1500,
+      allocatedAmount: 0,
+      remainingAmount: 1500,
+      status: 1,
+      description: "June Rent",
+      createdAtUtc: "2026-06-01T00:00:00Z",
+      voidedAtUtc: null,
+      concurrencyStamp: "stamp-1",
+    };
+
+    const api = stubApi({
+      "/api/payments/summary": { totalAmount: 1500, count: 1 },
+      "/api/payments": paged([payment]),
+      "/api/leases": paged([lease]),
+      "/api/invoices/lease/1/balance": {
+        leaseId: 1,
+        totalCharged: 1500,
+        totalPaid: 0,
+        outstandingBalance: 1500,
+      },
+      "/api/invoices": paged([invoice]),
+      "POST /api/invoices/101/void": { ...invoice, status: 4 },
+      "POST /api/invoices": { ...invoice, id: 102, amount: 75, description: "Late Fee" },
+    });
+
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+
+    await user.click(await screen.findByRole("tab", { name: "Invoices & Charges" }));
+    expect(await screen.findByText("June Rent")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Issue Charge" }));
+    const dialog = await screen.findByRole("dialog");
+    const amountInput = within(dialog).getByLabelText("Amount (USD)");
+    await user.clear(amountInput);
+    await user.type(amountInput, "75");
+    await user.click(within(dialog).getByRole("button", { name: "Create Charge" }));
+
+    expect(
+      api.mock.calls.some(
+        ([input]) =>
+          (input as Request).method === "POST" && (input as Request).url.includes("/api/invoices"),
+      ),
+    ).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Void" }));
+    expect(
+      api.mock.calls.some(
+        ([input]) =>
+          (input as Request).method === "POST" &&
+          (input as Request).url.includes("/api/invoices/101/void"),
+      ),
+    ).toBe(true);
+  });
 });

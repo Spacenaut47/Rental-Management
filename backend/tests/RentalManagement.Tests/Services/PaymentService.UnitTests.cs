@@ -33,7 +33,7 @@ public class PaymentServiceUnitTests
         };
 
         var created = await service.CreateAsync(
-            dto, Actor, TestContext.Current.CancellationToken);
+            dto, Actor, cancellationToken: TestContext.Current.CancellationToken);
 
         created.Should().NotBeNull();
         created.Id.Should().BePositive();
@@ -78,7 +78,7 @@ public class PaymentServiceUnitTests
         var dto = new PaymentCreateDto { LeaseId = 2, Amount = 100m, PaidOnUtc = paidOn };
 
         var created = await service.CreateAsync(
-            dto, Actor, TestContext.Current.CancellationToken);
+            dto, Actor, cancellationToken: TestContext.Current.CancellationToken);
 
         created.Id.Should().BePositive();
         created.PaidOnUtc.Should().Be(paidOn);

@@ -186,16 +186,16 @@ public sealed class RentInvoiceServiceUnitTests
             Reference = "IDEM-1"
         };
 
-        var p1 = await paymentService.CreateAsync(paymentDto, "admin", TestContext.Current.CancellationToken, "key-abc");
-        var p2 = await paymentService.CreateAsync(paymentDto, "admin", TestContext.Current.CancellationToken, "key-abc");
+        var p1 = await paymentService.CreateAsync(paymentDto, "admin", "key-abc", TestContext.Current.CancellationToken);
+        var p2 = await paymentService.CreateAsync(paymentDto, "admin", "key-abc", TestContext.Current.CancellationToken);
         p2.Id.Should().Be(p1.Id);
         p1.AllocatedAmount.Should().Be(100m);
 
         var conflictAct = () => paymentService.CreateAsync(
             new PaymentCreateDto { LeaseId = lease.Id, Amount = 999m, Method = PaymentMethod.Cash },
             "admin",
-            TestContext.Current.CancellationToken,
-            "key-abc");
+            "key-abc",
+            TestContext.Current.CancellationToken);
         await conflictAct.Should().ThrowAsync<InvalidOperationException>();
 
         var voided = await invoiceService.VoidAsync(inv2.Id, new RentInvoiceVoidDto { ConcurrencyStamp = inv2.ConcurrencyStamp }, "admin", TestContext.Current.CancellationToken);
@@ -308,5 +308,121 @@ public sealed class RentInvoiceServiceUnitTests
 
         await staleLeaseUpdate.Should().ThrowAsync<DbUpdateConcurrencyException>();
         db.ChangeTracker.Clear();
+    }
+
+    [Fact]
+    public async Task RentInvoiceQueries_FiltersSortsAndProjectsCodes()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var db = database.Db;
+        var (propId, unitId, primaryId, _) = await SeedBaseAsync(db);
+
+        var time = new FixedTimeProvider(Now);
+        var uow = new UnitOfWork(db);
+        var audit = new AuditLogWriter(db);
+        var mapper = TestMapper.Create();
+
+        var leaseService = new LeaseService(
+            new LeaseStore(db),
+            new LeaseQueries(db, time),
+            new UnitStore(db),
+            new TenantStore(db),
+            uow,
+            audit,
+            mapper,
+            time);
+
+        var lease = await leaseService.CreateAsync(
+            new LeaseCreateDto
+            {
+                UnitId = unitId,
+                TenantId = primaryId,
+                StartDateUtc = Now.UtcDateTime.AddDays(-60),
+                EndDateUtc = Now.UtcDateTime.AddDays(300),
+                MonthlyRent = 2000m,
+                SecurityDeposit = 2000m
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        var invoiceService = new RentInvoiceService(
+            new RentInvoiceStore(db),
+            new RentInvoiceQueries(db, time),
+            new LeaseStore(db),
+            uow,
+            audit,
+            time);
+
+        var overdue = await invoiceService.CreateAsync(
+            new RentInvoiceCreateDto
+            {
+                LeaseId = lease.Id,
+                Type = ChargeType.Rent,
+                BillingPeriodStart = new DateOnly(2026, 5, 1),
+                BillingPeriodEnd = new DateOnly(2026, 5, 31),
+                DueDate = new DateOnly(2026, 5, 5),
+                Amount = 2000m,
+                Description = "May Rent"
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        await invoiceService.CreateAsync(
+            new RentInvoiceCreateDto
+            {
+                LeaseId = lease.Id,
+                Type = ChargeType.LateFee,
+                BillingPeriodStart = new DateOnly(2026, 6, 1),
+                BillingPeriodEnd = new DateOnly(2026, 6, 30),
+                DueDate = new DateOnly(2026, 7, 1),
+                Amount = 150m,
+                Description = "Late Fee"
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        var queries = new RentInvoiceQueries(db, time);
+
+        var filtered = await queries.GetPagedAsync(
+            new PagedQuery { Search = "Ada", SortDir = "asc" },
+            new RentInvoiceFilter(lease.Id, propId, primaryId, InvoiceStatus.Open, ChargeType.Rent, OverdueOnly: true),
+            TestContext.Current.CancellationToken);
+        filtered.Items.Should().ContainSingle();
+        filtered.Items[0].Code.Should().StartWith("INV-");
+        filtered.Items[0].LeaseCode.Should().StartWith("LSE-");
+
+        var byAmountAsc = await queries.GetPagedAsync(
+            new PagedQuery { SortBy = "amount", SortDir = "asc" },
+            null,
+            TestContext.Current.CancellationToken);
+        byAmountAsc.Items.Select(x => x.Amount).Should().ContainInOrder(150m, 2000m);
+
+        var byAmountDesc = await queries.GetPagedAsync(
+            new PagedQuery { SortBy = "amount", SortDir = "desc" },
+            null,
+            TestContext.Current.CancellationToken);
+        byAmountDesc.Items.Select(x => x.Amount).Should().ContainInOrder(2000m, 150m);
+
+        var byDueAsc = await queries.GetPagedAsync(
+            new PagedQuery { SortBy = "dueDate", SortDir = "asc" },
+            null,
+            TestContext.Current.CancellationToken);
+        byDueAsc.Items[0].Id.Should().Be(overdue.Id);
+
+        var byDueDesc = await queries.GetPagedAsync(
+            new PagedQuery { SortBy = "dueDate", SortDir = "desc" },
+            null,
+            TestContext.Current.CancellationToken);
+        byDueDesc.Items[1].Id.Should().Be(overdue.Id);
+
+        var fetched = await queries.GetByIdAsync(overdue.Id, TestContext.Current.CancellationToken);
+        fetched.Should().NotBeNull();
+        (await queries.GetByIdAsync(99999, TestContext.Current.CancellationToken)).Should().BeNull();
+
+        var invalidSort = () => queries.GetPagedAsync(
+            new PagedQuery { SortBy = "invalid" },
+            null,
+            TestContext.Current.CancellationToken);
+        await invalidSort.Should().ThrowAsync<ArgumentException>();
     }
 }

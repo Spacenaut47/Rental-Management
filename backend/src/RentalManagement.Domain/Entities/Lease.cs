@@ -15,6 +15,6 @@ public class Lease
     public Guid ConcurrencyStamp { get; set; } = Guid.NewGuid();
 
     public Unit? Unit { get; set; }
-    public ICollection<LeaseTenant> LeaseTenants { get; set; } = new List<LeaseTenant>();
-    public ICollection<RentInvoice> Invoices { get; set; } = new List<RentInvoice>();
+    public ICollection<LeaseTenant> LeaseTenants { get; set; } = [];
+    public ICollection<RentInvoice> Invoices { get; set; } = [];
 }

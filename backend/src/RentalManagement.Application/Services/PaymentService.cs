@@ -68,8 +68,8 @@ public sealed class PaymentService : IPaymentService
     public Task<PaymentReadDto> CreateAsync(
         PaymentCreateDto dto,
         string actor,
-        CancellationToken cancellationToken = default,
-        string? idempotencyKey = null)
+        string? idempotencyKey = null,
+        CancellationToken cancellationToken = default)
         => _uow.ExecuteInTransactionAsync(async ct =>
         {
             var trimmedKey = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey.Trim();

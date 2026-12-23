@@ -23,8 +23,8 @@ public interface IPaymentService
     Task<PaymentReadDto> CreateAsync(
         PaymentCreateDto dto,
         string actor,
-        CancellationToken cancellationToken = default,
-        string? idempotencyKey = null);
+        string? idempotencyKey = null,
+        CancellationToken cancellationToken = default);
     Task<PaymentReadDto?> UpdateAsync(int id, PaymentUpdateDto dto, string actor, CancellationToken cancellationToken = default);
     Task<bool> DeleteAsync(int id, string actor, CancellationToken cancellationToken = default);
     Task<decimal> GetTotalPaidAsync(int leaseId, CancellationToken cancellationToken = default);

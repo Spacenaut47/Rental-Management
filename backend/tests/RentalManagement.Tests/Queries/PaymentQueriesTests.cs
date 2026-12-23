@@ -52,7 +52,7 @@ public sealed class PaymentQueriesTests : IAsyncLifetime
             MonthlyRent = 1500m,
             SecurityDeposit = 1500m,
             IsActive = true,
-            LeaseTenants = new List<LeaseTenant> { new() { TenantId = tenant.Id, Role = LeaseTenantRole.Primary } }
+            LeaseTenants = [new() { TenantId = tenant.Id, Role = LeaseTenantRole.Primary }]
         };
         _db.Leases.Add(lease);
         await _db.SaveChangesAsync();
