@@ -8,5 +8,4 @@ public class UnitCreateDto
     public int Bathrooms { get; set; }
     public decimal Rent { get; set; }
     public int SizeSqFt { get; set; }
-    public bool IsOccupied { get; set; }
 }

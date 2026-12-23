@@ -146,7 +146,7 @@ namespace RentalManagement.Tests.Controllers
 
             var controller = CreateController();
 
-            var result = await controller.Create(dto, TestContext.Current.CancellationToken);
+            var result = await controller.Create(dto, cancellationToken: TestContext.Current.CancellationToken);
 
             result.Result.Should().BeOfType<BadRequestObjectResult>();
         }
@@ -158,11 +158,11 @@ namespace RentalManagement.Tests.Controllers
             var created = new PaymentReadDto { Id = 7, LeaseId = 1, Amount = 100m };
 
             _validatorMock.Setup(v => v.ValidateAsync(dto, It.IsAny<CancellationToken>())).ReturnsAsync(new ValidationResult());
-            _serviceMock.Setup(s => s.CreateAsync(dto, "testuser", It.IsAny<CancellationToken>())).ReturnsAsync(created);
+            _serviceMock.Setup(s => s.CreateAsync(dto, "testuser", It.IsAny<CancellationToken>(), It.IsAny<string?>())).ReturnsAsync(created);
 
             var controller = CreateController();
 
-            var result = await controller.Create(dto, TestContext.Current.CancellationToken);
+            var result = await controller.Create(dto, cancellationToken: TestContext.Current.CancellationToken);
 
             var createdAt = result.Result as CreatedAtActionResult;
             createdAt.Should().NotBeNull();

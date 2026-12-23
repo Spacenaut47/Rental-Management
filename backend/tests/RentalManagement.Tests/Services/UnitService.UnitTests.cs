@@ -5,6 +5,7 @@ using RentalManagement.Application.Dtos.Units;
 using RentalManagement.Application.Persistence;
 using RentalManagement.Application.Services;
 using RentalManagement.Domain.Entities;
+using RentalManagement.Domain.Enums;
 using RentalManagement.Infrastructure.Persistence;
 using RentalManagement.Infrastructure.Persistence.Queries;
 using RentalManagement.Infrastructure.Persistence.Stores;
@@ -42,8 +43,7 @@ public class UnitServiceUnitTests
             Bedrooms = 2,
             Bathrooms = 1,
             Rent = 1000,
-            SizeSqFt = 750,
-            IsOccupied = true
+            SizeSqFt = 750
         };
 
         var created = await service.CreateAsync(
@@ -129,10 +129,10 @@ public class UnitServiceUnitTests
         {
             Id = 1,
             UnitId = 10,
-            TenantId = 1,
             IsActive = true,
             StartDateUtc = now.AddDays(-1),
-            EndDateUtc = now.AddDays(1)
+            EndDateUtc = now.AddDays(1),
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         db.ChangeTracker.Clear();
@@ -240,9 +240,9 @@ public class UnitServiceUnitTests
         {
             Id = 1,
             UnitId = 55,
-            TenantId = 1,
             StartDateUtc = Now.UtcDateTime.AddDays(-1),
-            EndDateUtc = Now.UtcDateTime.AddDays(30)
+            EndDateUtc = Now.UtcDateTime.AddDays(30),
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         db.ChangeTracker.Clear();

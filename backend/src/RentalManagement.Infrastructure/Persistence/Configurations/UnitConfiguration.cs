@@ -16,5 +16,6 @@ public sealed class UnitConfiguration : IEntityTypeConfiguration<Unit>
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.Property(u => u.Rent).HasPrecision(18, 2);
+        builder.Property(u => u.ConcurrencyStamp).IsConcurrencyToken();
     }
 }

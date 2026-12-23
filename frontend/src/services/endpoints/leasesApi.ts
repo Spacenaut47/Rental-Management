@@ -2,6 +2,18 @@ import { baseApi } from "../baseApi";
 import type { ListParams, PagedResult } from "../../types/paging";
 import { queryString } from "../../types/paging";
 
+export interface LeaseTenant {
+  tenantId: number;
+  tenantName?: string | null;
+  tenantEmail?: string | null;
+  role: number;
+}
+
+export interface LeaseTenantInput {
+  tenantId: number;
+  role: number;
+}
+
 export interface Lease {
   id: number;
   code?: string;
@@ -12,6 +24,7 @@ export interface Lease {
   unitNumber?: string | null;
   tenantName?: string | null;
   tenantEmail?: string | null;
+  tenants?: LeaseTenant[];
   startDateUtc: string;
   endDateUtc: string;
   monthlyRent: number;
@@ -19,15 +32,24 @@ export interface Lease {
   isActive: boolean;
   storedIsActive: boolean;
   createdAtUtc: string;
+  concurrencyStamp?: string;
 }
 export interface LeaseCreate extends Omit<
   Lease,
-  "id" | "isActive" | "storedIsActive" | "startDateUtc" | "endDateUtc" | "createdAtUtc"
+  | "id"
+  | "isActive"
+  | "storedIsActive"
+  | "startDateUtc"
+  | "endDateUtc"
+  | "createdAtUtc"
+  | "tenants"
+  | "concurrencyStamp"
 > {
+  tenants?: LeaseTenantInput[];
   startDateUtc: string; // ISO
   endDateUtc: string; // ISO
 }
-export type LeaseUpdate = LeaseCreate & { isActive: boolean };
+export type LeaseUpdate = LeaseCreate & { isActive: boolean; concurrencyStamp?: string };
 
 export const leasesApi = baseApi.injectEndpoints({
   endpoints: (b) => ({

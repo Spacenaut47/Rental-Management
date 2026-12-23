@@ -1,5 +1,6 @@
 import { baseApi } from "../baseApi";
 import type { LeaseAgreement } from "./documentsApi";
+import type { LeaseTenant } from "./leasesApi";
 import { queryString, type ListParams, type PagedResult } from "../../types/paging";
 
 export interface TenantProfile {
@@ -23,6 +24,8 @@ export interface TenantLease {
   monthlyRent: number;
   securityDeposit: number;
   isActive: boolean;
+  role?: number;
+  tenants?: LeaseTenant[];
 }
 
 export interface TenantPayment {
@@ -37,6 +40,9 @@ export interface TenantPayment {
 }
 
 export interface TenantRentCharge {
+  invoiceId?: number | null;
+  type?: number | null;
+  description?: string | null;
   periodStartUtc: string;
   dueDateUtc: string;
   amount: number;

@@ -1,0 +1,312 @@
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using RentalManagement.Application.Dtos.Common;
+using RentalManagement.Application.Dtos.Invoices;
+using RentalManagement.Application.Dtos.Leases;
+using RentalManagement.Application.Dtos.Payments;
+using RentalManagement.Application.Dtos.Units;
+using RentalManagement.Application.Services;
+using RentalManagement.Domain.Entities;
+using RentalManagement.Domain.Enums;
+using RentalManagement.Infrastructure.Persistence;
+using RentalManagement.Infrastructure.Persistence.Queries;
+using RentalManagement.Infrastructure.Persistence.Stores;
+using Xunit;
+
+namespace RentalManagement.Tests.Services;
+
+public sealed class RentInvoiceServiceUnitTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 6, 15, 12, 0, 0, TimeSpan.Zero);
+
+    private static async Task<(int PropertyId, int UnitId, int PrimaryTenantId, int CoSignerId)> SeedBaseAsync(AppDbContext db)
+    {
+        var prop = new Property
+        {
+            Name = "Harbor View",
+            AddressLine1 = "10 Pier Rd",
+            City = "Seattle",
+            State = "WA",
+            Zip = "98101",
+            Country = "US"
+        };
+        db.Properties.Add(prop);
+        await db.SaveChangesAsync();
+
+        var unit = new Unit { PropertyId = prop.Id, UnitNumber = "4B", Rent = 2000m };
+        var primary = new Tenant { FirstName = "Ada", LastName = "Lovelace", Email = "ada@test.local", NormalizedEmail = "ADA@TEST.LOCAL" };
+        var cosigner = new Tenant { FirstName = "Grace", LastName = "Hopper", Email = "grace@test.local", NormalizedEmail = "GRACE@TEST.LOCAL" };
+        db.Units.Add(unit);
+        db.Tenants.AddRange(primary, cosigner);
+        await db.SaveChangesAsync();
+
+        return (prop.Id, unit.Id, primary.Id, cosigner.Id);
+    }
+
+    [Fact]
+    public async Task MultiTenantLease_DerivesUnitOccupancy_AndSupportsCoSignerQueries()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var db = database.Db;
+        var (_, unitId, primaryId, coSignerId) = await SeedBaseAsync(db);
+
+        var time = new FixedTimeProvider(Now);
+        var uow = new UnitOfWork(db);
+        var audit = new AuditLogWriter(db);
+        var mapper = TestMapper.Create();
+
+        var unitQueries = new UnitQueries(db, time);
+        var beforeLease = await unitQueries.GetByIdAsync(unitId, TestContext.Current.CancellationToken);
+        beforeLease!.IsOccupied.Should().BeFalse();
+
+        var leaseService = new LeaseService(
+            new LeaseStore(db),
+            new LeaseQueries(db, time),
+            new UnitStore(db),
+            new TenantStore(db),
+            uow,
+            audit,
+            mapper,
+            time);
+
+        var created = await leaseService.CreateAsync(
+            new LeaseCreateDto
+            {
+                UnitId = unitId,
+                Tenants =
+                [
+                    new LeaseTenantInputDto { TenantId = primaryId, Role = LeaseTenantRole.Primary },
+                    new LeaseTenantInputDto { TenantId = coSignerId, Role = LeaseTenantRole.CoSigner }
+                ],
+                StartDateUtc = Now.UtcDateTime.AddDays(-10),
+                EndDateUtc = Now.UtcDateTime.AddDays(300),
+                MonthlyRent = 2000m,
+                SecurityDeposit = 2000m
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        created.Tenants.Should().HaveCount(2);
+        created.TenantId.Should().Be(primaryId);
+
+        var afterLease = await unitQueries.GetByIdAsync(unitId, TestContext.Current.CancellationToken);
+        afterLease!.IsOccupied.Should().BeTrue();
+
+        var coSignerLeases = await leaseService.GetAllAsync(
+            new PagedQuery(),
+            tenantId: coSignerId,
+            cancellationToken: TestContext.Current.CancellationToken);
+        coSignerLeases.Total.Should().Be(1);
+        coSignerLeases.Items[0].Id.Should().Be(created.Id);
+    }
+
+    [Fact]
+    public async Task RentInvoiceLedger_AllocatesPayments_VoidReallocates_AndEnforcesIdempotency()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var db = database.Db;
+        var (_, unitId, primaryId, _) = await SeedBaseAsync(db);
+
+        var time = new FixedTimeProvider(Now);
+        var uow = new UnitOfWork(db);
+        var audit = new AuditLogWriter(db);
+        var mapper = TestMapper.Create();
+        var invoiceStore = new RentInvoiceStore(db);
+        var invoiceQueries = new RentInvoiceQueries(db, time);
+
+        var leaseService = new LeaseService(
+            new LeaseStore(db),
+            new LeaseQueries(db, time),
+            new UnitStore(db),
+            new TenantStore(db),
+            uow,
+            audit,
+            mapper,
+            time);
+
+        var lease = await leaseService.CreateAsync(
+            new LeaseCreateDto
+            {
+                UnitId = unitId,
+                TenantId = primaryId,
+                StartDateUtc = Now.UtcDateTime.AddDays(-15),
+                EndDateUtc = Now.UtcDateTime.AddDays(300),
+                MonthlyRent = 2000m,
+                SecurityDeposit = 2000m
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        var invoiceService = new RentInvoiceService(invoiceStore, invoiceQueries, new LeaseStore(db), uow, audit, time);
+        var inv1 = await invoiceService.CreateAsync(
+            new RentInvoiceCreateDto
+            {
+                LeaseId = lease.Id,
+                Type = ChargeType.Rent,
+                BillingPeriodStart = new DateOnly(2026, 6, 1),
+                BillingPeriodEnd = new DateOnly(2026, 6, 30),
+                DueDate = new DateOnly(2026, 6, 1),
+                Amount = 2000m,
+                Description = "June Rent"
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        var inv2 = await invoiceService.CreateAsync(
+            new RentInvoiceCreateDto
+            {
+                LeaseId = lease.Id,
+                Type = ChargeType.LateFee,
+                BillingPeriodStart = new DateOnly(2026, 6, 1),
+                BillingPeriodEnd = new DateOnly(2026, 6, 30),
+                DueDate = new DateOnly(2026, 6, 10),
+                Amount = 100m,
+                Description = "Late fee"
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        var paymentService = new PaymentService(
+            new PaymentStore(db),
+            new PaymentQueries(db),
+            new LeaseStore(db),
+            invoiceStore,
+            new IdempotencyStore(db),
+            uow,
+            audit,
+            mapper,
+            time);
+
+        var paymentDto = new PaymentCreateDto
+        {
+            LeaseId = lease.Id,
+            InvoiceId = inv2.Id,
+            Amount = 100m,
+            Method = PaymentMethod.Card,
+            Reference = "IDEM-1"
+        };
+
+        var p1 = await paymentService.CreateAsync(paymentDto, "admin", TestContext.Current.CancellationToken, "key-abc");
+        var p2 = await paymentService.CreateAsync(paymentDto, "admin", TestContext.Current.CancellationToken, "key-abc");
+        p2.Id.Should().Be(p1.Id);
+        p1.AllocatedAmount.Should().Be(100m);
+
+        var conflictAct = () => paymentService.CreateAsync(
+            new PaymentCreateDto { LeaseId = lease.Id, Amount = 999m, Method = PaymentMethod.Cash },
+            "admin",
+            TestContext.Current.CancellationToken,
+            "key-abc");
+        await conflictAct.Should().ThrowAsync<InvalidOperationException>();
+
+        var voided = await invoiceService.VoidAsync(inv2.Id, new RentInvoiceVoidDto { ConcurrencyStamp = inv2.ConcurrencyStamp }, "admin", TestContext.Current.CancellationToken);
+        voided!.Status.Should().Be(InvoiceStatus.Void);
+
+        var balance = await invoiceService.GetLeaseBalanceAsync(lease.Id, TestContext.Current.CancellationToken);
+        balance.TotalCharged.Should().Be(2000m);
+        balance.TotalPaid.Should().Be(100m);
+        balance.BalanceDue.Should().Be(1900m);
+
+        var inv1Refreshed = await invoiceService.GetByIdAsync(inv1.Id, TestContext.Current.CancellationToken);
+        inv1Refreshed!.Status.Should().Be(InvoiceStatus.PartiallyPaid);
+        inv1Refreshed.AmountPaid.Should().Be(100m);
+    }
+
+    [Fact]
+    public async Task OptimisticConcurrency_ThrowsDbUpdateConcurrencyException_OnStaleStamp()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var db = database.Db;
+        var (propId, unitId, primaryId, _) = await SeedBaseAsync(db);
+
+        var time = new FixedTimeProvider(Now);
+        var uow = new UnitOfWork(db);
+        var audit = new AuditLogWriter(db);
+        var mapper = TestMapper.Create();
+
+        var unitService = new UnitService(
+            new UnitStore(db),
+            new UnitQueries(db, time),
+            new PropertyStore(db),
+            uow,
+            audit,
+            mapper,
+            time);
+
+        var unit = await unitService.GetByIdAsync(unitId, TestContext.Current.CancellationToken);
+        var updated = await unitService.UpdateAsync(
+            unitId,
+            new UnitUpdateDto
+            {
+                PropertyId = propId,
+                UnitNumber = "4B-1",
+                Bedrooms = 2,
+                Bathrooms = 1,
+                Rent = 2100m,
+                SizeSqFt = 900,
+                ConcurrencyStamp = unit!.ConcurrencyStamp
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+        updated!.ConcurrencyStamp.Should().NotBe(unit.ConcurrencyStamp);
+
+        var staleUpdate = () => unitService.UpdateAsync(
+            unitId,
+            new UnitUpdateDto
+            {
+                PropertyId = propId,
+                UnitNumber = "4B-2",
+                Bedrooms = 2,
+                Bathrooms = 1,
+                Rent = 2200m,
+                SizeSqFt = 900,
+                ConcurrencyStamp = unit.ConcurrencyStamp
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        await staleUpdate.Should().ThrowAsync<DbUpdateConcurrencyException>();
+        db.ChangeTracker.Clear();
+
+        var leaseService = new LeaseService(
+            new LeaseStore(db),
+            new LeaseQueries(db, time),
+            new UnitStore(db),
+            new TenantStore(db),
+            uow,
+            audit,
+            mapper,
+            time);
+
+        var lease = await leaseService.CreateAsync(
+            new LeaseCreateDto
+            {
+                UnitId = unitId,
+                TenantId = primaryId,
+                StartDateUtc = Now.UtcDateTime.AddDays(-5),
+                EndDateUtc = Now.UtcDateTime.AddDays(360),
+                MonthlyRent = 2100m,
+                SecurityDeposit = 2100m
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        var staleLeaseUpdate = () => leaseService.UpdateAsync(
+            lease.Id,
+            new LeaseUpdateDto
+            {
+                UnitId = unitId,
+                TenantId = primaryId,
+                StartDateUtc = lease.StartDateUtc,
+                EndDateUtc = lease.EndDateUtc,
+                MonthlyRent = 2150m,
+                SecurityDeposit = 2100m,
+                IsActive = true,
+                ConcurrencyStamp = Guid.NewGuid()
+            },
+            "admin",
+            TestContext.Current.CancellationToken);
+
+        await staleLeaseUpdate.Should().ThrowAsync<DbUpdateConcurrencyException>();
+        db.ChangeTracker.Clear();
+    }
+}

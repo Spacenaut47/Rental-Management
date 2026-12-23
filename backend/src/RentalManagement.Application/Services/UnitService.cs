@@ -105,7 +105,11 @@ public sealed class UnitService : IUnitService
                 }
             }
 
+            if (dto.ConcurrencyStamp.HasValue)
+                _uow.SetOriginalConcurrencyStamp(existing, dto.ConcurrencyStamp.Value);
+
             _mapper.Map(dto, existing);
+            existing.ConcurrencyStamp = Guid.NewGuid();
 
             await _audit.AddAsync(
                 actor,

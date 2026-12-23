@@ -41,29 +41,35 @@ public class DashboardServiceUnitTests
             {
                 Id = 1,
                 UnitId = 1,
-                TenantId = 1,
+
                 MonthlyRent = 1000m,
                 StartDateUtc = now.AddDays(-1),
                 EndDateUtc = now.AddDays(30)
+            ,
+                LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
             },
             new Lease
             {
                 Id = 2,
                 UnitId = 2,
-                TenantId = 2,
+
                 MonthlyRent = 1200m,
                 StartDateUtc = now.AddDays(-40),
                 EndDateUtc = now.AddDays(-10)
+            ,
+                LeaseTenants = [new LeaseTenant { TenantId = 2, Role = LeaseTenantRole.Primary }]
             },
             new Lease
             {
                 Id = 3,
                 UnitId = 3,
-                TenantId = 1,
+
                 MonthlyRent = 1400m,
                 IsActive = false,
                 StartDateUtc = now.AddDays(-1),
                 EndDateUtc = now.AddDays(30)
+            ,
+                LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
             });
         db.Payments.AddRange(
             new Payment { Id = 1, LeaseId = 1, Amount = 250.50m },
@@ -129,29 +135,35 @@ public class DashboardServiceUnitTests
             {
                 Id = 1,
                 UnitId = 1,
-                TenantId = 1,
+
                 MonthlyRent = 1000m,
                 StartDateUtc = now.AddDays(-1),
                 EndDateUtc = now.AddDays(10)
+            ,
+                LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
             },
             new Lease
             {
                 Id = 2,
                 UnitId = 2,
-                TenantId = 2,
+
                 MonthlyRent = 1200m,
                 StartDateUtc = now.AddDays(-40),
                 EndDateUtc = now.AddDays(40)
+            ,
+                LeaseTenants = [new LeaseTenant { TenantId = 2, Role = LeaseTenantRole.Primary }]
             },
             new Lease
             {
                 Id = 3,
                 UnitId = 3,
-                TenantId = 1,
+
                 MonthlyRent = 1400m,
                 IsActive = false,
                 StartDateUtc = now.AddDays(-1),
                 EndDateUtc = now.AddDays(5)
+            ,
+                LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
             });
         db.Payments.AddRange(
             new Payment { Id = 1, LeaseId = 1, Amount = 100.50m, PaidOnUtc = today.AddDays(-5).AddHours(10) },
@@ -248,8 +260,8 @@ public class DashboardServiceUnitTests
 
         var nowUtc = Now.UtcDateTime;
         db.Leases.AddRange(
-            new Lease { UnitId = unit1.Id, TenantId = tenant.Id, StartDateUtc = nowUtc.AddDays(-20), EndDateUtc = nowUtc.AddDays(10), MonthlyRent = 1000, SecurityDeposit = 500, IsActive = true },
-            new Lease { UnitId = unit2.Id, TenantId = tenant.Id, StartDateUtc = nowUtc.AddDays(5), EndDateUtc = nowUtc.AddDays(100), MonthlyRent = 1200, SecurityDeposit = 500, IsActive = true });
+            new Lease { UnitId = unit1.Id, StartDateUtc = nowUtc.AddDays(-20), EndDateUtc = nowUtc.AddDays(10), MonthlyRent = 1000, SecurityDeposit = 500, IsActive = true, LeaseTenants = [new LeaseTenant { TenantId = tenant.Id, Role = LeaseTenantRole.Primary }] },
+            new Lease { UnitId = unit2.Id, StartDateUtc = nowUtc.AddDays(5), EndDateUtc = nowUtc.AddDays(100), MonthlyRent = 1200, SecurityDeposit = 500, IsActive = true, LeaseTenants = [new LeaseTenant { TenantId = tenant.Id, Role = LeaseTenantRole.Primary }] });
 
         db.MaintenanceRequests.AddRange(
             new MaintenanceRequest { PropertyId = property.Id, Title = "Urgent", Description = "d", Priority = MaintenancePriority.Urgent, Status = MaintenanceStatus.Open, CreatedAtUtc = nowUtc.AddDays(-1) },

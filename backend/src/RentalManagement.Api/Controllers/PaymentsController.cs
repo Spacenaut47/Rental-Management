@@ -81,13 +81,14 @@ public class PaymentsController : ControllerBase
     [Authorize(Policy = Policies.ManagerAndUp)]
     public async Task<ActionResult<PaymentReadDto>> Create(
         PaymentCreateDto dto,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null,
         CancellationToken cancellationToken = default)
     {
         var result = await _createValidator.ValidateAsync(dto, cancellationToken);
         if (!result.IsValid) return BadRequest(result.Errors);
 
         var actor = User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
-        var created = await _service.CreateAsync(dto, actor, cancellationToken);
+        var created = await _service.CreateAsync(dto, actor, cancellationToken, idempotencyKey);
         return CreatedAtAction(nameof(GetForLease), new { leaseId = created.LeaseId }, created);
     }
 

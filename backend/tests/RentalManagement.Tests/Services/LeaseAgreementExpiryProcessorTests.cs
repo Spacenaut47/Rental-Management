@@ -217,9 +217,11 @@ public class LeaseAgreementExpiryProcessorTests
         {
             Id = 1,
             UnitId = 1,
-            TenantId = 1,
+
             StartDateUtc = NowUtc.AddDays(-30),
             EndDateUtc = NowUtc.AddDays(335)
+        ,
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         await db.SaveChangesAsync(cancellationToken);
 

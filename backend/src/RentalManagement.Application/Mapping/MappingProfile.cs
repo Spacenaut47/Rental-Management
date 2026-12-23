@@ -21,8 +21,9 @@ public class MappingProfile : Profile
 
         // Units
         CreateMap<Unit, UnitReadDto>();
-        CreateMap<UnitCreateDto, Unit>().ForMember(d => d.IsOccupied, o => o.Ignore());
-        CreateMap<UnitUpdateDto, Unit>().ForMember(d => d.IsOccupied, o => o.Ignore());
+        CreateMap<UnitCreateDto, Unit>();
+        CreateMap<UnitUpdateDto, Unit>()
+            .ForMember(d => d.ConcurrencyStamp, o => o.Ignore());
 
         // Tenants
         CreateMap<Tenant, TenantReadDto>();
@@ -32,8 +33,11 @@ public class MappingProfile : Profile
         // Leases
         CreateMap<Lease, LeaseReadDto>()
             .ForMember(d => d.StoredIsActive, o => o.MapFrom(s => s.IsActive));
-        CreateMap<LeaseCreateDto, Lease>();
-        CreateMap<LeaseUpdateDto, Lease>();
+        CreateMap<LeaseCreateDto, Lease>()
+            .ForMember(d => d.LeaseTenants, o => o.Ignore());
+        CreateMap<LeaseUpdateDto, Lease>()
+            .ForMember(d => d.LeaseTenants, o => o.Ignore())
+            .ForMember(d => d.ConcurrencyStamp, o => o.Ignore());
 
         // Payments
         CreateMap<Payment, PaymentReadDto>();

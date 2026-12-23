@@ -13,4 +13,5 @@ public static class EntityCodes
     public static string Payment(int id) => $"PAY-{id:D3}";
     public static string Maintenance(int id) => $"MNT-{id:D3}";
     public static string Document(int id) => $"DOC-{id:D3}";
+    public static string Invoice(int id) => $"INV-{id:D3}";
 }

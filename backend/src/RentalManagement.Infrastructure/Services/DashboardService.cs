@@ -35,7 +35,11 @@ public sealed class DashboardService : IDashboardService
             {
                 Id = l.Id,
                 UnitId = l.UnitId,
-                TenantId = l.TenantId,
+                TenantId = l.LeaseTenants
+                    .OrderBy(lt => lt.Role)
+                    .ThenBy(lt => lt.TenantId)
+                    .Select(lt => lt.TenantId)
+                    .FirstOrDefault(),
                 StartDateUtc = l.StartDateUtc,
                 EndDateUtc = l.EndDateUtc,
                 MonthlyRent = l.MonthlyRent,
@@ -53,7 +57,11 @@ public sealed class DashboardService : IDashboardService
             {
                 Id = l.Id,
                 UnitId = l.UnitId,
-                TenantId = l.TenantId,
+                TenantId = l.LeaseTenants
+                    .OrderBy(lt => lt.Role)
+                    .ThenBy(lt => lt.TenantId)
+                    .Select(lt => lt.TenantId)
+                    .FirstOrDefault(),
                 StartDateUtc = l.StartDateUtc,
                 EndDateUtc = l.EndDateUtc,
                 MonthlyRent = l.MonthlyRent,

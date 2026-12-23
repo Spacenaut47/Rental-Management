@@ -23,6 +23,8 @@ export type AuthResponse = {
     role?: RoleType;
 };
 
+export type ChargeType = number;
+
 export type ClientLogBatchRequest = {
     entries: Array<ClientLogEntry>;
 };
@@ -87,6 +89,8 @@ export type GlobalSearchResultDto = {
     subtitle?: string;
     href?: string;
 };
+
+export type InvoiceStatus = number;
 
 export type LeaseAgreementCreateDto = {
     leaseId: number | string;
@@ -162,11 +166,21 @@ export type LeaseAgreementVoidDto = {
 
 export type LeaseCreateDto = {
     unitId: number | string;
-    tenantId: number | string;
+    tenantId?: number | string;
+    tenants?: null | Array<LeaseTenantInputDto>;
     startDateUtc: string;
     endDateUtc: string;
     monthlyRent?: number | string;
     securityDeposit?: number | string;
+};
+
+export type LeaseLedgerBalanceDto = {
+    leaseId?: number | string;
+    totalCharged?: number | string;
+    totalPaid?: number | string;
+    balanceDue?: number | string;
+    overdueBalance?: number | string;
+    creditBalance?: number | string;
 };
 
 export type LeaseReadDto = {
@@ -179,6 +193,7 @@ export type LeaseReadDto = {
     unitNumber?: null | string;
     tenantName?: null | string;
     tenantEmail?: null | string;
+    tenants?: Array<LeaseTenantDto>;
     startDateUtc?: string;
     endDateUtc?: string;
     monthlyRent?: number | string;
@@ -187,12 +202,29 @@ export type LeaseReadDto = {
     storedIsActive?: boolean;
     createdAtUtc?: string;
     updatedAtUtc?: null | string;
+    concurrencyStamp?: string;
 };
+
+export type LeaseTenantDto = {
+    tenantId?: number | string;
+    tenantName?: null | string;
+    tenantEmail?: null | string;
+    role?: LeaseTenantRole;
+};
+
+export type LeaseTenantInputDto = {
+    tenantId?: number | string;
+    role?: LeaseTenantRole;
+};
+
+export type LeaseTenantRole = number;
 
 export type LeaseUpdateDto = {
     isActive?: boolean;
+    concurrencyStamp?: null | string;
     unitId: number | string;
-    tenantId: number | string;
+    tenantId?: number | string;
+    tenants?: null | Array<LeaseTenantInputDto>;
     startDateUtc: string;
     endDateUtc: string;
     monthlyRent?: number | string;
@@ -301,6 +333,14 @@ export type PagedResultOfPropertyReadDto = {
     totalPages?: number | string;
 };
 
+export type PagedResultOfRentInvoiceReadDto = {
+    items?: Array<RentInvoiceReadDto>;
+    page?: number | string;
+    pageSize?: number | string;
+    total?: number | string;
+    totalPages?: number | string;
+};
+
 export type PagedResultOfTenantInvitationReadDto = {
     items?: Array<TenantInvitationReadDto>;
     page?: number | string;
@@ -343,6 +383,7 @@ export type PagedResultOfUnitReadDto = {
 
 export type PaymentCreateDto = {
     leaseId: number | string;
+    invoiceId?: null | number | string;
     amount: number | string;
     paidOnUtc?: null | string;
     method?: PaymentMethod;
@@ -364,6 +405,8 @@ export type PaymentReadDto = {
     tenantEmail?: null | string;
     paidOnUtc?: string;
     amount?: number | string;
+    allocatedAmount?: number | string;
+    unallocatedAmount?: number | string;
     method?: PaymentMethod;
     reference?: null | string;
     notes?: null | string;
@@ -426,6 +469,44 @@ export type PropertyUpdateDto = {
     state: string;
     zip: string;
     country: string;
+};
+
+export type RentInvoiceCreateDto = {
+    leaseId: number | string;
+    type?: ChargeType;
+    billingPeriodStart: string;
+    billingPeriodEnd: string;
+    dueDate: string;
+    amount?: number | string;
+    description?: null | string;
+};
+
+export type RentInvoiceReadDto = {
+    id?: number | string;
+    code?: string;
+    leaseId?: number | string;
+    leaseCode?: string;
+    propertyId?: null | number | string;
+    propertyName?: null | string;
+    unitNumber?: null | string;
+    tenantName?: null | string;
+    type?: ChargeType;
+    billingPeriodStart?: string;
+    billingPeriodEnd?: string;
+    dueDate?: string;
+    amount?: number | string;
+    amountPaid?: number | string;
+    balanceDue?: number | string;
+    status?: InvoiceStatus;
+    isOverdue?: boolean;
+    description?: null | string;
+    createdAtUtc?: string;
+    voidedAtUtc?: null | string;
+    concurrencyStamp?: string;
+};
+
+export type RentInvoiceVoidDto = {
+    concurrencyStamp?: null | string;
 };
 
 export type ResetPasswordRequest = {
@@ -507,6 +588,8 @@ export type TenantPortalLeaseDto = {
     monthlyRent?: number | string;
     securityDeposit?: number | string;
     isActive?: boolean;
+    role?: LeaseTenantRole;
+    tenants?: Array<LeaseTenantDto>;
 };
 
 export type TenantPortalMaintenanceDto = {
@@ -549,6 +632,9 @@ export type TenantPortalProfileUpdateDto = {
 };
 
 export type TenantPortalRentChargeDto = {
+    invoiceId?: null | number | string;
+    type?: null | ChargeType;
+    description?: null | string;
     periodStartUtc?: string;
     dueDateUtc?: string;
     amount?: number | string;
@@ -600,7 +686,6 @@ export type UnitCreateDto = {
     bathrooms?: number | string;
     rent?: number | string;
     sizeSqFt?: number | string;
-    isOccupied?: boolean;
 };
 
 export type UnitReadDto = {
@@ -614,16 +699,17 @@ export type UnitReadDto = {
     rent?: number | string;
     sizeSqFt?: number | string;
     isOccupied?: boolean;
+    concurrencyStamp?: string;
 };
 
 export type UnitUpdateDto = {
+    concurrencyStamp?: null | string;
     propertyId: number | string;
     unitNumber: string;
     bedrooms?: number | string;
     bathrooms?: number | string;
     rent?: number | string;
     sizeSqFt?: number | string;
-    isOccupied?: boolean;
 };
 
 export type GetApiAdminAuditData = {
@@ -1091,6 +1177,104 @@ export type GetApiExportsByEntityResponses = {
     200: unknown;
 };
 
+export type GetApiInvoicesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        Page?: number | string;
+        PageSize?: number | string;
+        Search?: string;
+        SortBy?: string;
+        SortDir?: string;
+        leaseId?: number | string;
+        propertyId?: number | string;
+        tenantId?: number | string;
+        status?: InvoiceStatus;
+        type?: ChargeType;
+        overdueOnly?: boolean;
+    };
+    url: '/api/Invoices';
+};
+
+export type GetApiInvoicesResponses = {
+    /**
+     * OK
+     */
+    200: PagedResultOfRentInvoiceReadDto;
+};
+
+export type GetApiInvoicesResponse = GetApiInvoicesResponses[keyof GetApiInvoicesResponses];
+
+export type PostApiInvoicesData = {
+    body: RentInvoiceCreateDto;
+    path?: never;
+    query?: never;
+    url: '/api/Invoices';
+};
+
+export type PostApiInvoicesResponses = {
+    /**
+     * OK
+     */
+    200: RentInvoiceReadDto;
+};
+
+export type PostApiInvoicesResponse = PostApiInvoicesResponses[keyof PostApiInvoicesResponses];
+
+export type GetApiInvoicesByIdData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/Invoices/{id}';
+};
+
+export type GetApiInvoicesByIdResponses = {
+    /**
+     * OK
+     */
+    200: RentInvoiceReadDto;
+};
+
+export type GetApiInvoicesByIdResponse = GetApiInvoicesByIdResponses[keyof GetApiInvoicesByIdResponses];
+
+export type GetApiInvoicesLeaseByLeaseIdBalanceData = {
+    body?: never;
+    path: {
+        leaseId: number;
+    };
+    query?: never;
+    url: '/api/Invoices/lease/{leaseId}/balance';
+};
+
+export type GetApiInvoicesLeaseByLeaseIdBalanceResponses = {
+    /**
+     * OK
+     */
+    200: LeaseLedgerBalanceDto;
+};
+
+export type GetApiInvoicesLeaseByLeaseIdBalanceResponse = GetApiInvoicesLeaseByLeaseIdBalanceResponses[keyof GetApiInvoicesLeaseByLeaseIdBalanceResponses];
+
+export type PostApiInvoicesByIdVoidData = {
+    body?: null | RentInvoiceVoidDto;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/Invoices/{id}/void';
+};
+
+export type PostApiInvoicesByIdVoidResponses = {
+    /**
+     * OK
+     */
+    200: RentInvoiceReadDto;
+};
+
+export type PostApiInvoicesByIdVoidResponse = PostApiInvoicesByIdVoidResponses[keyof PostApiInvoicesByIdVoidResponses];
+
 export type GetApiLeasesData = {
     body?: never;
     path?: never;
@@ -1426,6 +1610,9 @@ export type GetApiPaymentsResponse = GetApiPaymentsResponses[keyof GetApiPayment
 
 export type PostApiPaymentsData = {
     body: PaymentCreateDto;
+    headers?: {
+        'Idempotency-Key'?: string;
+    };
     path?: never;
     query?: never;
     url: '/api/Payments';

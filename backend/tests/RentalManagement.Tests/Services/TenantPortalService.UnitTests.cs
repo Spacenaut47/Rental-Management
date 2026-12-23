@@ -78,13 +78,15 @@ public class TenantPortalServiceUnitTests
         {
             Id = 1,
             UnitId = 1,
-            TenantId = 1,
+
             StartDateUtc = start,
             EndDateUtc = scheduledEnd,
             MonthlyRent = 1000m,
             SecurityDeposit = 1000m,
             IsActive = false,
             TerminatedAtUtc = terminatedAt
+        ,
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         await db.SaveChangesAsync(cancellationToken);
         db.ChangeTracker.Clear();

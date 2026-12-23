@@ -11,13 +11,15 @@ public sealed class LeaseStore : ILeaseStore
     public LeaseStore(AppDbContext db)
         => _db = db ?? throw new ArgumentNullException(nameof(db));
 
-    public Task<Lease?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
-        => _db.Leases.FirstOrDefaultAsync(l => l.Id == id, cancellationToken);
-
     public Task<Lease?> GetWithDetailsAsync(int id, CancellationToken cancellationToken = default)
         => _db.Leases
             .Include(l => l.Unit).ThenInclude(u => u!.Property)
-            .Include(l => l.Tenant)
+            .Include(l => l.LeaseTenants).ThenInclude(lt => lt.Tenant)
+            .FirstOrDefaultAsync(l => l.Id == id, cancellationToken);
+
+    public Task<Lease?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
+        => _db.Leases
+            .Include(l => l.LeaseTenants).ThenInclude(lt => lt.Tenant)
             .FirstOrDefaultAsync(l => l.Id == id, cancellationToken);
 
     public Task<bool> ExistsAsync(int id, CancellationToken cancellationToken = default)
@@ -49,7 +51,7 @@ public sealed class LeaseStore : ILeaseStore
         DateTime asOfUtc,
         CancellationToken cancellationToken = default)
         => _db.Leases.AnyAsync(
-            l => l.TenantId == tenantId &&
+            l => l.LeaseTenants.Any(lt => lt.TenantId == tenantId) &&
                  l.UnitId == unitId &&
                  l.IsActive &&
                  l.StartDateUtc <= asOfUtc &&

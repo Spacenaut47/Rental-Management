@@ -37,7 +37,7 @@ public sealed class PaymentQueriesTests : IAsyncLifetime
         _db.Properties.Add(prop);
         await _db.SaveChangesAsync();
 
-        var unit = new Unit { PropertyId = prop.Id, UnitNumber = "1A", Rent = 1500m, IsOccupied = true };
+        var unit = new Unit { PropertyId = prop.Id, UnitNumber = "1A", Rent = 1500m };
         var tenant = new Tenant { FirstName = "Ada", LastName = "Lovelace", Email = "ada@test.local" };
         _db.Units.Add(unit);
         _db.Tenants.Add(tenant);
@@ -47,12 +47,12 @@ public sealed class PaymentQueriesTests : IAsyncLifetime
         var lease = new Lease
         {
             UnitId = unit.Id,
-            TenantId = tenant.Id,
             StartDateUtc = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc),
             EndDateUtc = new DateTime(2027, 6, 1, 0, 0, 0, DateTimeKind.Utc),
             MonthlyRent = 1500m,
             SecurityDeposit = 1500m,
-            IsActive = true
+            IsActive = true,
+            LeaseTenants = new List<LeaseTenant> { new() { TenantId = tenant.Id, Role = LeaseTenantRole.Primary } }
         };
         _db.Leases.Add(lease);
         await _db.SaveChangesAsync();

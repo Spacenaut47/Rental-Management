@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using AutoMapper;
 using RentalManagement.Application.Contracts;
 using RentalManagement.Application.Dtos.Common;
@@ -9,9 +12,12 @@ namespace RentalManagement.Application.Services;
 
 public sealed class PaymentService : IPaymentService
 {
+    private const string CreatePaymentEndpoint = "POST /api/payments";
     private readonly IPaymentStore _store;
     private readonly IPaymentQueries _queries;
     private readonly ILeaseStore _leases;
+    private readonly IRentInvoiceStore _invoices;
+    private readonly IIdempotencyStore _idempotency;
     private readonly IUnitOfWork _uow;
     private readonly IAuditLogWriter _audit;
     private readonly IMapper _mapper;
@@ -21,6 +27,8 @@ public sealed class PaymentService : IPaymentService
         IPaymentStore store,
         IPaymentQueries queries,
         ILeaseStore leases,
+        IRentInvoiceStore invoices,
+        IIdempotencyStore idempotency,
         IUnitOfWork uow,
         IAuditLogWriter audit,
         IMapper mapper,
@@ -29,6 +37,8 @@ public sealed class PaymentService : IPaymentService
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _queries = queries ?? throw new ArgumentNullException(nameof(queries));
         _leases = leases ?? throw new ArgumentNullException(nameof(leases));
+        _invoices = invoices ?? throw new ArgumentNullException(nameof(invoices));
+        _idempotency = idempotency ?? throw new ArgumentNullException(nameof(idempotency));
         _uow = uow ?? throw new ArgumentNullException(nameof(uow));
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
@@ -58,9 +68,25 @@ public sealed class PaymentService : IPaymentService
     public Task<PaymentReadDto> CreateAsync(
         PaymentCreateDto dto,
         string actor,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? idempotencyKey = null)
         => _uow.ExecuteInTransactionAsync(async ct =>
         {
+            var trimmedKey = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey.Trim();
+            var requestHash = trimmedKey is null ? null : ComputeRequestHash(dto);
+
+            if (trimmedKey is not null)
+            {
+                var existingRecord = await _idempotency.FindAsync(trimmedKey, actor, CreatePaymentEndpoint, ct);
+                if (existingRecord is not null)
+                {
+                    if (!string.Equals(existingRecord.RequestHash, requestHash, StringComparison.Ordinal))
+                        throw new InvalidOperationException("Idempotency-Key has already been used with a different payload.");
+
+                    return JsonSerializer.Deserialize<PaymentReadDto>(existingRecord.ResponseBody)!;
+                }
+            }
+
             if (!await _leases.ExistsAsync(dto.LeaseId, ct))
                 throw new ArgumentException("Lease does not exist.");
 
@@ -76,6 +102,7 @@ public sealed class PaymentService : IPaymentService
             _store.Add(entity);
             await _uow.SaveChangesAsync(ct);
 
+            await _invoices.ReallocateLeasePaymentsAsync(dto.LeaseId, dto.InvoiceId, ct);
             await _audit.AddAsync(
                 actor,
                 "Created",
@@ -85,7 +112,23 @@ public sealed class PaymentService : IPaymentService
                 ct);
             await _uow.SaveChangesAsync(ct);
 
-            return _mapper.Map<PaymentReadDto>(entity);
+            var readDto = await _queries.GetByIdAsync(entity.Id, ct) ?? _mapper.Map<PaymentReadDto>(entity);
+            if (trimmedKey is not null)
+            {
+                _idempotency.Add(new IdempotencyRecord
+                {
+                    Key = trimmedKey,
+                    Actor = actor,
+                    Endpoint = CreatePaymentEndpoint,
+                    RequestHash = requestHash!,
+                    StatusCode = 201,
+                    ResponseBody = JsonSerializer.Serialize(readDto),
+                    CreatedAtUtc = now
+                });
+                await _uow.SaveChangesAsync(ct);
+            }
+
+            return readDto;
         }, cancellationToken);
 
     public Task<PaymentReadDto?> UpdateAsync(
@@ -101,7 +144,9 @@ public sealed class PaymentService : IPaymentService
                 throw new ArgumentException("Amount must be positive.");
 
             _mapper.Map(dto, entity);
+            await _uow.SaveChangesAsync(ct);
 
+            await _invoices.ReallocateLeasePaymentsAsync(entity.LeaseId, null, ct);
             await _audit.AddAsync(
                 actor,
                 "Updated",
@@ -111,7 +156,7 @@ public sealed class PaymentService : IPaymentService
                 ct);
             await _uow.SaveChangesAsync(ct);
 
-            return _mapper.Map<PaymentReadDto>(entity);
+            return await _queries.GetByIdAsync(entity.Id, ct) ?? _mapper.Map<PaymentReadDto>(entity);
         }, cancellationToken);
 
     public Task<bool> DeleteAsync(
@@ -123,7 +168,11 @@ public sealed class PaymentService : IPaymentService
             var entity = await _store.GetByIdAsync(id, ct);
             if (entity is null) return false;
 
+            var leaseId = entity.LeaseId;
             _store.Remove(entity);
+            await _uow.SaveChangesAsync(ct);
+
+            await _invoices.ReallocateLeasePaymentsAsync(leaseId, null, ct);
             await _audit.AddAsync(
                 actor,
                 "Deleted",
@@ -135,6 +184,21 @@ public sealed class PaymentService : IPaymentService
 
             return true;
         }, cancellationToken);
+
+    private static string ComputeRequestHash(PaymentCreateDto dto)
+    {
+        var canonical = JsonSerializer.Serialize(new
+        {
+            dto.LeaseId,
+            dto.InvoiceId,
+            dto.Amount,
+            dto.PaidOnUtc,
+            dto.Method,
+            Reference = dto.Reference ?? string.Empty,
+            Notes = dto.Notes ?? string.Empty
+        });
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+    }
 
     public async Task<decimal> GetTotalPaidAsync(
         int leaseId,

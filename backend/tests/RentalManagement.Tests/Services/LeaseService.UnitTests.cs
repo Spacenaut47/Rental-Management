@@ -5,6 +5,7 @@ using RentalManagement.Application.Dtos.Leases;
 using RentalManagement.Application.Persistence;
 using RentalManagement.Application.Services;
 using RentalManagement.Domain.Entities;
+using RentalManagement.Domain.Enums;
 using RentalManagement.Infrastructure.Persistence;
 using RentalManagement.Infrastructure.Persistence.Queries;
 using RentalManagement.Infrastructure.Persistence.Stores;
@@ -85,10 +86,12 @@ public class LeaseServiceUnitTests
         {
             Id = 1,
             UnitId = 1,
-            TenantId = 1,
+
             StartDateUtc = NowUtc,
             EndDateUtc = NowUtc.AddMonths(6),
             IsActive = true
+        ,
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
         database.Db.ChangeTracker.Clear();
@@ -227,10 +230,12 @@ public class LeaseServiceUnitTests
         {
             Id = 12,
             UnitId = 1,
-            TenantId = 1,
+
             StartDateUtc = NowUtc,
             EndDateUtc = NowUtc.AddMonths(6),
             IsActive = true
+        ,
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
         database.Db.ChangeTracker.Clear();
@@ -291,10 +296,12 @@ public class LeaseServiceUnitTests
         {
             Id = 20,
             UnitId = 1,
-            TenantId = 1,
+
             IsActive = true,
             StartDateUtc = NowUtc.AddMonths(-2),
             EndDateUtc = NowUtc.AddMonths(4)
+        ,
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
         database.Db.ChangeTracker.Clear();
@@ -329,11 +336,13 @@ public class LeaseServiceUnitTests
         {
             Id = 21,
             UnitId = 1,
-            TenantId = 1,
+
             IsActive = false,
             StartDateUtc = NowUtc.AddDays(30),
             EndDateUtc = NowUtc.AddDays(395),
             TerminatedAtUtc = NowUtc.AddDays(-5)
+        ,
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
         database.Db.ChangeTracker.Clear();
@@ -380,19 +389,23 @@ public class LeaseServiceUnitTests
             {
                 Id = 22,
                 UnitId = 1,
-                TenantId = 1,
+
                 IsActive = true,
                 StartDateUtc = start,
                 EndDateUtc = start.AddMonths(6)
+            ,
+                LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
             },
             new Lease
             {
                 Id = 23,
                 UnitId = 1,
-                TenantId = 2,
+
                 IsActive = false,
                 StartDateUtc = start,
                 EndDateUtc = start.AddMonths(6)
+            ,
+                LeaseTenants = [new LeaseTenant { TenantId = 2, Role = LeaseTenantRole.Primary }]
             });
         await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
         database.Db.ChangeTracker.Clear();
@@ -418,9 +431,11 @@ public class LeaseServiceUnitTests
         {
             Id = 50,
             UnitId = 1,
-            TenantId = 1,
+
             StartDateUtc = NowUtc,
             EndDateUtc = NowUtc.AddMonths(6)
+        ,
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         await database.Db.SaveChangesAsync(TestContext.Current.CancellationToken);
         database.Db.ChangeTracker.Clear();
@@ -450,9 +465,11 @@ public class LeaseServiceUnitTests
         {
             Id = 51,
             UnitId = 1,
-            TenantId = 1,
+
             StartDateUtc = NowUtc,
             EndDateUtc = NowUtc.AddMonths(6)
+        ,
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         database.Db.Payments.Add(new Payment
         {
@@ -483,9 +500,11 @@ public class LeaseServiceUnitTests
         {
             Id = 52,
             UnitId = 1,
-            TenantId = 1,
+
             StartDateUtc = NowUtc,
             EndDateUtc = NowUtc.AddMonths(6)
+        ,
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         database.Db.LeaseAgreements.Add(new LeaseAgreement
         {
@@ -540,9 +559,11 @@ public class LeaseServiceUnitTests
         {
             Id = 53,
             UnitId = 1,
-            TenantId = 1,
+
             StartDateUtc = NowUtc,
             EndDateUtc = NowUtc.AddMonths(6)
+        ,
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         database.Db.LeaseAgreements.Add(new LeaseAgreement
         {

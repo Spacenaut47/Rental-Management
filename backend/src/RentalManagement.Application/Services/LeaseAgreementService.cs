@@ -422,10 +422,16 @@ public sealed class LeaseAgreementService : ILeaseAgreementService
         if (startDateUtc >= endDateUtc)
             throw new ArgumentException("Start must be before End.");
 
+        var primaryLeaseTenant = lease.LeaseTenants
+            .OrderBy(lt => lt.Role)
+            .ThenBy(lt => lt.TenantId)
+            .FirstOrDefault()
+            ?? throw new InvalidOperationException("Lease has no assigned tenant.");
+
         return new LeaseAgreement
         {
             LeaseId = lease.Id,
-            TenantId = lease.TenantId,
+            TenantId = primaryLeaseTenant.TenantId,
             PropertyId = lease.Unit!.PropertyId,
             UnitId = lease.UnitId,
             Status = LeaseAgreementStatus.Draft,
@@ -438,8 +444,8 @@ public sealed class LeaseAgreementService : ILeaseAgreementService
             Zip = lease.Unit.Property.Zip,
             Country = lease.Unit.Property.Country,
             UnitNumber = lease.Unit.UnitNumber,
-            TenantName = $"{lease.Tenant!.FirstName} {lease.Tenant.LastName}".Trim(),
-            TenantEmail = lease.Tenant.Email,
+            TenantName = $"{primaryLeaseTenant.Tenant!.FirstName} {primaryLeaseTenant.Tenant.LastName}".Trim(),
+            TenantEmail = primaryLeaseTenant.Tenant.Email,
             StartDateUtc = startDateUtc,
             EndDateUtc = endDateUtc,
             MonthlyRent = monthlyRent,

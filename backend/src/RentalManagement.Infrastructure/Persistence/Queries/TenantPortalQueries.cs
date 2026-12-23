@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using RentalManagement.Application.Common;
 using RentalManagement.Application.Dtos.Common;
+using RentalManagement.Application.Dtos.Leases;
 using RentalManagement.Application.Dtos.TenantPortal;
 using RentalManagement.Application.Persistence;
+using RentalManagement.Domain.Enums;
 
 namespace RentalManagement.Infrastructure.Persistence.Queries;
 
@@ -21,7 +23,7 @@ public sealed class TenantPortalQueries : ITenantPortalQueries
         var now = asOfUtc;
         return await _db.Leases
             .AsNoTracking()
-            .Where(l => l.TenantId == tenantId)
+            .Where(l => l.LeaseTenants.Any(lt => lt.TenantId == tenantId))
             .OrderByDescending(l => l.StartDateUtc)
             .ThenByDescending(l => l.Id)
             .Select(l => new TenantPortalLeaseDto
@@ -35,7 +37,22 @@ public sealed class TenantPortalQueries : ITenantPortalQueries
                 EndDateUtc = l.EndDateUtc,
                 MonthlyRent = l.MonthlyRent,
                 SecurityDeposit = l.SecurityDeposit,
-                IsActive = l.IsActive && l.StartDateUtc <= now && l.EndDateUtc > now
+                IsActive = l.IsActive && l.StartDateUtc <= now && l.EndDateUtc > now,
+                Role = l.LeaseTenants
+                    .Where(lt => lt.TenantId == tenantId)
+                    .Select(lt => lt.Role)
+                    .FirstOrDefault(),
+                Tenants = l.LeaseTenants
+                    .OrderBy(lt => lt.Role)
+                    .ThenBy(lt => lt.TenantId)
+                    .Select(lt => new LeaseTenantDto
+                    {
+                        TenantId = lt.TenantId,
+                        TenantName = lt.Tenant != null ? (lt.Tenant.FirstName + " " + lt.Tenant.LastName).Trim() : null,
+                        TenantEmail = lt.Tenant != null ? lt.Tenant.Email : null,
+                        Role = lt.Role
+                    })
+                    .ToList()
             })
             .ToListAsync(cancellationToken);
     }
@@ -49,7 +66,7 @@ public sealed class TenantPortalQueries : ITenantPortalQueries
 
         var query = _db.Payments
             .AsNoTracking()
-            .Where(p => p.Lease!.TenantId == tenantId);
+            .Where(p => p.Lease!.LeaseTenants.Any(lt => lt.TenantId == tenantId));
 
         var total = await query.CountAsync(cancellationToken);
         var items = await query
@@ -88,7 +105,7 @@ public sealed class TenantPortalQueries : ITenantPortalQueries
         // tracked Lease/Unit entities.
         var leases = await _db.Leases
             .AsNoTracking()
-            .Where(l => l.TenantId == tenantId)
+            .Where(l => l.LeaseTenants.Any(lt => lt.TenantId == tenantId))
             .OrderByDescending(l => l.StartDateUtc)
             .ThenByDescending(l => l.Id)
             .Select(l => new
@@ -103,6 +120,27 @@ public sealed class TenantPortalQueries : ITenantPortalQueries
             .ToListAsync(cancellationToken);
 
         var leaseIds = leases.Select(l => l.Id).ToList();
+        var persistedInvoices = await _db.RentInvoices
+            .AsNoTracking()
+            .Where(ri => leaseIds.Contains(ri.LeaseId) && ri.Status != InvoiceStatus.Void)
+            .OrderBy(ri => ri.DueDate)
+            .ThenBy(ri => ri.Id)
+            .Select(ri => new
+            {
+                ri.Id,
+                ri.LeaseId,
+                ri.Type,
+                ri.Description,
+                ri.BillingPeriodStart,
+                ri.DueDate,
+                ri.Amount,
+                Paid = ri.Allocations.Sum(a => (decimal?)a.Amount) ?? 0m
+            })
+            .ToListAsync(cancellationToken);
+
+        var invoicesByLease = persistedInvoices
+            .GroupBy(ri => ri.LeaseId)
+            .ToDictionary(g => g.Key, g => g.ToList());
         var payments = await _db.Payments
             .AsNoTracking()
             .Where(p => leaseIds.Contains(p.LeaseId))
@@ -131,13 +169,47 @@ public sealed class TenantPortalQueries : ITenantPortalQueries
         var summaries = new List<TenantPortalRentSummaryDto>();
         foreach (var lease in leases)
         {
+            var leasePayments = paymentsByLease.GetValueOrDefault(lease.Id) ?? [];
+            if (invoicesByLease.TryGetValue(lease.Id, out var leaseInvoices) && leaseInvoices.Count > 0)
+            {
+                var totalCharged = leaseInvoices.Sum(i => i.Amount);
+                var totalAllocated = leaseInvoices.Sum(i => i.Paid);
+                var totalPaid = leasePayments.Sum(p => p.Amount);
+                var balanceDue = leaseInvoices.Sum(i => Math.Max(0m, i.Amount - i.Paid));
+
+                summaries.Add(new TenantPortalRentSummaryDto
+                {
+                    LeaseId = lease.Id,
+                    UnitNumber = lease.UnitNumber,
+                    MonthlyRent = lease.MonthlyRent,
+                    AsOfUtc = asOfUtc,
+                    TotalCharged = totalCharged,
+                    TotalPaid = totalPaid,
+                    BalanceDue = balanceDue,
+                    CreditBalance = Math.Max(0m, totalPaid - totalAllocated),
+                    IsComplete = true,
+                    Charges = leaseInvoices.Select(i => new TenantPortalRentChargeDto
+                    {
+                        InvoiceId = i.Id,
+                        Type = i.Type,
+                        Description = i.Description,
+                        PeriodStartUtc = i.BillingPeriodStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                        DueDateUtc = i.DueDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                        Amount = i.Amount,
+                        Paid = i.Paid,
+                        Remaining = Math.Max(0m, i.Amount - i.Paid)
+                    }).ToList()
+                });
+                continue;
+            }
+
             // A lease that was terminated early stops accruing rent at the
             // termination time even though its scheduled end date is later.
             var result = RentAccrualCalculator.Calculate(
                 lease.StartDateUtc,
                 lease.EndDateUtc,
                 lease.MonthlyRent,
-                paymentsByLease.GetValueOrDefault(lease.Id) ?? [],
+                leasePayments,
                 asOfUtc,
                 lease.TerminatedAtUtc);
 

@@ -1,3 +1,6 @@
+using RentalManagement.Application.Dtos.Leases;
+using RentalManagement.Domain.Enums;
+
 namespace RentalManagement.Application.Dtos.TenantPortal;
 
 public class TenantPortalLeaseDto
@@ -12,4 +15,6 @@ public class TenantPortalLeaseDto
     public decimal MonthlyRent { get; set; }
     public decimal SecurityDeposit { get; set; }
     public bool IsActive { get; set; }
+    public LeaseTenantRole Role { get; set; } = LeaseTenantRole.Primary;
+    public IReadOnlyList<LeaseTenantDto> Tenants { get; set; } = [];
 }

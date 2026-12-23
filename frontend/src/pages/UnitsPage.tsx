@@ -47,7 +47,6 @@ const emptyForm: UnitUpdate = {
   bathrooms: 0,
   rent: 0,
   sizeSqFt: 0,
-  isOccupied: false,
 };
 
 const defaultSort = { sortBy: "id", sortDir: "desc" } as const;
@@ -355,7 +354,6 @@ export default function UnitsPage() {
       bathrooms: unit.bathrooms,
       rent: unit.rent,
       sizeSqFt: unit.sizeSqFt,
-      isOccupied: unit.isOccupied,
     });
     setError("");
     setEditing(unit);
@@ -382,7 +380,10 @@ export default function UnitsPage() {
         await createUnit(body).unwrap();
         dispatch(toastAdded("Unit created", "success"));
       } else if (editing) {
-        await updateUnit({ id: editing.id, body }).unwrap();
+        await updateUnit({
+          id: editing.id,
+          body: { ...body, concurrencyStamp: editing.concurrencyStamp },
+        }).unwrap();
         dispatch(toastAdded("Unit saved", "success"));
       }
       closeEditor();

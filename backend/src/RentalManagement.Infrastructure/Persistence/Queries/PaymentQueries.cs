@@ -67,7 +67,7 @@ public sealed class PaymentQueries : IPaymentQueries
         if (f.LeaseId.HasValue)
             activeLeasesQuery = activeLeasesQuery.Where(l => l.Id == f.LeaseId.Value);
         if (f.TenantId.HasValue)
-            activeLeasesQuery = activeLeasesQuery.Where(l => l.TenantId == f.TenantId.Value);
+            activeLeasesQuery = activeLeasesQuery.Where(l => l.LeaseTenants.Any(lt => lt.TenantId == f.TenantId.Value));
 
         var activeLeases = await activeLeasesQuery
             .Select(l => new { l.Id, l.StartDateUtc, l.EndDateUtc, l.MonthlyRent })
@@ -79,6 +79,24 @@ public sealed class PaymentQueries : IPaymentQueries
         if (activeLeases.Count > 0)
         {
             var leaseIds = activeLeases.Select(l => l.Id).ToList();
+            var asOfDate = DateOnly.FromDateTime(asOfUtc);
+
+            var persistedInvoices = await _db.RentInvoices
+                .AsNoTracking()
+                .Where(ri => leaseIds.Contains(ri.LeaseId) && ri.Status != InvoiceStatus.Void)
+                .Select(ri => new
+                {
+                    ri.LeaseId,
+                    ri.Amount,
+                    ri.DueDate,
+                    Paid = ri.Allocations.Sum(a => (decimal?)a.Amount) ?? 0m
+                })
+                .ToListAsync(cancellationToken);
+
+            var invoicesByLease = persistedInvoices
+                .GroupBy(ri => ri.LeaseId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
             var paymentsUpToAsOf = await _db.Payments
                 .AsNoTracking()
                 .Where(p => leaseIds.Contains(p.LeaseId) && p.PaidOnUtc <= asOfUtc)
@@ -98,6 +116,20 @@ public sealed class PaymentQueries : IPaymentQueries
 
             foreach (var lease in activeLeases)
             {
+                if (invoicesByLease.TryGetValue(lease.Id, out var leaseInvoices) && leaseInvoices.Count > 0)
+                {
+                    foreach (var inv in leaseInvoices)
+                    {
+                        var remaining = Math.Max(0m, inv.Amount - inv.Paid);
+                        if (remaining <= 0) continue;
+                        if (inv.DueDate < asOfDate)
+                            overdue += remaining;
+                        else
+                            pending += remaining;
+                    }
+                    continue;
+                }
+
                 var leasePayments = paymentsByLease.GetValueOrDefault(lease.Id) ?? [];
                 var accrual = RentAccrualCalculator.Calculate(
                     lease.StartDateUtc,
@@ -137,7 +169,7 @@ public sealed class PaymentQueries : IPaymentQueries
         if (filter.LeaseId.HasValue)
             query = query.Where(p => p.LeaseId == filter.LeaseId.Value);
         if (filter.TenantId.HasValue)
-            query = query.Where(p => p.Lease != null && p.Lease.TenantId == filter.TenantId.Value);
+            query = query.Where(p => p.Lease != null && p.Lease.LeaseTenants.Any(lt => lt.TenantId == filter.TenantId.Value));
         if (filter.Method.HasValue)
             query = query.Where(p => p.Method == filter.Method.Value);
         if (filter.FromUtc.HasValue)
@@ -160,8 +192,8 @@ public sealed class PaymentQueries : IPaymentQueries
             query = query.Where(p =>
                 (p.Reference != null && p.Reference.Contains(search)) ||
                 (p.Notes != null && p.Notes.Contains(search)) ||
-                (p.Lease != null && p.Lease.Tenant != null &&
-                    (p.Lease.Tenant.FirstName.Contains(search) || p.Lease.Tenant.LastName.Contains(search))) ||
+                (p.Lease != null && p.Lease.LeaseTenants.Any(lt =>
+                    lt.Tenant != null && (lt.Tenant.FirstName.Contains(search) || lt.Tenant.LastName.Contains(search)))) ||
                 (p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.UnitNumber.Contains(search)) ||
                 (p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.Property != null &&
                     p.Lease.Unit.Property.Name.Contains(search)));
@@ -223,12 +255,24 @@ public sealed class PaymentQueries : IPaymentQueries
                 ? p.Lease.Unit.Property.Name
                 : null,
             UnitNumber = p.Lease != null && p.Lease.Unit != null ? p.Lease.Unit.UnitNumber : null,
-            TenantName = p.Lease != null && p.Lease.Tenant != null
-                ? (p.Lease.Tenant.FirstName + " " + p.Lease.Tenant.LastName).Trim()
+            TenantName = p.Lease != null
+                ? p.Lease.LeaseTenants
+                    .OrderBy(lt => lt.Role)
+                    .ThenBy(lt => lt.TenantId)
+                    .Select(lt => lt.Tenant != null ? (lt.Tenant.FirstName + " " + lt.Tenant.LastName).Trim() : null)
+                    .FirstOrDefault()
                 : null,
-            TenantEmail = p.Lease != null && p.Lease.Tenant != null ? p.Lease.Tenant.Email : null,
+            TenantEmail = p.Lease != null
+                ? p.Lease.LeaseTenants
+                    .OrderBy(lt => lt.Role)
+                    .ThenBy(lt => lt.TenantId)
+                    .Select(lt => lt.Tenant != null ? lt.Tenant.Email : null)
+                    .FirstOrDefault()
+                : null,
             PaidOnUtc = p.PaidOnUtc,
             Amount = p.Amount,
+            AllocatedAmount = p.Allocations.Sum(a => (decimal?)a.Amount) ?? 0m,
+            UnallocatedAmount = Math.Max(0m, p.Amount - (p.Allocations.Sum(a => (decimal?)a.Amount) ?? 0m)),
             Method = p.Method,
             Reference = p.Reference,
             Notes = p.Notes

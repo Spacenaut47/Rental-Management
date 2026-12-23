@@ -13,4 +13,5 @@ public class Payment
     public string? Notes { get; set; }
 
     public Lease? Lease { get; set; }
+    public ICollection<PaymentAllocation> Allocations { get; set; } = new List<PaymentAllocation>();
 }
