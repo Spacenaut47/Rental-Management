@@ -195,4 +195,152 @@ describe("PaymentsPage", () => {
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("button", { name: "Edit payment 1" })).toBeInTheDocument();
   });
+
+  it("switches to Invoices & Charges tab, issues a charge, and voids an open invoice", async () => {
+    const invoice = {
+      id: 101,
+      leaseId: 1,
+      type: 1,
+      billingPeriodStart: "2026-06-01",
+      billingPeriodEnd: "2026-06-30",
+      dueDate: "2026-06-05",
+      amount: 1500,
+      allocatedAmount: 0,
+      remainingAmount: 1500,
+      status: 1,
+      description: "June Rent",
+      createdAtUtc: "2026-06-01T00:00:00Z",
+      voidedAtUtc: null,
+      concurrencyStamp: "stamp-1",
+    };
+
+    const api = stubApi({
+      "/api/payments/summary": { totalAmount: 1500, count: 1 },
+      "/api/payments": paged([payment]),
+      "/api/leases": paged([lease]),
+      "/api/invoices/lease/1/balance": {
+        leaseId: 1,
+        totalCharged: 1500,
+        totalPaid: 0,
+        outstandingBalance: 1500,
+      },
+      "/api/invoices": paged([invoice]),
+      "POST /api/invoices/101/void": { ...invoice, status: 4 },
+      "POST /api/invoices": { ...invoice, id: 102, amount: 75, description: "Late Fee" },
+    });
+
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+
+    await user.click(await screen.findByRole("tab", { name: "Invoices & Charges" }));
+    expect(await screen.findByText("June Rent")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Issue Charge" }));
+    const dialog = await screen.findByRole("dialog");
+    const amountInput = within(dialog).getByLabelText("Amount (USD)");
+    await user.clear(amountInput);
+    await user.type(amountInput, "75");
+    await user.click(within(dialog).getByRole("button", { name: "Create Charge" }));
+
+    expect(
+      api.mock.calls.some(
+        ([input]) =>
+          (input as Request).method === "POST" && (input as Request).url.includes("/api/invoices"),
+      ),
+    ).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Void" }));
+    expect(
+      api.mock.calls.some(
+        ([input]) =>
+          (input as Request).method === "POST" &&
+          (input as Request).url.includes("/api/invoices/101/void"),
+      ),
+    ).toBe(true);
+  });
+
+  it("clears selected invoice when payment lease changes in portfolio mode", async () => {
+    const lease2 = { ...lease, id: 2, unitId: 2 };
+    const inv1 = {
+      id: 101,
+      leaseId: 1,
+      type: 1,
+      billingPeriodStart: "2026-06-01",
+      billingPeriodEnd: "2026-06-30",
+      dueDate: "2026-06-05",
+      amount: 1500,
+      allocatedAmount: 0,
+      remainingAmount: 1500,
+      balanceDue: 1500,
+      status: 1,
+      description: "Lease 1 Rent",
+      createdAtUtc: "2026-06-01T00:00:00Z",
+      voidedAtUtc: null,
+      concurrencyStamp: "s1",
+    };
+
+    stubApi({
+      "/api/payments/summary": { totalAmount: 0, count: 0 },
+      "/api/payments": paged([]),
+      "/api/leases": paged([lease, lease2]),
+      "/api/invoices": paged([inv1]),
+    });
+
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+    await user.click(await screen.findByRole("button", { name: "Add payment" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Record payment" });
+    const invoiceSelect = within(dialog).getByLabelText("Apply to invoice (optional)");
+    await user.selectOptions(invoiceSelect, "101");
+    expect(invoiceSelect).toHaveValue("101");
+
+    await user.selectOptions(within(dialog).getByLabelText("Lease"), "2");
+    expect(within(dialog).getByLabelText("Apply to invoice (optional)")).toHaveValue("0");
+  });
+
+  it("loads open-only invoices with selector pagination when more than 50 exist", async () => {
+    const inv1 = {
+      id: 201,
+      leaseId: 1,
+      type: 1,
+      billingPeriodStart: "2026-06-01",
+      billingPeriodEnd: "2026-06-30",
+      dueDate: "2026-06-05",
+      amount: 1500,
+      allocatedAmount: 0,
+      remainingAmount: 1500,
+      balanceDue: 1500,
+      status: 1,
+      description: "Invoice 201",
+      createdAtUtc: "2026-06-01T00:00:00Z",
+      voidedAtUtc: null,
+      concurrencyStamp: "s1",
+    };
+
+    const api = stubApi({
+      "/api/payments/summary": { totalAmount: 0, count: 0 },
+      "/api/payments": paged([]),
+      "/api/leases": paged([lease]),
+      "/api/invoices": { items: [inv1], page: 1, pageSize: 50, total: 60 },
+    });
+
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+    await user.click(await screen.findByRole("button", { name: "Add payment" }));
+    const dialog = await screen.findByRole("dialog", { name: "Record payment" });
+
+    expect(
+      await within(dialog).findByRole("button", { name: "Next invoices" }),
+    ).toBeInTheDocument();
+    expect(api.mock.calls.some(([input]) => (input as Request).url.includes("openOnly=true"))).toBe(
+      true,
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: "Next invoices" }));
+    expect(
+      api.mock.calls.some(
+        ([input]) =>
+          (input as Request).url.includes("openOnly=true") &&
+          (input as Request).url.includes("page=2"),
+      ),
+    ).toBe(true);
+  });
 });

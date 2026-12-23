@@ -14,12 +14,16 @@ export interface Payment {
   tenantEmail?: string | null;
   paidOnUtc: string;
   amount: number;
+  allocatedAmount?: number;
+  unallocatedAmount?: number;
   method: number; // enum
   reference?: string | null;
   notes?: string | null;
 }
 export interface PaymentCreate {
   leaseId: number;
+  invoiceId?: number;
+  idempotencyKey?: string;
   amount: number;
   paidOnUtc?: string;
   method: number;
@@ -86,12 +90,19 @@ export const paymentsApi = baseApi.injectEndpoints({
       providesTags: (_r, _e, leaseId) => [{ type: "Payment", id: `TOTAL-${leaseId}` }],
     }),
     createPayment: b.mutation<Payment, PaymentCreate>({
-      query: (body) => ({ url: "/payments", method: "POST", body }),
+      query: ({ idempotencyKey, ...body }) => ({
+        url: "/payments",
+        method: "POST",
+        body,
+        headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+      }),
       invalidatesTags: (_r, _e, body) => [
         { type: "Payment", id: "LIST" },
         { type: "Payment", id: "SUMMARY" },
         { type: "Payment", id: `LEASE-${body.leaseId}` },
         { type: "Payment", id: `TOTAL-${body.leaseId}` },
+        { type: "Invoice", id: "LIST" },
+        { type: "Invoice", id: `BAL-${body.leaseId}` },
         "Dashboard",
         { type: "Audit", id: "LIST" },
       ],
@@ -104,6 +115,8 @@ export const paymentsApi = baseApi.injectEndpoints({
         { type: "Payment", id: "SUMMARY" },
         { type: "Payment", id: `LEASE-${leaseId}` },
         { type: "Payment", id: `TOTAL-${leaseId}` },
+        { type: "Invoice", id: "LIST" },
+        { type: "Invoice", id: `BAL-${leaseId}` },
         "Dashboard",
         { type: "Audit", id: "LIST" },
       ],
@@ -116,6 +129,8 @@ export const paymentsApi = baseApi.injectEndpoints({
         { type: "Payment", id: "SUMMARY" },
         { type: "Payment", id: `LEASE-${leaseId}` },
         { type: "Payment", id: `TOTAL-${leaseId}` },
+        { type: "Invoice", id: "LIST" },
+        { type: "Invoice", id: `BAL-${leaseId}` },
         "Dashboard",
         { type: "Audit", id: "LIST" },
       ],

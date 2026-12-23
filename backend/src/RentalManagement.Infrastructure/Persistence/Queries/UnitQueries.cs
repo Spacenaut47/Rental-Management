@@ -69,6 +69,7 @@ public sealed class UnitQueries : IUnitQueries
                 Bathrooms = u.Bathrooms,
                 Rent = u.Rent,
                 SizeSqFt = u.SizeSqFt,
+                ConcurrencyStamp = u.ConcurrencyStamp,
                 IsOccupied = u.Leases.Any(l =>
                     l.IsActive &&
                     l.StartDateUtc <= now &&
@@ -103,6 +104,7 @@ public sealed class UnitQueries : IUnitQueries
                 Bathrooms = u.Bathrooms,
                 Rent = u.Rent,
                 SizeSqFt = u.SizeSqFt,
+                ConcurrencyStamp = u.ConcurrencyStamp,
                 IsOccupied = u.Leases.Any(l =>
                     l.IsActive &&
                     l.StartDateUtc <= now &&

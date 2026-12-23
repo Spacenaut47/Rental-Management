@@ -9,7 +9,7 @@ public class Unit
     public int Bathrooms { get; set; }
     public decimal Rent { get; set; }
     public int SizeSqFt { get; set; }
-    public bool IsOccupied { get; set; }
+    public Guid ConcurrencyStamp { get; set; } = Guid.NewGuid();
 
     public Property? Property { get; set; }
     public ICollection<Lease> Leases { get; set; } = new List<Lease>();

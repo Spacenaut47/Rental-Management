@@ -371,7 +371,7 @@ public sealed class ExportService : IExportService
         var source = _db.Leases.AsNoTracking();
 
         if (query.UnitId.HasValue) source = source.Where(l => l.UnitId == query.UnitId.Value);
-        if (query.TenantId.HasValue) source = source.Where(l => l.TenantId == query.TenantId.Value);
+        if (query.TenantId.HasValue) source = source.Where(l => l.LeaseTenants.Any(lt => lt.TenantId == query.TenantId.Value));
 
         if (query.Active.HasValue)
         {
@@ -384,9 +384,10 @@ public sealed class ExportService : IExportService
         {
             var search = paging.Search;
             source = source.Where(l =>
-                l.Tenant!.FirstName.Contains(search) ||
-                l.Tenant!.LastName.Contains(search) ||
-                l.Tenant!.Email.Contains(search) ||
+                l.LeaseTenants.Any(lt =>
+                    lt.Tenant!.FirstName.Contains(search) ||
+                    lt.Tenant!.LastName.Contains(search) ||
+                    lt.Tenant!.Email.Contains(search)) ||
                 l.Unit!.UnitNumber.Contains(search));
         }
 
@@ -415,7 +416,11 @@ public sealed class ExportService : IExportService
         {
             Id = l.Id,
             UnitId = l.UnitId,
-            TenantId = l.TenantId,
+            TenantId = l.LeaseTenants
+                .OrderBy(lt => lt.Role)
+                .ThenBy(lt => lt.TenantId)
+                .Select(lt => lt.TenantId)
+                .FirstOrDefault(),
             StartDateUtc = l.StartDateUtc,
             EndDateUtc = l.EndDateUtc,
             MonthlyRent = l.MonthlyRent,
@@ -437,7 +442,7 @@ public sealed class ExportService : IExportService
         if (query.LeaseId.HasValue)
             source = source.Where(p => p.LeaseId == query.LeaseId.Value);
         if (query.TenantId.HasValue)
-            source = source.Where(p => p.Lease != null && p.Lease.TenantId == query.TenantId.Value);
+            source = source.Where(p => p.Lease != null && p.Lease.LeaseTenants.Any(lt => lt.TenantId == query.TenantId.Value));
         if (query.Method.HasValue)
             source = source.Where(p => p.Method == query.Method.Value);
         if (query.FromUtc.HasValue)
@@ -451,8 +456,8 @@ public sealed class ExportService : IExportService
             source = source.Where(p =>
                 (p.Reference != null && p.Reference.Contains(search)) ||
                 (p.Notes != null && p.Notes.Contains(search)) ||
-                (p.Lease != null && p.Lease.Tenant != null &&
-                    (p.Lease.Tenant.FirstName.Contains(search) || p.Lease.Tenant.LastName.Contains(search))) ||
+                (p.Lease != null && p.Lease.LeaseTenants.Any(lt =>
+                    lt.Tenant != null && (lt.Tenant.FirstName.Contains(search) || lt.Tenant.LastName.Contains(search)))) ||
                 (p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.UnitNumber.Contains(search)) ||
                 (p.Lease != null && p.Lease.Unit != null && p.Lease.Unit.Property != null &&
                     p.Lease.Unit.Property.Name.Contains(search)));

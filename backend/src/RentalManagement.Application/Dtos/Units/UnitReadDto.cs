@@ -14,4 +14,5 @@ public class UnitReadDto
     public decimal Rent { get; set; }
     public int SizeSqFt { get; set; }
     public bool IsOccupied { get; set; }
+    public Guid ConcurrencyStamp { get; set; }
 }

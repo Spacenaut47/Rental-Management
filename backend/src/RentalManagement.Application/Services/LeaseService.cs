@@ -4,6 +4,7 @@ using RentalManagement.Application.Dtos.Common;
 using RentalManagement.Application.Dtos.Leases;
 using RentalManagement.Application.Persistence;
 using RentalManagement.Domain.Entities;
+using RentalManagement.Domain.Enums;
 
 namespace RentalManagement.Application.Services;
 
@@ -62,14 +63,23 @@ public sealed class LeaseService : ILeaseService
             if (!await _units.ExistsAsync(dto.UnitId, ct))
                 throw new ArgumentException("Unit does not exist.");
 
-            if (!await _tenants.ExistsAsync(dto.TenantId, ct))
-                throw new ArgumentException("Tenant does not exist.");
+            var assignments = await ResolveTenantAssignmentsAsync(dto.TenantId, dto.Tenants, ct);
 
             if (await _store.HasOverlapAsync(dto.UnitId, dto.StartDateUtc, dto.EndDateUtc, null, ct))
                 throw new InvalidOperationException("Unit already has an active overlapping lease.");
 
             var entity = _mapper.Map<Lease>(dto);
             entity.IsActive = true;
+            entity.ConcurrencyStamp = Guid.NewGuid();
+            foreach (var assignment in assignments)
+            {
+                entity.LeaseTenants.Add(new LeaseTenant
+                {
+                    TenantId = assignment.TenantId,
+                    Role = assignment.Role
+                });
+            }
+
             _store.Add(entity);
             await _uow.SaveChangesAsync(ct);
 
@@ -78,11 +88,11 @@ public sealed class LeaseService : ILeaseService
                 "Created",
                 nameof(Lease),
                 entity.Id,
-                $"Lease for Unit {entity.UnitId} to Tenant {entity.TenantId}",
+                $"Lease for Unit {entity.UnitId} to Tenant {assignments[0].TenantId}",
                 ct);
             await _uow.SaveChangesAsync(ct);
 
-            return ToReadDto(entity);
+            return (await _queries.GetByIdAsync(entity.Id, ct))!;
         }, cancellationToken);
     }
 
@@ -99,14 +109,22 @@ public sealed class LeaseService : ILeaseService
             if (dto.StartDateUtc >= dto.EndDateUtc)
                 throw new ArgumentException("Start date must be before end date.");
 
-            if ((dto.UnitId != existing.UnitId || dto.TenantId != existing.TenantId) &&
+            var assignments = await ResolveTenantAssignmentsAsync(dto.TenantId, dto.Tenants, ct);
+            var primaryTenantId = assignments[0].TenantId;
+            var existingPrimaryTenantId = existing.LeaseTenants
+                .OrderBy(lt => lt.Role)
+                .ThenBy(lt => lt.TenantId)
+                .Select(lt => lt.TenantId)
+                .FirstOrDefault();
+
+            if ((dto.UnitId != existing.UnitId || primaryTenantId != existingPrimaryTenantId) &&
                 await _store.HasPaymentsAsync(id, ct))
             {
                 throw new InvalidOperationException(
                     "Cannot change the unit or tenant on a lease with payment history.");
             }
 
-            if ((dto.UnitId != existing.UnitId || dto.TenantId != existing.TenantId) &&
+            if ((dto.UnitId != existing.UnitId || primaryTenantId != existingPrimaryTenantId) &&
                 await _store.HasAgreementsAsync(id, ct))
             {
                 throw new InvalidOperationException(
@@ -116,19 +134,31 @@ public sealed class LeaseService : ILeaseService
             if (!await _units.ExistsAsync(dto.UnitId, ct))
                 throw new ArgumentException("Unit does not exist.");
 
-            if (!await _tenants.ExistsAsync(dto.TenantId, ct))
-                throw new ArgumentException("Tenant does not exist.");
-
             if (dto.IsActive &&
                 await _store.HasOverlapAsync(dto.UnitId, dto.StartDateUtc, dto.EndDateUtc, id, ct))
             {
                 throw new InvalidOperationException("Unit already has an active overlapping lease.");
             }
 
+            if (dto.ConcurrencyStamp.HasValue)
+                _uow.SetOriginalConcurrencyStamp(existing, dto.ConcurrencyStamp.Value);
+
             var wasActive = existing.IsActive;
             _mapper.Map(dto, existing);
             existing.IsActive = dto.IsActive;
             existing.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
+            existing.ConcurrencyStamp = Guid.NewGuid();
+
+            existing.LeaseTenants.Clear();
+            foreach (var assignment in assignments)
+            {
+                existing.LeaseTenants.Add(new LeaseTenant
+                {
+                    LeaseId = existing.Id,
+                    TenantId = assignment.TenantId,
+                    Role = assignment.Role
+                });
+            }
 
             if (dto.IsActive)
             {
@@ -150,7 +180,7 @@ public sealed class LeaseService : ILeaseService
                 ct);
             await _uow.SaveChangesAsync(ct);
 
-            return ToReadDto(existing);
+            return await _queries.GetByIdAsync(existing.Id, ct);
         }, cancellationToken);
 
     public Task<LeaseReadDto?> ToggleActiveAsync(
@@ -187,6 +217,7 @@ public sealed class LeaseService : ILeaseService
             }
 
             existing.UpdatedAtUtc = now;
+            existing.ConcurrencyStamp = Guid.NewGuid();
 
             await _audit.AddAsync(
                 actor,
@@ -197,7 +228,7 @@ public sealed class LeaseService : ILeaseService
                 ct);
             await _uow.SaveChangesAsync(ct);
 
-            return ToReadDto(existing);
+            return await _queries.GetByIdAsync(existing.Id, ct);
         }, cancellationToken);
 
     public Task<bool> DeleteAsync(
@@ -228,12 +259,41 @@ public sealed class LeaseService : ILeaseService
             return true;
         }, cancellationToken);
 
-    private LeaseReadDto ToReadDto(Lease lease)
+    private async Task<List<LeaseTenantInputDto>> ResolveTenantAssignmentsAsync(
+        int tenantId,
+        List<LeaseTenantInputDto>? tenants,
+        CancellationToken ct)
     {
-        var dto = _mapper.Map<LeaseReadDto>(lease);
-        var now = _timeProvider.GetUtcNow().UtcDateTime;
-        dto.IsActive = lease.IsActive && lease.StartDateUtc <= now && now < lease.EndDateUtc;
-        dto.StoredIsActive = lease.IsActive;
-        return dto;
+        if (tenants is not null && tenants.Any(t => t is null))
+            throw new ArgumentException("Tenant entries cannot be null.");
+
+        var list = tenants is { Count: > 0 }
+            ? tenants.Select(t => new LeaseTenantInputDto { TenantId = t.TenantId, Role = t.Role }).ToList()
+            : tenantId > 0
+                ? [new LeaseTenantInputDto { TenantId = tenantId, Role = LeaseTenantRole.Primary }]
+                : [];
+
+        if (list.Count == 0)
+            throw new ArgumentException("At least one tenant is required.");
+
+        if (list.Any(t => !Enum.IsDefined(t.Role)))
+            throw new ArgumentException("Invalid tenant role.");
+
+        if (list.Select(t => t.TenantId).Distinct().Count() != list.Count)
+            throw new ArgumentException("Duplicate tenants are not allowed on a lease.");
+
+        if (list.Count(t => t.Role == LeaseTenantRole.Primary) > 1)
+            throw new ArgumentException("Only one primary tenant is allowed per lease.");
+
+        if (!list.Any(t => t.Role == LeaseTenantRole.Primary))
+            list[0].Role = LeaseTenantRole.Primary;
+
+        foreach (var item in list)
+        {
+            if (!await _tenants.ExistsAsync(item.TenantId, ct))
+                throw new ArgumentException("Tenant does not exist.");
+        }
+
+        return list.OrderBy(t => t.Role).ThenBy(t => t.TenantId).ToList();
     }
 }

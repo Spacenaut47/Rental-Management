@@ -86,4 +86,7 @@ public sealed class UnitOfWork : IUnitOfWork
         await transaction.CommitAsync(cancellationToken);
         return result;
     }
+
+    public void SetOriginalConcurrencyStamp<TEntity>(TEntity entity, Guid stamp) where TEntity : class
+        => _db.Entry(entity).Property("ConcurrencyStamp").OriginalValue = stamp;
 }

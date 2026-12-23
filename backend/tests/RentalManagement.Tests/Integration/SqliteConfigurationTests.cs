@@ -47,7 +47,8 @@ public sealed class SqliteConfigurationTests(ApiIntegrationFactory factory)
 
         Assert.Contains("IX_Payments_PaidOnUtc_Amount", names);
         Assert.Contains("IX_Payments_LeaseId_PaidOnUtc", names);
-        Assert.Contains("IX_Leases_TenantId_StartDateUtc", names);
+        Assert.Contains("IX_LeaseTenants_TenantId_LeaseId", names);
+        Assert.Contains("IX_Leases_UnitId_IsActive_StartDateUtc_EndDateUtc", names);
         Assert.Contains("IX_MaintenanceRequests_TenantId_CreatedAtUtc", names);
         Assert.Contains("IX_MaintenanceRequests_PropertyId_CreatedAtUtc", names);
         Assert.Contains("IX_AuditLogs_AtUtc", names);

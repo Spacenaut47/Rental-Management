@@ -36,6 +36,7 @@ import { formatUtcDate } from "../lib/dates";
 import { getErrorMessage } from "../lib/errors";
 import {
   agreementStatusLabel,
+  leaseTenantRoleLabel,
   maintenancePriorityLabel,
   maintenanceStatusLabel,
   paymentMethodLabel,
@@ -644,9 +645,14 @@ export default function TenantPortalPage() {
                 <h3 className="font-semibold">
                   {lease.propertyName} &middot; Unit {lease.unitNumber}
                 </h3>
-                <Badge variant={lease.isActive ? "success" : "secondary"}>
-                  {lease.isActive ? "Active" : "Not active"}
-                </Badge>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {lease.role ? (
+                    <Badge variant="outline">{leaseTenantRoleLabel(lease.role)}</Badge>
+                  ) : null}
+                  <Badge variant={lease.isActive ? "success" : "secondary"}>
+                    {lease.isActive ? "Active" : "Not active"}
+                  </Badge>
+                </div>
               </div>
               <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
                 <div>
@@ -664,6 +670,18 @@ export default function TenantPortalPage() {
                   <dt className="text-muted">Security deposit</dt>
                   <dd>{formatCurrency(lease.securityDeposit)}</dd>
                 </div>
+                {(lease.tenants?.length ?? 0) > 1 ? (
+                  <div className="sm:col-span-2">
+                    <dt className="text-muted">Co-tenants</dt>
+                    <dd className="mt-1 flex flex-wrap gap-1.5">
+                      {lease.tenants!.map((t) => (
+                        <Badge key={t.tenantId} variant="secondary">
+                          {t.tenantName ?? `Tenant #${t.tenantId}`} ({leaseTenantRoleLabel(t.role)})
+                        </Badge>
+                      ))}
+                    </dd>
+                  </div>
+                ) : null}
               </dl>
             </article>
           ))}

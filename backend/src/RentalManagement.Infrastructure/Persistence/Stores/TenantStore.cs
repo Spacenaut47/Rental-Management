@@ -28,7 +28,7 @@ public sealed class TenantStore : ITenantStore
         => _db.Tenants.AnyAsync(t => t.NormalizedEmail == normalizedEmail, cancellationToken);
 
     public Task<bool> HasLeasesAsync(int tenantId, CancellationToken cancellationToken = default)
-        => _db.Leases.AnyAsync(l => l.TenantId == tenantId, cancellationToken);
+        => _db.LeaseTenants.AnyAsync(lt => lt.TenantId == tenantId, cancellationToken);
 
     public Task<bool> HasMaintenanceRequestsAsync(
         int tenantId,

@@ -33,7 +33,7 @@ public class PaymentServiceUnitTests
         };
 
         var created = await service.CreateAsync(
-            dto, Actor, TestContext.Current.CancellationToken);
+            dto, Actor, cancellationToken: TestContext.Current.CancellationToken);
 
         created.Should().NotBeNull();
         created.Id.Should().BePositive();
@@ -78,7 +78,7 @@ public class PaymentServiceUnitTests
         var dto = new PaymentCreateDto { LeaseId = 2, Amount = 100m, PaidOnUtc = paidOn };
 
         var created = await service.CreateAsync(
-            dto, Actor, TestContext.Current.CancellationToken);
+            dto, Actor, cancellationToken: TestContext.Current.CancellationToken);
 
         created.Id.Should().BePositive();
         created.PaidOnUtc.Should().Be(paidOn);
@@ -153,10 +153,10 @@ public class PaymentServiceUnitTests
         {
             Id = 9,
             UnitId = 1,
-            TenantId = 1,
             IsActive = true,
             StartDateUtc = NowUtc.AddDays(-1),
-            EndDateUtc = NowUtc.AddDays(30)
+            EndDateUtc = NowUtc.AddDays(30),
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         database.Db.Payments.AddRange(
             new Payment { Id = 1, LeaseId = 5, Amount = 100m, PaidOnUtc = NowUtc },
@@ -242,6 +242,8 @@ public class PaymentServiceUnitTests
             new PaymentStore(db),
             new PaymentQueries(db),
             new LeaseStore(db),
+            new RentInvoiceStore(db),
+            new IdempotencyStore(db),
             new UnitOfWork(db),
             audit ?? new AuditLogWriter(db),
             TestMapper.Create(),
@@ -281,10 +283,10 @@ public class PaymentServiceUnitTests
         {
             Id = leaseId,
             UnitId = 1,
-            TenantId = 1,
             IsActive = isActive,
             StartDateUtc = NowUtc.AddMonths(-1),
-            EndDateUtc = NowUtc.AddMonths(11)
+            EndDateUtc = NowUtc.AddMonths(11),
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         db.ChangeTracker.Clear();

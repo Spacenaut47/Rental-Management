@@ -30,7 +30,21 @@ import RoleGate from "../features/auth/RoleGate";
 import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
 import { runBulkDelete } from "../lib/bulk";
-import { paymentMethodLabel, paymentMethodLabels } from "../lib/labels";
+import {
+  useListInvoicesQuery,
+  useCreateInvoiceMutation,
+  useVoidInvoiceMutation,
+  type RentInvoice,
+} from "../services/endpoints/invoicesApi";
+import { Badge } from "../components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import {
+  chargeTypeLabel,
+  chargeTypeLabels,
+  invoiceStatusLabel,
+  paymentMethodLabel,
+  paymentMethodLabels,
+} from "../lib/labels";
 import { useDismissedIds } from "../hooks/useDismissedIds";
 import useDownloadCsv from "../hooks/useDownloadCsv";
 import { useEditParam } from "../hooks/useEditParam";
@@ -48,6 +62,15 @@ function todayInputValue() {
 
 const defaultSort = { sortBy: "paidOnUtc", sortDir: "desc" } as const;
 const pageSize = 20;
+
+function newIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint32Array(2);
+  crypto.getRandomValues(bytes);
+  return `pay-${Date.now()}-${bytes[0].toString(36)}-${bytes[1].toString(36)}`;
+}
 
 type PaymentFilters = {
   leaseId?: number;
@@ -181,8 +204,22 @@ export default function PaymentsPage() {
   const [receiptPayment, setReceiptPayment] = useState<Payment | null>(null);
   const [form, setForm] = useState<PaymentUpdate>(emptyForm);
   const [formLeaseId, setFormLeaseId] = useState<number>(0);
+  const [formInvoiceId, setFormInvoiceId] = useState<number>(0);
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(newIdempotencyKey);
   const [paidOn, setPaidOn] = useState(todayInputValue);
   const [error, setError] = useState("");
+  const [activeTab, setActiveTab] = useState<"payments" | "invoices">("payments");
+  const [issuingInvoice, setIssuingInvoice] = useState(false);
+  const [invoiceForm, setInvoiceForm] = useState(() => ({
+    leaseId: 0,
+    type: 1,
+    billingPeriodStart: todayInputValue().slice(0, 8) + "01",
+    billingPeriodEnd: todayInputValue(),
+    dueDate: todayInputValue(),
+    amount: 1200,
+    description: "",
+  }));
+  const [invoiceError, setInvoiceError] = useState("");
 
   const { data: leasesData } = useListLeasesQuery({ pageSize: 200 });
   const { data: propertiesData } = useListPropertiesQuery({ pageSize: 200 });
@@ -230,6 +267,39 @@ export default function PaymentsPage() {
 
   const payments = (data?.items ?? []).filter((payment) => !isDismissed(payment.id));
 
+  const [invoicePage, setInvoicePage] = useState(1);
+  const [formInvoicePage, setFormInvoicePage] = useState(1);
+  const {
+    data: invoicesData,
+    isLoading: invoicesLoading,
+    isError: invoicesError,
+    refetch: refetchInvoices,
+  } = useListInvoicesQuery({
+    leaseId: selectedLeaseId || undefined,
+    propertyId: filters.propertyId,
+    tenantId: filters.tenantId,
+    page: invoicePage,
+    pageSize,
+  });
+  const effectiveFormLeaseId = selectedLeaseId || formLeaseId || leases[0]?.id || 0;
+  const { data: formInvoicesData } = useListInvoicesQuery(
+    {
+      leaseId: effectiveFormLeaseId,
+      openOnly: true,
+      page: formInvoicePage,
+      pageSize: 50,
+      sortBy: "dueDate",
+      sortDir: "asc",
+    },
+    { skip: editing !== "new" || effectiveFormLeaseId <= 0 },
+  );
+  const [createInvoice, { isLoading: creatingInvoice }] = useCreateInvoiceMutation();
+  const [voidInvoice] = useVoidInvoiceMutation();
+  const invoices = invoicesData?.items ?? [];
+  const eligibleFormInvoices = (formInvoicesData?.items ?? []).filter(
+    (inv) => inv.leaseId === effectiveFormLeaseId && inv.status !== 3 && inv.status !== 4,
+  );
+
   const clearAll = () => {
     clearFilters({ filters: defaultFilters });
   };
@@ -237,6 +307,9 @@ export default function PaymentsPage() {
   const openCreate = () => {
     setForm(emptyForm);
     setFormLeaseId(selectedLeaseId || leases[0]?.id || 0);
+    setFormInvoiceId(0);
+    setFormInvoicePage(1);
+    setIdempotencyKey(newIdempotencyKey());
     setPaidOn(todayInputValue());
     setError("");
     setEditing("new");
@@ -290,8 +363,12 @@ export default function PaymentsPage() {
       if (editing === "new") {
         const paidOnUtc =
           paidOn && paidOn !== todayInputValue() ? `${paidOn}T00:00:00Z` : undefined;
+        const eligibleIds = new Set(eligibleFormInvoices.map((inv) => inv.id));
         await createPayment({
           leaseId: targetLeaseId,
+          invoiceId:
+            formInvoiceId > 0 && eligibleIds.has(formInvoiceId) ? formInvoiceId : undefined,
+          idempotencyKey,
           ...form,
           paidOnUtc,
         }).unwrap();
@@ -683,42 +760,185 @@ export default function PaymentsPage() {
         </span>
       </section>
 
-      <DataTable
-        title="Payments List"
-        tableLabel="Payments"
-        columns={columns}
-        data={payments}
-        sort={{ sortBy, sortDir }}
-        onSortChange={(next) => applyFilters(next)}
-        selection={
-          canDelete
-            ? {
-                selected,
-                onToggle: toggle,
-                getRowLabel: (payment) => `Select payment ${payment.id}`,
-              }
-            : undefined
-        }
-        isLoading={isLoading}
-        isError={isError}
-        errorMessage="Failed to load payments."
-        onRetry={() => void refetch()}
-        emptyTitle="No payments found"
-        emptyDescription={
-          search
-            ? "Try a different search term or clear the filters."
-            : "Record a payment for this lease to get started."
-        }
-        emptyActionLabel={canManage && leases.length > 0 ? "Record your first payment" : undefined}
-        onEmptyAction={canManage && leases.length > 0 ? openCreate : undefined}
-      />
+      <Tabs
+        value={activeTab}
+        onValueChange={(next) => setActiveTab(next === "invoices" ? "invoices" : "payments")}
+      >
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <TabsList>
+            <TabsTrigger value="payments">Payments</TabsTrigger>
+            <TabsTrigger value="invoices">Invoices &amp; Charges</TabsTrigger>
+          </TabsList>
+          {activeTab === "invoices" && canManage && leases.length > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setInvoiceForm((prev) => ({
+                  ...prev,
+                  leaseId: selectedLeaseId || leases[0]?.id || 0,
+                }));
+                setInvoiceError("");
+                setIssuingInvoice(true);
+              }}
+            >
+              Issue Charge
+            </Button>
+          ) : null}
+        </div>
 
-      <PaginationControls
-        page={page}
-        pageSize={pageSize}
-        total={data?.total ?? 0}
-        onPageChange={setPage}
-      />
+        <TabsContent value="payments">
+          <DataTable
+            title="Payments List"
+            tableLabel="Payments"
+            columns={columns}
+            data={payments}
+            sort={{ sortBy, sortDir }}
+            onSortChange={(next) => applyFilters(next)}
+            selection={
+              canDelete
+                ? {
+                    selected,
+                    onToggle: toggle,
+                    getRowLabel: (payment) => `Select payment ${payment.id}`,
+                  }
+                : undefined
+            }
+            isLoading={isLoading}
+            isError={isError}
+            errorMessage="Failed to load payments."
+            onRetry={() => void refetch()}
+            emptyTitle="No payments found"
+            emptyDescription={
+              search
+                ? "Try a different search term or clear the filters."
+                : "Record a payment for this lease to get started."
+            }
+            emptyActionLabel={
+              canManage && leases.length > 0 ? "Record your first payment" : undefined
+            }
+            onEmptyAction={canManage && leases.length > 0 ? openCreate : undefined}
+          />
+
+          <PaginationControls
+            page={page}
+            pageSize={pageSize}
+            total={data?.total ?? 0}
+            onPageChange={setPage}
+          />
+        </TabsContent>
+
+        <TabsContent value="invoices">
+          <DataTable<RentInvoice>
+            title="Invoices & Charges"
+            tableLabel="Invoices"
+            columns={[
+              {
+                id: "code",
+                header: "Invoice",
+                cell: (inv) => (
+                  <div>
+                    <p className="font-medium text-ink">
+                      {inv.code ?? `INV-${inv.id}`} · {chargeTypeLabel(inv.type)}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {inv.description ?? `Lease #${inv.leaseId}`}
+                    </p>
+                  </div>
+                ),
+              },
+              {
+                id: "dueDate",
+                header: "Due date",
+                cell: (inv) => inv.dueDate,
+              },
+              {
+                id: "amount",
+                header: "Amount",
+                align: "right",
+                cell: (inv) => formatCurrency(inv.amount),
+              },
+              {
+                id: "balanceDue",
+                header: "Balance due",
+                align: "right",
+                cell: (inv) => formatCurrency(inv.balanceDue),
+              },
+              {
+                id: "status",
+                header: "Status",
+                cell: (inv) => (
+                  <div className="flex flex-wrap gap-1">
+                    <Badge
+                      variant={
+                        inv.status === 3
+                          ? "success"
+                          : inv.status === 4
+                            ? "secondary"
+                            : inv.isOverdue
+                              ? "destructive"
+                              : "warning"
+                      }
+                    >
+                      {invoiceStatusLabel(inv.status)}
+                    </Badge>
+                  </div>
+                ),
+              },
+              ...(canManage
+                ? [
+                    {
+                      id: "actions",
+                      header: "Actions",
+                      align: "right" as const,
+                      cell: (inv: RentInvoice) =>
+                        inv.status !== 4 ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="text-danger hover:bg-danger-soft"
+                            onClick={async () => {
+                              try {
+                                await voidInvoice({
+                                  id: inv.id,
+                                  leaseId: inv.leaseId,
+                                  concurrencyStamp: inv.concurrencyStamp,
+                                }).unwrap();
+                                dispatch(toastAdded("Invoice voided", "success"));
+                              } catch (err) {
+                                dispatch(
+                                  toastAdded(
+                                    getErrorMessage(err, "Failed to void invoice."),
+                                    "error",
+                                  ),
+                                );
+                              }
+                            }}
+                          >
+                            Void
+                          </Button>
+                        ) : null,
+                    },
+                  ]
+                : []),
+            ]}
+            data={invoices}
+            isLoading={invoicesLoading}
+            isError={invoicesError}
+            onRetry={() => void refetchInvoices()}
+            emptyTitle="No invoices issued"
+            emptyDescription="Issue a rent or fee charge to track itemized balances."
+          />
+
+          <PaginationControls
+            page={invoicePage}
+            pageSize={pageSize}
+            total={invoicesData?.total ?? 0}
+            onPageChange={setInvoicePage}
+          />
+        </TabsContent>
+      </Tabs>
 
       <ConfirmDialog
         open={pendingDelete !== null}
@@ -751,7 +971,11 @@ export default function PaymentsPage() {
                   id="payment-lease-select"
                   className="field-input"
                   value={formLeaseId || leases[0]?.id || 0}
-                  onChange={(e) => setFormLeaseId(Number(e.target.value))}
+                  onChange={(e) => {
+                    setFormLeaseId(Number(e.target.value));
+                    setFormInvoiceId(0);
+                    setFormInvoicePage(1);
+                  }}
                 >
                   {leases.map((lease) => (
                     <option key={lease.id} value={lease.id}>
@@ -765,6 +989,55 @@ export default function PaymentsPage() {
                 Lease #{editing === "new" ? selectedLeaseId : editing?.leaseId}
               </div>
             )}
+            {editing === "new" ? (
+              <div className="mb-3 field">
+                <label htmlFor="payment-invoice-select" className="field-label">
+                  Apply to invoice (optional)
+                </label>
+                <select
+                  id="payment-invoice-select"
+                  className="field-input"
+                  value={formInvoiceId}
+                  onChange={(e) => setFormInvoiceId(Number(e.target.value))}
+                >
+                  <option value={0}>Auto-allocate (oldest open FIFO)</option>
+                  {eligibleFormInvoices.map((inv) => (
+                    <option key={inv.id} value={inv.id}>
+                      {inv.code ?? `INV-${inv.id}`} — {chargeTypeLabel(inv.type)} (Due{" "}
+                      {formatCurrency(inv.balanceDue)})
+                    </option>
+                  ))}
+                </select>
+                {(formInvoicesData?.total ?? 0) > 50 ? (
+                  <div className="mt-1.5 flex items-center justify-between text-xs text-muted">
+                    <span>
+                      Page {formInvoicePage} of{" "}
+                      {Math.max(1, Math.ceil((formInvoicesData?.total ?? 0) / 50))}
+                    </span>
+                    <div className="flex gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={formInvoicePage <= 1}
+                        onClick={() => setFormInvoicePage((p) => Math.max(1, p - 1))}
+                      >
+                        Previous invoices
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={formInvoicePage * 50 >= (formInvoicesData?.total ?? 0)}
+                        onClick={() => setFormInvoicePage((p) => p + 1)}
+                      >
+                        Next invoices
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <PaymentFields
               form={form}
               setForm={setForm}
@@ -795,6 +1068,150 @@ export default function PaymentsPage() {
                   : editing === "new"
                     ? "Record Payment"
                     : "Save Changes"}
+              </Button>
+            </div>
+          </form>
+        </FormSheet>
+
+        <FormSheet
+          open={issuingInvoice}
+          title="Issue charge"
+          description="Create a rent or fee invoice"
+          onClose={() => setIssuingInvoice(false)}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setInvoiceError("");
+              const targetLeaseId = invoiceForm.leaseId || selectedLeaseId || leases[0]?.id || 0;
+              if (!targetLeaseId) return;
+              try {
+                await createInvoice({ ...invoiceForm, leaseId: targetLeaseId }).unwrap();
+                dispatch(toastAdded("Charge issued", "success"));
+                setIssuingInvoice(false);
+              } catch (err) {
+                setInvoiceError(getErrorMessage(err, "Failed to issue charge."));
+              }
+            }}
+          >
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2 field">
+                <label htmlFor="invoice-lease" className="field-label">
+                  Lease
+                </label>
+                <select
+                  id="invoice-lease"
+                  className="field-input"
+                  value={invoiceForm.leaseId || selectedLeaseId || leases[0]?.id || 0}
+                  onChange={(e) =>
+                    setInvoiceForm({ ...invoiceForm, leaseId: Number(e.target.value) })
+                  }
+                >
+                  {leases.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      Lease #{l.id} — Unit #{l.unitId}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="invoice-type" className="field-label">
+                  Charge type
+                </label>
+                <select
+                  id="invoice-type"
+                  className="field-input"
+                  value={invoiceForm.type}
+                  onChange={(e) => setInvoiceForm({ ...invoiceForm, type: Number(e.target.value) })}
+                >
+                  {Object.entries(chargeTypeLabels)
+                    .filter(([val]) => Number(val) !== 6)
+                    .map(([val, name]) => (
+                      <option key={val} value={Number(val)}>
+                        {name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="invoice-amount" className="field-label">
+                  Amount (USD)
+                </label>
+                <input
+                  id="invoice-amount"
+                  type="number"
+                  min={0.01}
+                  step="0.01"
+                  className="field-input"
+                  value={invoiceForm.amount}
+                  onChange={(e) =>
+                    setInvoiceForm({ ...invoiceForm, amount: Number(e.target.value) })
+                  }
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="invoice-start" className="field-label">
+                  Period start
+                </label>
+                <input
+                  id="invoice-start"
+                  type="date"
+                  className="field-input"
+                  value={invoiceForm.billingPeriodStart}
+                  onChange={(e) =>
+                    setInvoiceForm({ ...invoiceForm, billingPeriodStart: e.target.value })
+                  }
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="invoice-end" className="field-label">
+                  Period end
+                </label>
+                <input
+                  id="invoice-end"
+                  type="date"
+                  className="field-input"
+                  value={invoiceForm.billingPeriodEnd}
+                  onChange={(e) =>
+                    setInvoiceForm({ ...invoiceForm, billingPeriodEnd: e.target.value })
+                  }
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="invoice-due" className="field-label">
+                  Due date
+                </label>
+                <input
+                  id="invoice-due"
+                  type="date"
+                  className="field-input"
+                  value={invoiceForm.dueDate}
+                  onChange={(e) => setInvoiceForm({ ...invoiceForm, dueDate: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="invoice-desc" className="field-label">
+                  Description (optional)
+                </label>
+                <input
+                  id="invoice-desc"
+                  className="field-input"
+                  value={invoiceForm.description}
+                  onChange={(e) => setInvoiceForm({ ...invoiceForm, description: e.target.value })}
+                />
+              </div>
+            </div>
+            {invoiceError ? (
+              <p role="alert" className="mt-3 text-sm text-danger">
+                {invoiceError}
+              </p>
+            ) : null}
+            <div className="form-actions">
+              <Button variant="secondary" type="button" onClick={() => setIssuingInvoice(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={creatingInvoice}>
+                {creatingInvoice ? "Issuing..." : "Create Charge"}
               </Button>
             </div>
           </form>

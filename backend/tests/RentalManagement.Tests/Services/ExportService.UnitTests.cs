@@ -332,11 +332,13 @@ public class ExportServiceUnitTests
         {
             Id = 1,
             UnitId = 1,
-            TenantId = 1,
+
             StartDateUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             EndDateUtc = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             MonthlyRent = 1000m,
             CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        ,
+            LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
         });
         db.Payments.Add(new Payment
         {
@@ -392,9 +394,11 @@ public class ExportServiceUnitTests
                     {
                         Id = 100 + i,
                         UnitId = 1,
-                        TenantId = 1,
+
                         StartDateUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
                         EndDateUtc = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc)
+                    ,
+                        LeaseTenants = [new LeaseTenant { TenantId = 1, Role = LeaseTenantRole.Primary }]
                     });
                     break;
                 case "maintenance":

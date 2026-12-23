@@ -240,4 +240,97 @@ describe("LeasesPage renewal action", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Expiring in \d+d/)).toBeInTheDocument();
   });
+
+  it("supports adding a co-tenant with role selection when creating a lease", async () => {
+    const coTenant = {
+      ...tenant,
+      id: 4,
+      firstName: "Grace",
+      lastName: "Hopper",
+      email: "grace@example.com",
+    };
+    const coTenant2 = {
+      ...tenant,
+      id: 5,
+      firstName: "Alan",
+      lastName: "Turing",
+      email: "alan@example.com",
+    };
+    const api = stubApi({
+      "/api/leases": paged([]),
+      "/api/units": paged([unit]),
+      "/api/tenants": paged([tenant, coTenant, coTenant2]),
+      "POST /api/leases": { ...lease, id: 22 },
+    });
+
+    const { user } = renderWithProviders(<LeasesPage />, { auth: authState("Admin") });
+
+    await user.click(await screen.findByRole("button", { name: "Add lease" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create lease" });
+    await user.click(within(dialog).getByRole("button", { name: "Add co-tenant" }));
+
+    const coTenantSelect = within(dialog).getByLabelText("Co-tenant 1");
+    const roleSelect = within(dialog).getByLabelText("Co-tenant 1 role");
+    await user.selectOptions(coTenantSelect, "4");
+    await user.selectOptions(roleSelect, "2");
+
+    await user.click(within(dialog).getByRole("button", { name: "Add co-tenant" }));
+    expect(within(dialog).getByLabelText("Co-tenant 2")).toBeInTheDocument();
+    // Co-tenant 2 must exclude tenant 4 already chosen in row 1
+    expect(
+      within(within(dialog).getByLabelText("Co-tenant 2")).queryByRole("option", {
+        name: /Grace Hopper/,
+      }),
+    ).not.toBeInTheDocument();
+    const removeButtons = within(dialog).getAllByRole("button", { name: "Remove" });
+    await user.click(removeButtons[1]);
+    expect(within(dialog).queryByLabelText("Co-tenant 2")).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Create Lease" }));
+    expect(
+      api.mock.calls.some(
+        ([input]) =>
+          (input as Request).method === "POST" && requestUrl(input).includes("/api/leases"),
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps second co-tenant DOM node stable when first co-tenant is promoted to primary", async () => {
+    const coTenant = {
+      ...tenant,
+      id: 4,
+      firstName: "Grace",
+      lastName: "Hopper",
+      email: "grace@example.com",
+    };
+    const coTenant2 = {
+      ...tenant,
+      id: 5,
+      firstName: "Alan",
+      lastName: "Turing",
+      email: "alan@example.com",
+    };
+    stubApi({
+      "/api/leases": paged([]),
+      "/api/units": paged([unit]),
+      "/api/tenants": paged([tenant, coTenant, coTenant2]),
+    });
+
+    const { user } = renderWithProviders(<LeasesPage />, { auth: authState("Admin") });
+    await user.click(await screen.findByRole("button", { name: "Add lease" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create lease" });
+
+    await user.click(within(dialog).getByRole("button", { name: "Add co-tenant" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add co-tenant" }));
+
+    const row2SelectBefore = within(dialog).getByLabelText("Co-tenant 2");
+    expect(row2SelectBefore).toHaveValue("5");
+
+    // Promote first co-tenant (id 4) to Primary Tenant
+    await user.selectOptions(within(dialog).getByLabelText("Primary Tenant"), "4");
+
+    const row1SelectAfter = within(dialog).getByLabelText("Co-tenant 1");
+    expect(row1SelectAfter).toHaveValue("5");
+    expect(row1SelectAfter).toBe(row2SelectBefore);
+  });
 });

@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221182058_AddRefreshTokens";
+    public override string LastMigrationId => "20261223171845_Phase2DomainCoreLedgerAndTenancy";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -58,11 +58,59 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AuditLogs");
             });
 
+        modelBuilder.Entity("RentalManagement.Domain.Entities.IdempotencyRecord", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Actor")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Endpoint")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("RequestHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ResponseBody")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("StatusCode")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Key", "Actor", "Endpoint")
+                    .IsUnique();
+
+                b.ToTable("IdempotencyRecords");
+            });
+
         modelBuilder.Entity("RentalManagement.Domain.Entities.Lease", b =>
             {
                 b.Property<int>("Id")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
+
+                b.Property<Guid>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("CreatedAtUtc")
                     .HasColumnType("TEXT");
@@ -84,9 +132,6 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("StartDateUtc")
                     .HasColumnType("TEXT");
 
-                b.Property<int>("TenantId")
-                    .HasColumnType("INTEGER");
-
                 b.Property<DateTime?>("TerminatedAtUtc")
                     .HasColumnType("TEXT");
 
@@ -97,8 +142,6 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
-
-                b.HasIndex("TenantId", "StartDateUtc");
 
                 b.HasIndex("UnitId", "IsActive", "StartDateUtc", "EndDateUtc");
 
@@ -258,6 +301,24 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("LeaseAgreements");
             });
 
+        modelBuilder.Entity("RentalManagement.Domain.Entities.LeaseTenant", b =>
+            {
+                b.Property<int>("LeaseId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("TenantId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Role")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("LeaseId", "TenantId");
+
+                b.HasIndex("TenantId", "LeaseId");
+
+                b.ToTable("LeaseTenants");
+            });
+
         modelBuilder.Entity("RentalManagement.Domain.Entities.MaintenanceAttachment", b =>
             {
                 b.Property<int>("Id")
@@ -404,6 +465,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("PaidOnUtc")
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("PreferredInvoiceId")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("Reference")
                     .HasColumnType("TEXT");
 
@@ -414,6 +478,34 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PaidOnUtc", "Amount");
 
                 b.ToTable("Payments");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.PaymentAllocation", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("AllocatedAtUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("PaymentId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("RentInvoiceId")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("RentInvoiceId");
+
+                b.HasIndex("PaymentId", "RentInvoiceId");
+
+                b.ToTable("PaymentAllocations");
             });
 
         modelBuilder.Entity("RentalManagement.Domain.Entities.Property", b =>
@@ -515,6 +607,55 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId");
 
                 b.ToTable("RefreshTokens");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.RentInvoice", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateOnly>("BillingPeriodEnd")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateOnly>("BillingPeriodStart")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateOnly>("DueDate")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("LeaseId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Status")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Type")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("VoidedAtUtc")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("LeaseId", "DueDate", "Status");
+
+                b.ToTable("RentInvoices");
             });
 
         modelBuilder.Entity("RentalManagement.Domain.Entities.Tenant", b =>
@@ -627,8 +768,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Bedrooms")
                     .HasColumnType("INTEGER");
 
-                b.Property<bool>("IsOccupied")
-                    .HasColumnType("INTEGER");
+                b.Property<Guid>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("PropertyId")
                     .HasColumnType("INTEGER");
@@ -712,19 +854,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("RentalManagement.Domain.Entities.Lease", b =>
             {
-                b.HasOne("RentalManagement.Domain.Entities.Tenant", "Tenant")
-                    .WithMany()
-                    .HasForeignKey("TenantId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-
                 b.HasOne("RentalManagement.Domain.Entities.Unit", "Unit")
                     .WithMany("Leases")
                     .HasForeignKey("UnitId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
-
-                b.Navigation("Tenant");
 
                 b.Navigation("Unit");
             });
@@ -762,6 +896,25 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Tenant");
 
                 b.Navigation("Unit");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.LeaseTenant", b =>
+            {
+                b.HasOne("RentalManagement.Domain.Entities.Lease", "Lease")
+                    .WithMany("LeaseTenants")
+                    .HasForeignKey("LeaseId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("RentalManagement.Domain.Entities.Tenant", "Tenant")
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Lease");
+
+                b.Navigation("Tenant");
             });
 
         modelBuilder.Entity("RentalManagement.Domain.Entities.MaintenanceAttachment", b =>
@@ -822,6 +975,25 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Lease");
             });
 
+        modelBuilder.Entity("RentalManagement.Domain.Entities.PaymentAllocation", b =>
+            {
+                b.HasOne("RentalManagement.Domain.Entities.Payment", "Payment")
+                    .WithMany("Allocations")
+                    .HasForeignKey("PaymentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("RentalManagement.Domain.Entities.RentInvoice", "RentInvoice")
+                    .WithMany("Allocations")
+                    .HasForeignKey("RentInvoiceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Payment");
+
+                b.Navigation("RentInvoice");
+            });
+
         modelBuilder.Entity("RentalManagement.Domain.Entities.RefreshToken", b =>
             {
                 b.HasOne("RentalManagement.Domain.Entities.User", "User")
@@ -831,6 +1003,17 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("User");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.RentInvoice", b =>
+            {
+                b.HasOne("RentalManagement.Domain.Entities.Lease", "Lease")
+                    .WithMany("Invoices")
+                    .HasForeignKey("LeaseId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Lease");
             });
 
         modelBuilder.Entity("RentalManagement.Domain.Entities.Tenant", b =>
@@ -865,14 +1048,31 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Property");
             });
 
+        modelBuilder.Entity("RentalManagement.Domain.Entities.Lease", b =>
+            {
+                b.Navigation("Invoices");
+
+                b.Navigation("LeaseTenants");
+            });
+
         modelBuilder.Entity("RentalManagement.Domain.Entities.MaintenanceRequest", b =>
             {
                 b.Navigation("Attachments");
             });
 
+        modelBuilder.Entity("RentalManagement.Domain.Entities.Payment", b =>
+            {
+                b.Navigation("Allocations");
+            });
+
         modelBuilder.Entity("RentalManagement.Domain.Entities.Property", b =>
             {
                 b.Navigation("Units");
+            });
+
+        modelBuilder.Entity("RentalManagement.Domain.Entities.RentInvoice", b =>
+            {
+                b.Navigation("Allocations");
             });
 
         modelBuilder.Entity("RentalManagement.Domain.Entities.Unit", b =>

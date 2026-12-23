@@ -25,4 +25,6 @@ public interface IUnitOfWork
     Task<T> ExecuteInReadTransactionAsync<T>(
         Func<CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken = default);
+
+    void SetOriginalConcurrencyStamp<TEntity>(TEntity entity, Guid stamp) where TEntity : class;
 }

@@ -98,17 +98,26 @@ public sealed class SearchService : ISearchService
         var leases = await _db.Leases
             .AsNoTracking()
             .Where(l =>
-                l.Tenant != null && (
-                    EF.Functions.Like(l.Tenant.FirstName, term, LikeEscapeCharacter) ||
-                    EF.Functions.Like(l.Tenant.LastName, term, LikeEscapeCharacter)) ||
+                l.LeaseTenants.Any(lt =>
+                    lt.Tenant != null && (
+                        EF.Functions.Like(lt.Tenant.FirstName, term, LikeEscapeCharacter) ||
+                        EF.Functions.Like(lt.Tenant.LastName, term, LikeEscapeCharacter))) ||
                 l.Unit != null && EF.Functions.Like(l.Unit.UnitNumber, term, LikeEscapeCharacter))
             .OrderByDescending(l => l.CreatedAtUtc).ThenByDescending(l => l.Id)
             .Take(MaxPerEntity)
             .Select(l => new
             {
                 l.Id,
-                FirstName = l.Tenant != null ? l.Tenant.FirstName : string.Empty,
-                LastName = l.Tenant != null ? l.Tenant.LastName : string.Empty,
+                FirstName = l.LeaseTenants
+                    .OrderBy(lt => lt.Role)
+                    .ThenBy(lt => lt.TenantId)
+                    .Select(lt => lt.Tenant != null ? lt.Tenant.FirstName : string.Empty)
+                    .FirstOrDefault() ?? string.Empty,
+                LastName = l.LeaseTenants
+                    .OrderBy(lt => lt.Role)
+                    .ThenBy(lt => lt.TenantId)
+                    .Select(lt => lt.Tenant != null ? lt.Tenant.LastName : string.Empty)
+                    .FirstOrDefault() ?? string.Empty,
                 UnitNumber = l.Unit != null ? l.Unit.UnitNumber : string.Empty,
                 l.CreatedAtUtc
             })

@@ -13,9 +13,10 @@ export interface Unit {
   rent: number;
   sizeSqFt: number;
   isOccupied: boolean;
+  concurrencyStamp?: string;
 }
-export type UnitCreate = Omit<Unit, "id" | "isOccupied">;
-export type UnitUpdate = UnitCreate & { isOccupied: boolean };
+export type UnitCreate = Omit<Unit, "id" | "isOccupied" | "concurrencyStamp">;
+export type UnitUpdate = UnitCreate & { concurrencyStamp?: string };
 
 export const unitsApi = baseApi.injectEndpoints({
   endpoints: (b) => ({

@@ -1,5 +1,6 @@
 using FluentAssertions;
 using RentalManagement.Domain.Entities;
+using RentalManagement.Domain.Enums;
 using RentalManagement.Infrastructure.Services;
 using Xunit;
 
@@ -38,10 +39,12 @@ public class SearchServiceUnitTests
         {
             Id = 4,
             UnitId = 3,
-            TenantId = 2,
+
             StartDateUtc = now.AddDays(-1),
             EndDateUtc = now.AddDays(30),
             CreatedAtUtc = now
+        ,
+            LeaseTenants = [new LeaseTenant { TenantId = 2, Role = LeaseTenantRole.Primary }]
         });
         db.Payments.Add(new Payment
         {
@@ -115,10 +118,12 @@ public class SearchServiceUnitTests
             {
                 Id = 40 + i,
                 UnitId = 30 + i,
-                TenantId = 21,
+
                 StartDateUtc = now.AddDays(-1),
                 EndDateUtc = now.AddDays(30),
                 CreatedAtUtc = now.AddDays(i)
+            ,
+                LeaseTenants = [new LeaseTenant { TenantId = 21, Role = LeaseTenantRole.Primary }]
             });
             db.Payments.Add(new Payment
             {

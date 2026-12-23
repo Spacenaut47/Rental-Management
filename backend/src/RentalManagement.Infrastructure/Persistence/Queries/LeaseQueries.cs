@@ -30,7 +30,7 @@ public sealed class LeaseQueries : ILeaseQueries
         var query = _db.Leases.AsNoTracking();
 
         if (unitId.HasValue) query = query.Where(l => l.UnitId == unitId.Value);
-        if (tenantId.HasValue) query = query.Where(l => l.TenantId == tenantId.Value);
+        if (tenantId.HasValue) query = query.Where(l => l.LeaseTenants.Any(lt => lt.TenantId == tenantId.Value));
 
         if (active.HasValue)
         {
@@ -43,9 +43,10 @@ public sealed class LeaseQueries : ILeaseQueries
         {
             var search = paging.Search;
             query = query.Where(l =>
-                l.Tenant!.FirstName.Contains(search) ||
-                l.Tenant!.LastName.Contains(search) ||
-                l.Tenant!.Email.Contains(search) ||
+                l.LeaseTenants.Any(lt =>
+                    lt.Tenant!.FirstName.Contains(search) ||
+                    lt.Tenant!.LastName.Contains(search) ||
+                    lt.Tenant!.Email.Contains(search)) ||
                 l.Unit!.UnitNumber.Contains(search));
         }
 
@@ -106,12 +107,35 @@ public sealed class LeaseQueries : ILeaseQueries
         {
             Id = l.Id,
             UnitId = l.UnitId,
-            TenantId = l.TenantId,
+            TenantId = l.LeaseTenants
+                .OrderBy(lt => lt.Role)
+                .ThenBy(lt => lt.TenantId)
+                .Select(lt => lt.TenantId)
+                .FirstOrDefault(),
             PropertyId = l.Unit != null ? l.Unit.PropertyId : null,
             PropertyName = l.Unit != null && l.Unit.Property != null ? l.Unit.Property.Name : null,
             UnitNumber = l.Unit != null ? l.Unit.UnitNumber : null,
-            TenantName = l.Tenant != null ? (l.Tenant.FirstName + " " + l.Tenant.LastName).Trim() : null,
-            TenantEmail = l.Tenant != null ? l.Tenant.Email : null,
+            TenantName = l.LeaseTenants
+                .OrderBy(lt => lt.Role)
+                .ThenBy(lt => lt.TenantId)
+                .Select(lt => lt.Tenant != null ? (lt.Tenant.FirstName + " " + lt.Tenant.LastName).Trim() : null)
+                .FirstOrDefault(),
+            TenantEmail = l.LeaseTenants
+                .OrderBy(lt => lt.Role)
+                .ThenBy(lt => lt.TenantId)
+                .Select(lt => lt.Tenant != null ? lt.Tenant.Email : null)
+                .FirstOrDefault(),
+            Tenants = l.LeaseTenants
+                .OrderBy(lt => lt.Role)
+                .ThenBy(lt => lt.TenantId)
+                .Select(lt => new LeaseTenantDto
+                {
+                    TenantId = lt.TenantId,
+                    TenantName = lt.Tenant != null ? (lt.Tenant.FirstName + " " + lt.Tenant.LastName).Trim() : null,
+                    TenantEmail = lt.Tenant != null ? lt.Tenant.Email : null,
+                    Role = lt.Role
+                })
+                .ToList(),
             StartDateUtc = l.StartDateUtc,
             EndDateUtc = l.EndDateUtc,
             MonthlyRent = l.MonthlyRent,
@@ -119,6 +143,7 @@ public sealed class LeaseQueries : ILeaseQueries
             IsActive = l.IsActive && l.StartDateUtc <= now && l.EndDateUtc > now,
             StoredIsActive = l.IsActive,
             CreatedAtUtc = l.CreatedAtUtc,
-            UpdatedAtUtc = l.UpdatedAtUtc
+            UpdatedAtUtc = l.UpdatedAtUtc,
+            ConcurrencyStamp = l.ConcurrencyStamp
         };
 }

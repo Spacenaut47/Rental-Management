@@ -16,6 +16,8 @@ public class PaymentReadDto
     public string? TenantEmail { get; set; }
     public DateTime PaidOnUtc { get; set; }
     public decimal Amount { get; set; }
+    public decimal AllocatedAmount { get; set; }
+    public decimal UnallocatedAmount { get; set; }
     public PaymentMethod Method { get; set; }
     public string? Reference { get; set; }
     public string? Notes { get; set; }

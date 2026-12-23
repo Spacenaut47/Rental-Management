@@ -13,6 +13,7 @@ public class LeaseReadDto
     public string? UnitNumber { get; set; }
     public string? TenantName { get; set; }
     public string? TenantEmail { get; set; }
+    public IReadOnlyList<LeaseTenantDto> Tenants { get; set; } = [];
     public DateTime StartDateUtc { get; set; }
     public DateTime EndDateUtc { get; set; }
     public decimal MonthlyRent { get; set; }
@@ -28,4 +29,5 @@ public class LeaseReadDto
     public bool StoredIsActive { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? UpdatedAtUtc { get; set; }
+    public Guid ConcurrencyStamp { get; set; }
 }

@@ -105,6 +105,7 @@ export const baseApi = createApi({
     "Unit",
     "Lease",
     "Payment",
+    "Invoice",
     "Maintenance",
     "Me",
     "Audit",

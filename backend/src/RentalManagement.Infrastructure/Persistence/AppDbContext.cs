@@ -12,7 +12,11 @@ public class AppDbContext : DbContext
     public DbSet<Unit> Units { get; set; } = null!;
     public DbSet<Tenant> Tenants { get; set; } = null!;
     public DbSet<Lease> Leases { get; set; } = null!;
+    public DbSet<LeaseTenant> LeaseTenants { get; set; } = null!;
     public DbSet<Payment> Payments { get; set; } = null!;
+    public DbSet<RentInvoice> RentInvoices { get; set; } = null!;
+    public DbSet<PaymentAllocation> PaymentAllocations { get; set; } = null!;
+    public DbSet<IdempotencyRecord> IdempotencyRecords { get; set; } = null!;
     public DbSet<MaintenanceRequest> MaintenanceRequests { get; set; } = null!;
     public DbSet<MaintenanceAttachment> MaintenanceAttachments { get; set; } = null!;
     public DbSet<TenantInvitation> TenantInvitations { get; set; } = null!;
