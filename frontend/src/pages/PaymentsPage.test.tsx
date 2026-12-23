@@ -188,11 +188,11 @@ describe("PaymentsPage", () => {
       }),
     );
 
-    renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
 
     expect(await screen.findByText("Failed to load payment summary.")).toBeInTheDocument();
     expect(screen.getByText("Total collected: Unavailable")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("button", { name: "Edit payment 1" })).toBeInTheDocument();
   });
 });

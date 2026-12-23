@@ -95,4 +95,47 @@ describe("PropertyCardGrid", () => {
     await user.click(screen.getByRole("button", { name: `Delete property ${property.name}` }));
     expect(onDelete).toHaveBeenCalledWith(property);
   });
+
+  it("renders units loading and units error retry states", async () => {
+    const onRetryUnits = vi.fn();
+    const { rerender, user } = renderWithProviders(
+      <PropertyCardGrid
+        properties={[property]}
+        units={[]}
+        canManage
+        canDelete={false}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        isLoading={false}
+        isError={false}
+        onRetry={vi.fn()}
+        unitsLoading
+        emptyTitle="No properties"
+        emptyDescription="Add one"
+      />,
+      { auth: authState("Admin") },
+    );
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+
+    rerender(
+      <PropertyCardGrid
+        properties={[property]}
+        units={[]}
+        canManage
+        canDelete={false}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        isLoading={false}
+        isError={false}
+        onRetry={vi.fn()}
+        unitsError
+        onRetryUnits={onRetryUnits}
+        emptyTitle="No properties"
+        emptyDescription="Add one"
+      />,
+    );
+    expect(screen.getByText("Unit metrics unavailable")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetryUnits).toHaveBeenCalledTimes(1);
+  });
 });

@@ -98,7 +98,7 @@ public sealed class PaymentQueries : IPaymentQueries
 
             foreach (var lease in activeLeases)
             {
-                var leasePayments = paymentsByLease.GetValueOrDefault(lease.Id) ?? new List<RentPaymentInput>();
+                var leasePayments = paymentsByLease.GetValueOrDefault(lease.Id) ?? [];
                 var accrual = RentAccrualCalculator.Calculate(
                     lease.StartDateUtc,
                     lease.EndDateUtc,
