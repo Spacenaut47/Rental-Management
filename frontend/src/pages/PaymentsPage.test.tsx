@@ -296,4 +296,51 @@ describe("PaymentsPage", () => {
     await user.selectOptions(within(dialog).getByLabelText("Lease"), "2");
     expect(within(dialog).getByLabelText("Apply to invoice (optional)")).toHaveValue("0");
   });
+
+  it("loads open-only invoices with selector pagination when more than 50 exist", async () => {
+    const inv1 = {
+      id: 201,
+      leaseId: 1,
+      type: 1,
+      billingPeriodStart: "2026-06-01",
+      billingPeriodEnd: "2026-06-30",
+      dueDate: "2026-06-05",
+      amount: 1500,
+      allocatedAmount: 0,
+      remainingAmount: 1500,
+      balanceDue: 1500,
+      status: 1,
+      description: "Invoice 201",
+      createdAtUtc: "2026-06-01T00:00:00Z",
+      voidedAtUtc: null,
+      concurrencyStamp: "s1",
+    };
+
+    const api = stubApi({
+      "/api/payments/summary": { totalAmount: 0, count: 0 },
+      "/api/payments": paged([]),
+      "/api/leases": paged([lease]),
+      "/api/invoices": { items: [inv1], page: 1, pageSize: 50, total: 60 },
+    });
+
+    const { user } = renderWithProviders(<PaymentsPage />, { auth: authState("Admin") });
+    await user.click(await screen.findByRole("button", { name: "Add payment" }));
+    const dialog = await screen.findByRole("dialog", { name: "Record payment" });
+
+    expect(
+      await within(dialog).findByRole("button", { name: "Next invoices" }),
+    ).toBeInTheDocument();
+    expect(api.mock.calls.some(([input]) => (input as Request).url.includes("openOnly=true"))).toBe(
+      true,
+    );
+
+    await user.click(within(dialog).getByRole("button", { name: "Next invoices" }));
+    expect(
+      api.mock.calls.some(
+        ([input]) =>
+          (input as Request).url.includes("openOnly=true") &&
+          (input as Request).url.includes("page=2"),
+      ),
+    ).toBe(true);
+  });
 });

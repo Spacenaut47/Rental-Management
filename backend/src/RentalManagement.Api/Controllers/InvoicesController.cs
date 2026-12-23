@@ -35,10 +35,11 @@ public class InvoicesController : ControllerBase
         [FromQuery] InvoiceStatus? status = null,
         [FromQuery] ChargeType? type = null,
         [FromQuery] bool? overdueOnly = null,
+        [FromQuery] bool? openOnly = null,
         CancellationToken cancellationToken = default)
         => Ok(await _service.GetPagedAsync(
             paging,
-            new RentInvoiceFilter(leaseId, propertyId, tenantId, status, type, overdueOnly),
+            new RentInvoiceFilter(leaseId, propertyId, tenantId, status, type, overdueOnly, openOnly),
             cancellationToken));
 
     [HttpGet("{id:int}")]

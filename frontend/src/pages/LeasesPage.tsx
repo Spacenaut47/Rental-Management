@@ -176,11 +176,14 @@ function LeaseFields({
             value={primaryTenantId}
             onChange={(e) => {
               const nextPrimary = Number(e.target.value);
-              const remaining = coTenants.filter((c) => c.tenantId !== nextPrimary);
+              const kept = coTenants
+                .map((c, i) => ({ c, key: resolvedKeys[i] }))
+                .filter((entry) => entry.c.tenantId !== nextPrimary);
+              setCoTenantKeys(kept.map((entry) => entry.key));
               setForm({
                 ...form,
                 tenantId: nextPrimary,
-                tenants: [{ tenantId: nextPrimary, role: 1 }, ...remaining],
+                tenants: [{ tenantId: nextPrimary, role: 1 }, ...kept.map((entry) => entry.c)],
               });
             }}
           >

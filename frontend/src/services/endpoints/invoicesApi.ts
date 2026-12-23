@@ -52,6 +52,7 @@ export interface RentInvoiceListParams extends ListParams {
   status?: number;
   type?: number;
   overdueOnly?: boolean;
+  openOnly?: boolean;
 }
 
 export const invoicesApi = baseApi.injectEndpoints({

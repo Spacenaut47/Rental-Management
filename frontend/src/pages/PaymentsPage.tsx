@@ -268,6 +268,7 @@ export default function PaymentsPage() {
   const payments = (data?.items ?? []).filter((payment) => !isDismissed(payment.id));
 
   const [invoicePage, setInvoicePage] = useState(1);
+  const [formInvoicePage, setFormInvoicePage] = useState(1);
   const {
     data: invoicesData,
     isLoading: invoicesLoading,
@@ -284,8 +285,9 @@ export default function PaymentsPage() {
   const { data: formInvoicesData } = useListInvoicesQuery(
     {
       leaseId: effectiveFormLeaseId,
-      page: 1,
-      pageSize: 100,
+      openOnly: true,
+      page: formInvoicePage,
+      pageSize: 50,
       sortBy: "dueDate",
       sortDir: "asc",
     },
@@ -306,6 +308,7 @@ export default function PaymentsPage() {
     setForm(emptyForm);
     setFormLeaseId(selectedLeaseId || leases[0]?.id || 0);
     setFormInvoiceId(0);
+    setFormInvoicePage(1);
     setIdempotencyKey(newIdempotencyKey());
     setPaidOn(todayInputValue());
     setError("");
@@ -971,6 +974,7 @@ export default function PaymentsPage() {
                   onChange={(e) => {
                     setFormLeaseId(Number(e.target.value));
                     setFormInvoiceId(0);
+                    setFormInvoicePage(1);
                   }}
                 >
                   {leases.map((lease) => (
@@ -1004,6 +1008,34 @@ export default function PaymentsPage() {
                     </option>
                   ))}
                 </select>
+                {(formInvoicesData?.total ?? 0) > 50 ? (
+                  <div className="mt-1.5 flex items-center justify-between text-xs text-muted">
+                    <span>
+                      Page {formInvoicePage} of{" "}
+                      {Math.max(1, Math.ceil((formInvoicesData?.total ?? 0) / 50))}
+                    </span>
+                    <div className="flex gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={formInvoicePage <= 1}
+                        onClick={() => setFormInvoicePage((p) => Math.max(1, p - 1))}
+                      >
+                        Previous invoices
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={formInvoicePage * 50 >= (formInvoicesData?.total ?? 0)}
+                        onClick={() => setFormInvoicePage((p) => p + 1)}
+                      >
+                        Next invoices
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ) : null}
             <PaymentFields

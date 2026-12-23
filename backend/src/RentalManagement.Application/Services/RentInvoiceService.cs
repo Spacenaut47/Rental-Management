@@ -84,7 +84,7 @@ public sealed class RentInvoiceService : IRentInvoiceService
             _store.Add(entity);
             await _uow.SaveChangesAsync(ct);
 
-            await _store.ReallocateLeasePaymentsAsync(dto.LeaseId, ct);
+            await _store.ReallocateLeasePaymentsAsync(dto.LeaseId, cancellationToken: ct);
             await _audit.AddAsync(
                 actor,
                 "Created",
@@ -120,7 +120,7 @@ public sealed class RentInvoiceService : IRentInvoiceService
 
             await _uow.SaveChangesAsync(ct);
 
-            await _store.ReallocateLeasePaymentsAsync(existing.LeaseId, ct);
+            await _store.ReallocateLeasePaymentsAsync(existing.LeaseId, cancellationToken: ct);
             await _audit.AddAsync(
                 actor,
                 "Voided",

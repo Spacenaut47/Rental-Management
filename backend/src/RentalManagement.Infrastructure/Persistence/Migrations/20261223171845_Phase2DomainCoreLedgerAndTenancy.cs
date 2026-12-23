@@ -153,15 +153,40 @@ public partial class _20261223171845_Phase2DomainCoreLedgerAndTenancy : Migratio
             });
 
         migrationBuilder.Sql("""
+            WITH lease_totals AS (
+                SELECT l.Id AS LeaseId,
+                       l.StartDateUtc,
+                       l.EndDateUtc,
+                       l.CreatedAtUtc,
+                       ROUND(COALESCE((SELECT SUM(p.Amount) FROM Payments p WHERE p.LeaseId = l.Id), 0), 2) AS PaidTotal,
+                       ROUND(
+                           MAX(
+                               1,
+                               (CAST(strftime('%Y', CASE WHEN datetime('now') < l.EndDateUtc THEN datetime('now') ELSE l.EndDateUtc END) AS INTEGER) - CAST(strftime('%Y', l.StartDateUtc) AS INTEGER)) * 12
+                               + (CAST(strftime('%m', CASE WHEN datetime('now') < l.EndDateUtc THEN datetime('now') ELSE l.EndDateUtc END) AS INTEGER) - CAST(strftime('%m', l.StartDateUtc) AS INTEGER))
+                               + 1
+                           ) * CAST(l.MonthlyRent AS REAL),
+                           2
+                       ) AS AccruedTotal
+                FROM Leases l
+                WHERE EXISTS (SELECT 1 FROM Payments p WHERE p.LeaseId = l.Id)
+            )
             INSERT INTO RentInvoices (LeaseId, Type, BillingPeriodStart, BillingPeriodEnd, DueDate, Amount, Status, Description, CreatedAtUtc, ConcurrencyStamp)
-            SELECT l.Id, 1, substr(l.StartDateUtc, 1, 10), substr(l.EndDateUtc, 1, 10), substr(l.StartDateUtc, 1, 10),
-                   ROUND(COALESCE((SELECT SUM(p.Amount) FROM Payments p WHERE p.LeaseId = l.Id), l.MonthlyRent), 2),
-                   3,
+            SELECT lt.LeaseId,
+                   1,
+                   substr(lt.StartDateUtc, 1, 10),
+                   substr(lt.EndDateUtc, 1, 10),
+                   substr(lt.StartDateUtc, 1, 10),
+                   MAX(lt.AccruedTotal, lt.PaidTotal),
+                   CASE
+                       WHEN lt.PaidTotal >= MAX(lt.AccruedTotal, lt.PaidTotal) THEN 3
+                       WHEN lt.PaidTotal > 0 THEN 2
+                       ELSE 1
+                   END,
                    'Backfilled historical rent balance',
-                   l.CreatedAtUtc,
+                   lt.CreatedAtUtc,
                    lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)),2) || '-' || substr('89ab', abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)),2) || '-' || hex(randomblob(6)))
-            FROM Leases l
-            WHERE EXISTS (SELECT 1 FROM Payments p WHERE p.LeaseId = l.Id);
+            FROM lease_totals lt;
 
             INSERT INTO PaymentAllocations (PaymentId, RentInvoiceId, Amount, AllocatedAtUtc)
             SELECT p.Id, ri.Id, p.Amount, p.PaidOnUtc

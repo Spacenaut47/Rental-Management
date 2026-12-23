@@ -113,7 +113,7 @@ public sealed class PaymentService : IPaymentService
             _store.Add(entity);
             await _uow.SaveChangesAsync(ct);
 
-            await _invoices.ReallocateLeasePaymentsAsync(dto.LeaseId, ct);
+            await _invoices.ReallocateLeasePaymentsAsync(dto.LeaseId, cancellationToken: ct);
             await _audit.AddAsync(
                 actor,
                 "Created",
@@ -157,7 +157,7 @@ public sealed class PaymentService : IPaymentService
             _mapper.Map(dto, entity);
             await _uow.SaveChangesAsync(ct);
 
-            await _invoices.ReallocateLeasePaymentsAsync(entity.LeaseId, ct);
+            await _invoices.ReallocateLeasePaymentsAsync(entity.LeaseId, cancellationToken: ct);
             await _audit.AddAsync(
                 actor,
                 "Updated",
@@ -180,10 +180,11 @@ public sealed class PaymentService : IPaymentService
             if (entity is null) return false;
 
             var leaseId = entity.LeaseId;
+            var affectedInvoiceIds = await _invoices.GetAllocatedInvoiceIdsForPaymentAsync(id, ct);
             _store.Remove(entity);
             await _uow.SaveChangesAsync(ct);
 
-            await _invoices.ReallocateLeasePaymentsAsync(leaseId, ct);
+            await _invoices.ReallocateLeasePaymentsAsync(leaseId, affectedInvoiceIds, ct);
             await _audit.AddAsync(
                 actor,
                 "Deleted",

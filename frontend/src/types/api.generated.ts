@@ -1192,6 +1192,7 @@ export type GetApiInvoicesData = {
         status?: InvoiceStatus;
         type?: ChargeType;
         overdueOnly?: boolean;
+        openOnly?: boolean;
     };
     url: '/api/Invoices';
 };

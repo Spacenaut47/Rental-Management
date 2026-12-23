@@ -42,6 +42,8 @@ public sealed class RentInvoiceQueries : IRentInvoiceQueries
                 query = query.Where(ri => ri.Type == filter.Type.Value);
             if (filter.OverdueOnly == true)
                 query = query.Where(ri => ri.Status != InvoiceStatus.Void && ri.Status != InvoiceStatus.Paid && ri.DueDate < today);
+            if (filter.OpenOnly == true)
+                query = query.Where(ri => ri.Status == InvoiceStatus.Open || ri.Status == InvoiceStatus.PartiallyPaid);
         }
 
         if (paging.Search is not null)

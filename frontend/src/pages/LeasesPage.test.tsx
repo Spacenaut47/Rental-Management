@@ -294,4 +294,43 @@ describe("LeasesPage renewal action", () => {
       ),
     ).toBe(true);
   });
+
+  it("keeps second co-tenant DOM node stable when first co-tenant is promoted to primary", async () => {
+    const coTenant = {
+      ...tenant,
+      id: 4,
+      firstName: "Grace",
+      lastName: "Hopper",
+      email: "grace@example.com",
+    };
+    const coTenant2 = {
+      ...tenant,
+      id: 5,
+      firstName: "Alan",
+      lastName: "Turing",
+      email: "alan@example.com",
+    };
+    stubApi({
+      "/api/leases": paged([]),
+      "/api/units": paged([unit]),
+      "/api/tenants": paged([tenant, coTenant, coTenant2]),
+    });
+
+    const { user } = renderWithProviders(<LeasesPage />, { auth: authState("Admin") });
+    await user.click(await screen.findByRole("button", { name: "Add lease" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create lease" });
+
+    await user.click(within(dialog).getByRole("button", { name: "Add co-tenant" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add co-tenant" }));
+
+    const row2SelectBefore = within(dialog).getByLabelText("Co-tenant 2");
+    expect(row2SelectBefore).toHaveValue("5");
+
+    // Promote first co-tenant (id 4) to Primary Tenant
+    await user.selectOptions(within(dialog).getByLabelText("Primary Tenant"), "4");
+
+    const row1SelectAfter = within(dialog).getByLabelText("Co-tenant 1");
+    expect(row1SelectAfter).toHaveValue("5");
+    expect(row1SelectAfter).toBe(row2SelectBefore);
+  });
 });

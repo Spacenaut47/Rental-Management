@@ -25,7 +25,8 @@ public sealed record RentInvoiceFilter(
     int? TenantId = null,
     InvoiceStatus? Status = null,
     ChargeType? Type = null,
-    bool? OverdueOnly = null);
+    bool? OverdueOnly = null,
+    bool? OpenOnly = null);
 
 public sealed class RentInvoiceReadDto
 {

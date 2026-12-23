@@ -26,8 +26,19 @@ public sealed class RentInvoiceStore : IRentInvoiceStore
             .ThenBy(ri => ri.Id)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<int>> GetAllocatedInvoiceIdsForPaymentAsync(
+        int paymentId,
+        CancellationToken cancellationToken = default)
+        => await _db.PaymentAllocations
+            .AsNoTracking()
+            .Where(pa => pa.PaymentId == paymentId)
+            .Select(pa => pa.RentInvoiceId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
     public async Task ReallocateLeasePaymentsAsync(
         int leaseId,
+        IReadOnlyCollection<int>? forceRotateInvoiceIds = null,
         CancellationToken cancellationToken = default)
     {
         var invoices = await _db.RentInvoices
@@ -59,19 +70,39 @@ public sealed class RentInvoiceStore : IRentInvoiceStore
             .Select(p => new { p.Id, p.Amount, p.PaidOnUtc, p.PreferredInvoiceId })
             .ToListAsync(cancellationToken);
 
+        var remainingByPayment = payments.ToDictionary(p => p.Id, p => p.Amount);
         var remainingByInvoice = invoices.ToDictionary(i => i.Id, i => i.Amount);
 
+        // Pass 1: Honor valid explicit invoice preferences before FIFO so earlier
+        // unpinned payments cannot displace a later payment's explicit selection.
         foreach (var payment in payments)
         {
-            var remainingPayment = payment.Amount;
-            IEnumerable<RentInvoice> candidateInvoices = payment.PreferredInvoiceId.HasValue
-                ? invoices
-                    .OrderByDescending(i => i.Id == payment.PreferredInvoiceId.Value)
-                    .ThenBy(i => i.DueDate)
-                    .ThenBy(i => i.Id)
-                : invoices;
+            if (payment.PreferredInvoiceId is not int preferredId) continue;
+            if (!remainingByInvoice.TryGetValue(preferredId, out var needed) || needed <= 0m) continue;
 
-            foreach (var invoice in candidateInvoices)
+            var available = remainingByPayment[payment.Id];
+            if (available <= 0m) continue;
+
+            var applied = Math.Min(available, needed);
+            remainingByPayment[payment.Id] = available - applied;
+            remainingByInvoice[preferredId] = needed - applied;
+
+            _db.PaymentAllocations.Add(new PaymentAllocation
+            {
+                PaymentId = payment.Id,
+                RentInvoiceId = preferredId,
+                Amount = applied,
+                AllocatedAtUtc = payment.PaidOnUtc
+            });
+        }
+
+        // Pass 2: Allocate remaining unallocated payment balances in FIFO order.
+        foreach (var payment in payments)
+        {
+            var remainingPayment = remainingByPayment[payment.Id];
+            if (remainingPayment <= 0m) continue;
+
+            foreach (var invoice in invoices)
             {
                 if (remainingPayment <= 0m) break;
                 var needed = remainingByInvoice[invoice.Id];
@@ -105,8 +136,12 @@ public sealed class RentInvoiceStore : IRentInvoiceStore
             var oldStatus = previousStatusByInvoice[invoice.Id];
             invoice.Status = newStatus;
 
-            if (newStatus != oldStatus || newAllocated != oldAllocated)
+            if (newStatus != oldStatus ||
+                newAllocated != oldAllocated ||
+                (forceRotateInvoiceIds is not null && forceRotateInvoiceIds.Contains(invoice.Id)))
+            {
                 invoice.ConcurrencyStamp = Guid.NewGuid();
+            }
         }
     }
 
