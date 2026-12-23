@@ -98,7 +98,7 @@ describe("PropertyCardGrid", () => {
 
   it("renders units loading and units error retry states", async () => {
     const onRetryUnits = vi.fn();
-    const { rerender, user } = renderWithProviders(
+    renderWithProviders(
       <PropertyCardGrid
         properties={[property]}
         units={[]}
@@ -117,7 +117,7 @@ describe("PropertyCardGrid", () => {
     );
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
 
-    rerender(
+    const { user } = renderWithProviders(
       <PropertyCardGrid
         properties={[property]}
         units={[]}
@@ -133,6 +133,7 @@ describe("PropertyCardGrid", () => {
         emptyTitle="No properties"
         emptyDescription="Add one"
       />,
+      { auth: authState("Admin") },
     );
     expect(screen.getByText("Unit metrics unavailable")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retry" }));
