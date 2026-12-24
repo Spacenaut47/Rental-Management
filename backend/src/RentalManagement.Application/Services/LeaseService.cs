@@ -44,8 +44,9 @@ public sealed class LeaseService : ILeaseService
         int? unitId = null,
         int? tenantId = null,
         bool? active = null,
+        int? propertyId = null,
         CancellationToken cancellationToken = default)
-        => _queries.GetPagedAsync(query, unitId, tenantId, active, cancellationToken);
+        => _queries.GetPagedAsync(query, unitId, tenantId, active, propertyId, cancellationToken);
 
     public Task<LeaseReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
         => _queries.GetByIdAsync(id, cancellationToken);

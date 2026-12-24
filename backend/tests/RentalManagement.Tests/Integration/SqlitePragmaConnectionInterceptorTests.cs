@@ -14,11 +14,13 @@ public sealed class SqlitePragmaConnectionInterceptorTests
         var cancellationToken = TestContext.Current.CancellationToken;
         var dbPath = Path.Combine(Path.GetTempPath(), $"rm-wal-test-{Guid.NewGuid():N}.db");
 
+        var interceptor = new SqlitePragmaConnectionInterceptor();
+
         try
         {
             var options = new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={dbPath}")
-                .AddInterceptors(new SqlitePragmaConnectionInterceptor())
+                .AddInterceptors(interceptor)
                 .Options;
 
             await using (var db = new AppDbContext(options))
@@ -34,10 +36,34 @@ public sealed class SqlitePragmaConnectionInterceptorTests
                 (await ReadPragmaIntAsync(connection, "PRAGMA busy_timeout;", cancellationToken))
                     .Should().Be(5000);
                 (await ReadPragmaIntAsync(connection, "PRAGMA cache_size;", cancellationToken))
-                    .Should().Be(-20000);
+                    .Should().Be(-8000);
                 (await ReadPragmaIntAsync(connection, "PRAGMA temp_store;", cancellationToken))
                     .Should().Be(2);
             }
+
+            // Second connection via the same interceptor omits re-issuing WAL
+            // while still applying per-connection cache_size and temp_store.
+            var secondOptions = new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite($"Data Source={dbPath}")
+                .AddInterceptors(interceptor)
+                .Options;
+
+            await using (var db2 = new AppDbContext(secondOptions))
+            {
+                await db2.Database.OpenConnectionAsync(cancellationToken);
+                var connection2 = (SqliteConnection)db2.Database.GetDbConnection();
+                (await ReadPragmaStringAsync(connection2, "PRAGMA journal_mode;", cancellationToken))
+                    .Should().Be("wal");
+                (await ReadPragmaIntAsync(connection2, "PRAGMA cache_size;", cancellationToken))
+                    .Should().Be(-8000);
+            }
+
+            await using var probeConn = new SqliteConnection($"Data Source={dbPath}");
+            var freshInterceptor = new SqlitePragmaConnectionInterceptor();
+            freshInterceptor.BuildPragmaSql(probeConn).Should().Contain("PRAGMA journal_mode = WAL;");
+            freshInterceptor.BuildPragmaSql(probeConn).Should().NotContain("PRAGMA journal_mode = WAL;")
+                .And.Contain("PRAGMA synchronous = NORMAL;")
+                .And.Contain("PRAGMA cache_size = -8000;");
         }
         finally
         {

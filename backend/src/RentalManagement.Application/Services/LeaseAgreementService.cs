@@ -63,12 +63,14 @@ public sealed class LeaseAgreementService : ILeaseAgreementService
         CancellationToken cancellationToken = default)
         => _queries.GetByIdAsync(id, cancellationToken);
 
-    public async Task<(byte[] Content, string FileName)?> GetPdfAsync(
+    public async Task<AgreementPdfResult?> GetPdfAsync(
         int id,
         CancellationToken cancellationToken = default)
     {
         var pdf = await _store.GetPdfAsync(id, cancellationToken);
-        return pdf is null ? null : (pdf.Content, pdf.FileName);
+        return pdf is null
+            ? null
+            : new AgreementPdfResult(pdf.Content, pdf.FileName, pdf.ContentSha256, pdf.IsImmutable);
     }
 
     public Task<LeaseAgreementReadDto> CreateAsync(
@@ -295,7 +297,7 @@ public sealed class LeaseAgreementService : ILeaseAgreementService
         return await _queries.GetForTenantByIdAsync(tenant.Id, id, cancellationToken);
     }
 
-    public async Task<(byte[] Content, string FileName)?> GetForTenantPdfAsync(
+    public async Task<AgreementPdfResult?> GetForTenantPdfAsync(
         int userId,
         int id,
         CancellationToken cancellationToken = default)
@@ -304,7 +306,7 @@ public sealed class LeaseAgreementService : ILeaseAgreementService
         var pdf = await _store.GetPdfAsync(id, cancellationToken);
         return pdf is null || pdf.TenantId != tenant.Id
             ? null
-            : (pdf.Content, pdf.FileName);
+            : new AgreementPdfResult(pdf.Content, pdf.FileName, pdf.ContentSha256, pdf.IsImmutable);
     }
 
     public async Task<LeaseAgreementReadDto?> SignByTenantAsync(

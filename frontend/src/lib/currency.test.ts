@@ -1,3 +1,4 @@
+import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_CURRENCY,
@@ -12,6 +13,7 @@ import {
   resetExchangeRates,
   setCurrency,
   setExchangeRates,
+  useCurrency,
 } from "./currency";
 
 describe("currency", () => {
@@ -83,5 +85,32 @@ describe("currency", () => {
   it("falls back to zero for non-finite values", () => {
     expect(formatCurrency(Number.NaN)).toBe("$0.00");
     expect(formatWholeCurrency(Number.POSITIVE_INFINITY)).toBe("$0");
+  });
+
+  it("does not re-render useCurrency() on setExchangeRates() while on USD, but does on EUR", () => {
+    let renderCount = 0;
+    const { result } = renderHook(() => {
+      renderCount += 1;
+      return useCurrency();
+    });
+
+    expect(result.current).toBe("USD");
+    expect(renderCount).toBe(1);
+
+    act(() => {
+      setExchangeRates({ EUR: 0.92 }, { isLive: true });
+    });
+    expect(renderCount).toBe(1);
+
+    act(() => {
+      setCurrency("EUR");
+    });
+    expect(result.current).toBe("EUR");
+    expect(renderCount).toBe(2);
+
+    act(() => {
+      setExchangeRates({ EUR: 0.95 }, { isLive: true });
+    });
+    expect(renderCount).toBe(3);
   });
 });

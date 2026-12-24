@@ -135,8 +135,9 @@ logs/
 *.pid.lock
 *.seed
 
-# Generated agent skills (e.g., FluentAssertions NuGet package)
-.agents/
+# Generated agent skills (e.g., FluentAssertions NuGet package); keep curated workspace skills tracked
+.agents/*
+!.agents/skills/
 
 # Secrets and certificates
 *.pfx

@@ -43,13 +43,140 @@ function HomePage() {
   return role === "Tenant" ? <TenantPortalPage /> : <Dashboard />;
 }
 
+function CurrencyRoutes() {
+  // Subscribing here re-renders only the routed page content when the display
+  // currency changes, so Navbar and Sidebar never re-render.
+  useCurrency();
+  return (
+    <Routes>
+      <Route
+        path="/"
+        element={
+          <ProtectedRoute>
+            <HomePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tenant"
+        element={
+          <ProtectedRoute roles={["Tenant"]}>
+            <TenantPortalPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/properties"
+        element={
+          <ProtectedRoute roles={staffRoles}>
+            <PropertiesPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/properties/:id"
+        element={
+          <ProtectedRoute roles={staffRoles}>
+            <PropertyDetailPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tenants"
+        element={
+          <ProtectedRoute roles={staffRoles}>
+            <TenantsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tenants/:id"
+        element={
+          <ProtectedRoute roles={staffRoles}>
+            <TenantDetailPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/units"
+        element={
+          <ProtectedRoute roles={staffRoles}>
+            <UnitsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/leases"
+        element={
+          <ProtectedRoute roles={staffRoles}>
+            <LeasesPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/leases/:id"
+        element={
+          <ProtectedRoute roles={staffRoles}>
+            <LeaseDetailPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/payments"
+        element={
+          <ProtectedRoute roles={staffRoles}>
+            <PaymentsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/maintenance"
+        element={
+          <ProtectedRoute roles={staffRoles}>
+            <MaintenancePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/invitations"
+        element={
+          <ProtectedRoute roles={["Admin", "Manager"]}>
+            <InvitationsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/documents"
+        element={
+          <ProtectedRoute roles={staffRoles}>
+            <DocumentsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/audit"
+        element={
+          <ProtectedRoute roles={["Admin"]}>
+            <AdminAuditPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route path="/overview" element={<OverviewPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  );
+}
+
 export default function Router() {
   const authenticated = useAppSelector((s) => Boolean(s.auth.token && s.auth.user));
   const { collapsed } = useSidebarCollapsed();
   const location = useLocation();
-  // Subscribing here re-renders the whole shell when the display currency
-  // changes, so every formatted amount updates rather than just the selector.
-  useCurrency();
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -68,128 +195,7 @@ export default function Router() {
           {authenticated ? <AppBreadcrumbs /> : null}
           <div key={location.pathname} className="animate-fade-in">
             <Suspense fallback={<p className="state-loading">Loading.</p>}>
-              <Routes>
-                <Route
-                  path="/"
-                  element={
-                    <ProtectedRoute>
-                      <HomePage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/tenant"
-                  element={
-                    <ProtectedRoute roles={["Tenant"]}>
-                      <TenantPortalPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/properties"
-                  element={
-                    <ProtectedRoute roles={staffRoles}>
-                      <PropertiesPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/properties/:id"
-                  element={
-                    <ProtectedRoute roles={staffRoles}>
-                      <PropertyDetailPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/tenants"
-                  element={
-                    <ProtectedRoute roles={staffRoles}>
-                      <TenantsPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/tenants/:id"
-                  element={
-                    <ProtectedRoute roles={staffRoles}>
-                      <TenantDetailPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/units"
-                  element={
-                    <ProtectedRoute roles={staffRoles}>
-                      <UnitsPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/leases"
-                  element={
-                    <ProtectedRoute roles={staffRoles}>
-                      <LeasesPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/leases/:id"
-                  element={
-                    <ProtectedRoute roles={staffRoles}>
-                      <LeaseDetailPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/payments"
-                  element={
-                    <ProtectedRoute roles={staffRoles}>
-                      <PaymentsPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/maintenance"
-                  element={
-                    <ProtectedRoute roles={staffRoles}>
-                      <MaintenancePage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/invitations"
-                  element={
-                    <ProtectedRoute roles={["Admin", "Manager"]}>
-                      <InvitationsPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/documents"
-                  element={
-                    <ProtectedRoute roles={staffRoles}>
-                      <DocumentsPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/admin/audit"
-                  element={
-                    <ProtectedRoute roles={["Admin"]}>
-                      <AdminAuditPage />
-                    </ProtectedRoute>
-                  }
-                />
-
-                <Route path="/overview" element={<OverviewPage />} />
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<RegisterPage />} />
-                <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
-                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-                <Route path="/reset-password" element={<ResetPasswordPage />} />
-                <Route path="*" element={<NotFoundPage />} />
-              </Routes>
+              <CurrencyRoutes />
             </Suspense>
           </div>
         </main>

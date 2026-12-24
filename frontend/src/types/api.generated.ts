@@ -1316,6 +1316,7 @@ export type GetApiLeasesData = {
         unitId?: number | string;
         tenantId?: number | string;
         active?: boolean;
+        propertyId?: number | string;
     };
     url: '/api/Leases';
 };

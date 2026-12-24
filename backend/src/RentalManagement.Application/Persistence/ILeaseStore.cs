@@ -33,6 +33,7 @@ public interface ILeaseQueries
         int? unitId,
         int? tenantId,
         bool? active,
+        int? propertyId = null,
         CancellationToken cancellationToken = default);
 
     Task<LeaseReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default);

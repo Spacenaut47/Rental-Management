@@ -1,32 +1,8 @@
-import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import { baseApi } from "../baseApi";
+import { fetchAllPages, type BaseQueryFn } from "../pagination";
 import type { ListParams, PagedResult } from "../../types/paging";
 import { queryString } from "../../types/paging";
 import type { Payment } from "./paymentsApi";
-
-type BaseQueryFn = (arg: {
-  url: string;
-}) => Promise<
-  { data: unknown; error?: undefined } | { error: FetchBaseQueryError; data?: undefined }
->;
-
-async function fetchAllPages<T>(
-  fetchWithBQ: BaseQueryFn,
-  buildUrl: (page: number) => string,
-): Promise<{ data: T[] } | { error: FetchBaseQueryError }> {
-  const items: T[] = [];
-  let page = 1;
-  while (true) {
-    const res = await fetchWithBQ({ url: buildUrl(page) });
-    if (res.error) return { error: res.error };
-    const paged = res.data as PagedResult<T>;
-    items.push(...paged.items);
-    if (items.length >= paged.total || paged.items.length === 0) {
-      return { data: items };
-    }
-    page += 1;
-  }
-}
 
 export interface RentInvoice {
   id: number;

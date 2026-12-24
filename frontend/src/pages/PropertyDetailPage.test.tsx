@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import PropertyDetailPage from "./PropertyDetailPage";
@@ -41,19 +41,11 @@ const units = [
   },
 ];
 
-const tenant = {
-  id: 1,
-  firstName: "Ada",
-  lastName: "Lovelace",
-  email: "ada@test.local",
-  phone: "555-0100",
-  createdAt: "2026-01-01T00:00:00Z",
-};
-
 const lease = {
   id: 1,
   unitId: 1,
   tenantId: 1,
+  tenantName: "Ada Lovelace",
   startDateUtc: "2026-01-01T00:00:00Z",
   endDateUtc: "2026-12-31T00:00:00Z",
   monthlyRent: 1250,
@@ -107,9 +99,8 @@ function stubProperty() {
     "/api/properties/1": property,
     "/api/units": paged(units),
     "/api/leases": paged([lease]),
-    "/api/tenants": paged([tenant]),
     "/api/maintenance": paged([maintenance]),
-    "/api/payments/lease/1": paged([payment]),
+    "/api/payments": paged([payment]),
   });
 }
 
@@ -134,7 +125,7 @@ describe("PropertyDetailPage", () => {
   });
 
   it("switches tabs and syncs the selected tab with the URL", async () => {
-    stubProperty();
+    const fetchMock = stubProperty();
     const { user } = renderProperty();
 
     await screen.findByRole("heading", { level: 1, name: "Alpha Property" });
@@ -160,6 +151,15 @@ describe("PropertyDetailPage", () => {
     await user.click(screen.getByRole("tab", { name: "Units" }));
     expect(screen.getByTestId("route")).toHaveTextContent("/properties/1?tab=units");
     expect(await screen.findByText("Unit #1 — 2A")).toBeInTheDocument();
+
+    const urls = fetchMock.mock.calls.map(([input]) =>
+      typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+    );
+    expect(urls.some((url) => url.includes("/api/tenants"))).toBe(false);
+    expect(urls.some((url) => url.includes("/api/payments/lease/"))).toBe(false);
+    expect(urls.some((url) => url.includes("/api/leases") && url.includes("propertyId=1"))).toBe(
+      true,
+    );
   });
 
   it("honors a tab deep link and falls back for unknown tab values", async () => {
@@ -218,5 +218,50 @@ describe("PropertyDetailPage", () => {
     const dialog = await screen.findByRole("dialog", { name: "New Lease" });
     expect(within(dialog).getByLabelText("Unit")).toHaveValue("2");
     expect(within(dialog).getByLabelText("Monthly Rent (USD)")).toHaveValue(1500);
+  });
+
+  it("fetches all payment pages on the financial tab when payments exceed 200 items", async () => {
+    const page1Items = Array.from({ length: 200 }, (_, i) => ({
+      ...payment,
+      id: i + 1,
+      amount: 10,
+    }));
+    const page2Items = [{ ...payment, id: 201, amount: 50 }];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const parsed = new URL(raw, "http://localhost");
+        const path = parsed.pathname;
+        let body: unknown = { message: "Not found" };
+        let status = 200;
+
+        if (path === "/api/properties/1") body = property;
+        else if (path === "/api/units") body = paged(units);
+        else if (path === "/api/leases") body = paged([lease]);
+        else if (path === "/api/payments") {
+          const page = Number(parsed.searchParams.get("page") ?? "1");
+          body =
+            page === 1
+              ? { items: page1Items, page: 1, pageSize: 200, total: 201 }
+              : { items: page2Items, page: 2, pageSize: 200, total: 201 };
+        } else {
+          status = 404;
+        }
+
+        return new Response(JSON.stringify(body), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    renderProperty("/properties/1?tab=financial");
+
+    expect(await screen.findByText("Lease financial summary")).toBeInTheDocument();
+    expect(await screen.findByText("$2,050.00")).toBeInTheDocument();
+    expect(screen.getByText(/across 201 payments/)).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import TenantDetailPage from "./TenantDetailPage";
@@ -42,6 +42,8 @@ const lease = {
   id: 1,
   unitId: 1,
   tenantId: 1,
+  propertyName: "Alpha Property",
+  unitNumber: "2A",
   startDateUtc: "2026-01-01T00:00:00Z",
   endDateUtc: "2026-12-31T00:00:00Z",
   monthlyRent: 1250,
@@ -135,15 +137,13 @@ function stubTenant() {
     "/api/maintenance": paged([maintenance]),
     "/api/documents": paged([agreement]),
     "/api/tenant-invitations": paged([invitation]),
-    "/api/payments/lease/1/total": 1250,
-    "/api/payments/lease/1": paged([payment]),
-    "/api/payments": payment,
+    "/api/payments": paged([payment]),
   });
 }
 
 describe("TenantDetailPage", () => {
   it("renders contact details, current unit, portal status and lease overview", async () => {
-    stubTenant();
+    const fetchMock = stubTenant();
     renderTenant();
 
     expect(
@@ -164,6 +164,13 @@ describe("TenantDetailPage", () => {
     expect(screen.getByText("Lease #1")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit Tenant" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Record Payment" })).toBeInTheDocument();
+
+    const urls = fetchMock.mock.calls.map(([input]) =>
+      typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+    );
+    expect(urls.some((url) => url.includes("/api/payments/lease/"))).toBe(false);
+    expect(urls.some((url) => url.includes("/api/units"))).toBe(false);
+    expect(urls.some((url) => url.includes("/api/properties"))).toBe(false);
   });
 
   it("does not compute a current balance from an inactive lease", async () => {
@@ -192,7 +199,7 @@ describe("TenantDetailPage", () => {
   });
 
   it("summarizes payments per active lease when a tenant has multiple active leases", async () => {
-    const secondLease = { ...lease, id: 2, unitId: 2, monthlyRent: 1000 };
+    const secondLease = { ...lease, id: 2, unitId: 2, unitNumber: "3B", monthlyRent: 1000 };
     const secondUnit = { ...unit, id: 2, unitNumber: "3B" };
     stubApi({
       "/api/tenants/1": tenant,
@@ -202,10 +209,10 @@ describe("TenantDetailPage", () => {
       "/api/maintenance": paged([]),
       "/api/documents": paged([]),
       "/api/tenant-invitations": paged([invitation]),
-      "/api/payments/lease/1/total": 1250,
-      "/api/payments/lease/1": paged([payment]),
-      "/api/payments/lease/2/total": 500,
-      "/api/payments/lease/2": paged([]),
+      "/api/payments": paged([
+        payment,
+        { ...payment, id: 2, leaseId: 2, amount: 500, paidOnUtc: "2025-01-01T00:00:00Z" },
+      ]),
     });
     renderTenant();
 
@@ -300,8 +307,7 @@ describe("TenantDetailPage", () => {
       "/api/properties": paged([property]),
       "/api/maintenance": paged([maintenance]),
       "/api/documents": paged([agreement]),
-      "/api/payments/lease/1/total": 1250,
-      "/api/payments/lease/1": paged([payment]),
+      "/api/payments": paged([payment]),
     });
     renderWithProviders(
       <Routes>
@@ -350,5 +356,55 @@ describe("TenantDetailPage", () => {
     await user.click(screen.getByRole("button", { name: "New Lease" }));
     const dialog = await screen.findByRole("dialog", { name: "New Lease" });
     expect(within(dialog).getByLabelText("Primary Tenant")).toHaveValue("1");
+  });
+
+  it("fetches all payment pages for the tenant summary and payment ledger when payments exceed 200 items", async () => {
+    const page1Items = Array.from({ length: 200 }, (_, i) => ({
+      ...payment,
+      id: i + 1,
+      amount: 10,
+    }));
+    const page2Items = [{ ...payment, id: 201, amount: 50 }];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const parsed = new URL(raw, "http://localhost");
+        const path = parsed.pathname;
+        let body: unknown = { message: "Not found" };
+        let status = 200;
+
+        if (path === "/api/tenants/1") body = tenant;
+        else if (path === "/api/leases") body = paged([lease]);
+        else if (path === "/api/tenant-invitations") body = paged([invitation]);
+        else if (path === "/api/payments") {
+          const page = Number(parsed.searchParams.get("page") ?? "1");
+          body =
+            page === 1
+              ? { items: page1Items, page: 1, pageSize: 200, total: 201 }
+              : { items: page2Items, page: 2, pageSize: 200, total: 201 };
+        } else {
+          status = 404;
+        }
+
+        return new Response(JSON.stringify(body), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const { user } = renderTenant();
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Ada Lovelace" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("$2,050.00")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Payment Ledger" }));
+    expect(await screen.findByText("Payment #201")).toBeInTheDocument();
+    expect(screen.getAllByText(/Payment #/)).toHaveLength(201);
   });
 });

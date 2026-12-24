@@ -119,12 +119,21 @@ const subscribe = (listener: () => void) => {
   };
 };
 
+/** Subscribes to live exchange-rate updates without coupling to the selected currency. */
+export function useExchangeRatesVersion(): number {
+  return useSyncExternalStore(
+    subscribe,
+    () => ratesVersion,
+    () => 0,
+  );
+}
+
 /** Subscribes a component to currency or live-rate changes so formatted amounts re-render. */
 export function useCurrency(): CurrencyCode {
   useSyncExternalStore(
     subscribe,
-    () => `${currentCurrency}:${ratesVersion}`,
-    () => `${DEFAULT_CURRENCY}:0`,
+    () => (currentCurrency === "USD" ? "USD" : `${currentCurrency}:${ratesVersion}`),
+    () => DEFAULT_CURRENCY,
   );
   return currentCurrency;
 }

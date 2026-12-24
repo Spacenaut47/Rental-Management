@@ -18,5 +18,9 @@ public class CurrencyController : ControllerBase
     [AllowAnonymous]
     [ProducesResponseType(typeof(ExchangeRatesDto), StatusCodes.Status200OK)]
     public async Task<ActionResult<ExchangeRatesDto>> GetRates(CancellationToken cancellationToken = default)
-        => Ok(await _exchangeRates.GetLatestAsync(cancellationToken));
+    {
+        var result = await _exchangeRates.GetLatestAsync(cancellationToken);
+        Response.Headers.CacheControl = result.IsLive && !result.IsStale ? "public, max-age=300" : "no-store";
+        return Ok(result);
+    }
 }

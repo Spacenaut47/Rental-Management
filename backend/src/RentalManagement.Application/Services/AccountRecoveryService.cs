@@ -25,6 +25,7 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
     private readonly TimeProvider _timeProvider;
     private readonly AccountRecoveryOptions _options;
     private readonly PortalOptions _portalOptions;
+    private readonly ISecurityStampCache? _securityStampCache;
 
     public AccountRecoveryService(
         IUserStore users,
@@ -37,7 +38,8 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
         IUnitOfWork uow,
         TimeProvider timeProvider,
         AccountRecoveryOptions options,
-        PortalOptions portalOptions)
+        PortalOptions portalOptions,
+        ISecurityStampCache? securityStampCache = null)
     {
         _users = users ?? throw new ArgumentNullException(nameof(users));
         _tokens = tokens ?? throw new ArgumentNullException(nameof(tokens));
@@ -50,6 +52,7 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _portalOptions = portalOptions ?? throw new ArgumentNullException(nameof(portalOptions));
+        _securityStampCache = securityStampCache;
     }
 
     public Task RequestResetAsync(
@@ -95,6 +98,7 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
             };
             _tokens.Add(reset);
             await _uow.SaveChangesAsync(ct);
+            _securityStampCache?.Invalidate(reset.UserId);
 
             await _audit.AddAsync(
                 "system",
@@ -104,6 +108,7 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
                 "Password recovery requested.",
                 ct);
             await _uow.SaveChangesAsync(ct);
+            _securityStampCache?.Invalidate(reset.UserId);
 
             return (tokenValue, reset.ExpiresAtUtc);
         }, cancellationToken);
@@ -111,14 +116,14 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
         await TrySendResetEmailAsync(account, token, expiresAtUtc, cancellationToken);
     }
 
-    public Task ResetPasswordAsync(
+    public async Task ResetPasswordAsync(
         string token,
         string newPassword,
         CancellationToken cancellationToken = default)
     {
         var hash = HashToken(token.Trim());
 
-        return _uow.ExecuteInTransactionAsync(async ct =>
+        var resetUserId = await _uow.ExecuteInTransactionAsync<int>(async ct =>
         {
             var now = _timeProvider.GetUtcNow().UtcDateTime;
 
@@ -165,7 +170,11 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
                 "Password reset completed.",
                 ct);
             await _uow.SaveChangesAsync(ct);
+
+            return reset.UserId;
         }, cancellationToken);
+
+        _securityStampCache?.Invalidate(resetUserId);
     }
 
     private async Task TrySendResetEmailAsync(

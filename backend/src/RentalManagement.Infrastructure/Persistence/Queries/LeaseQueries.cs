@@ -23,12 +23,14 @@ public sealed class LeaseQueries : ILeaseQueries
         int? unitId,
         int? tenantId,
         bool? active,
+        int? propertyId = null,
         CancellationToken cancellationToken = default)
     {
         paging.Normalize();
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var query = _db.Leases.AsNoTracking();
 
+        if (propertyId.HasValue) query = query.Where(l => l.Unit != null && l.Unit.PropertyId == propertyId.Value);
         if (unitId.HasValue) query = query.Where(l => l.UnitId == unitId.Value);
         if (tenantId.HasValue) query = query.Where(l => l.LeaseTenants.Any(lt => lt.TenantId == tenantId.Value));
 

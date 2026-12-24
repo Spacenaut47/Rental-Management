@@ -92,19 +92,27 @@ public sealed class DashboardService : IDashboardService
             })
             .ToListAsync(cancellationToken);
 
+        var closedStatus = (int)MaintenanceStatus.Closed;
+        var counts = await _db.Database
+            .SqlQuery<SummaryCountsRow>($"""
+                SELECT
+                    (SELECT COUNT(*) FROM Properties) AS Properties,
+                    (SELECT COUNT(*) FROM Tenants) AS Tenants,
+                    (SELECT COUNT(*) FROM Units) AS Units,
+                    (SELECT COUNT(DISTINCT UnitId) FROM Leases WHERE IsActive = 1 AND StartDateUtc <= {now} AND {now} < EndDateUtc) AS OccupiedUnits,
+                    (SELECT COUNT(*) FROM Leases WHERE IsActive = 1 AND StartDateUtc <= {now} AND {now} < EndDateUtc) AS ActiveLeases,
+                    (SELECT COUNT(*) FROM MaintenanceRequests WHERE Status <> {closedStatus}) AS OpenMaintenance
+                """)
+            .SingleAsync(cancellationToken);
+
         return new DashboardSummaryDto
         {
-            Properties = await _db.Properties.AsNoTracking().CountAsync(cancellationToken),
-            Tenants = await _db.Tenants.AsNoTracking().CountAsync(cancellationToken),
-            Units = await _db.Units.AsNoTracking().CountAsync(cancellationToken),
-            OccupiedUnits = await activeLeases
-                .Select(l => l.UnitId)
-                .Distinct()
-                .CountAsync(cancellationToken),
-            ActiveLeases = await activeLeases.CountAsync(cancellationToken),
-            OpenMaintenance = await _db.MaintenanceRequests
-                .AsNoTracking()
-                .CountAsync(m => m.Status != MaintenanceStatus.Closed, cancellationToken),
+            Properties = counts.Properties,
+            Tenants = counts.Tenants,
+            Units = counts.Units,
+            OccupiedUnits = counts.OccupiedUnits,
+            ActiveLeases = counts.ActiveLeases,
+            OpenMaintenance = counts.OpenMaintenance,
             TotalPayments = await _db.Payments
                 .AsNoTracking()
                 .SumAsync(p => (decimal?)p.Amount, cancellationToken) ?? 0m,
@@ -150,23 +158,24 @@ public sealed class DashboardService : IDashboardService
                 1,
                 MidpointRounding.AwayFromZero);
 
-        var activeLeases = _db.Leases
-            .AsNoTracking()
-            .Where(l => l.IsActive && l.StartDateUtc <= now && now < l.EndDateUtc);
+        var expiringCutoff = now.AddDays(30);
+        var counts = await _db.Database
+            .SqlQuery<AnalyticsCountsRow>($"""
+                SELECT
+                    (SELECT COUNT(*) FROM Units) AS TotalUnits,
+                    (SELECT COUNT(DISTINCT UnitId) FROM Leases WHERE IsActive = 1 AND StartDateUtc <= {now} AND {now} < EndDateUtc) AS OccupiedUnits,
+                    (SELECT COUNT(*) FROM Leases WHERE IsActive = 1 AND StartDateUtc <= {now} AND {now} < EndDateUtc AND EndDateUtc <= {expiringCutoff}) AS LeasesExpiringSoon
+                """)
+            .SingleAsync(cancellationToken);
 
-        var totalUnits = await _db.Units.AsNoTracking().CountAsync(cancellationToken);
-        var occupiedUnits = totalUnits == 0
-            ? 0
-            : await activeLeases.Select(l => l.UnitId).Distinct().CountAsync(cancellationToken);
-        var occupancyRate = totalUnits == 0
+        var occupancyRate = counts.TotalUnits == 0
             ? 0d
             : (double)Math.Round(
-                (decimal)occupiedUnits / totalUnits * 100m,
+                (decimal)counts.OccupiedUnits / counts.TotalUnits * 100m,
                 1,
                 MidpointRounding.AwayFromZero);
 
-        var leasesExpiringSoon = await activeLeases
-            .CountAsync(l => l.EndDateUtc <= now.AddDays(30), cancellationToken);
+        var leasesExpiringSoon = counts.LeasesExpiringSoon;
 
         var dailyTotals = dailyRows.ToDictionary(r => r.Date, r => r.Total);
 
@@ -207,4 +216,17 @@ public sealed class DashboardService : IDashboardService
             MaintenanceByStatus = maintenanceByStatus
         };
     }
+
+    private sealed record SummaryCountsRow(
+        int Properties,
+        int Tenants,
+        int Units,
+        int OccupiedUnits,
+        int ActiveLeases,
+        int OpenMaintenance);
+
+    private sealed record AnalyticsCountsRow(
+        int TotalUnits,
+        int OccupiedUnits,
+        int LeasesExpiringSoon);
 }

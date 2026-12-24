@@ -41,12 +41,12 @@ namespace RentalManagement.Tests.Controllers
         {
             var paging = new PagedQuery();
             var leases = new List<LeaseReadDto> { new() { Id = 1, UnitId = 1, TenantId = 1 } };
-            _serviceMock.Setup(s => s.GetAllAsync(paging, null, null, null, It.IsAny<CancellationToken>()))
+            _serviceMock.Setup(s => s.GetAllAsync(paging, null, null, null, null, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new PagedResult<LeaseReadDto> { Items = leases, Total = leases.Count });
 
             var controller = CreateController();
 
-            var result = await controller.GetAll(paging, null, null, null, TestContext.Current.CancellationToken);
+            var result = await controller.GetAll(paging, null, null, null, null, TestContext.Current.CancellationToken);
 
             var ok = result.Result as OkObjectResult;
             ok.Should().NotBeNull();
