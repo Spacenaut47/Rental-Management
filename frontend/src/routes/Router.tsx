@@ -27,6 +27,7 @@ const TenantsPage = lazy(() => import("../pages/TenantsPage"));
 const TenantDetailPage = lazy(() => import("../pages/TenantDetailPage"));
 const UnitsPage = lazy(() => import("../pages/UnitsPage"));
 const LeasesPage = lazy(() => import("../pages/LeasesPage"));
+const LeaseDetailPage = lazy(() => import("../pages/LeaseDetailPage"));
 const PaymentsPage = lazy(() => import("../pages/PaymentsPage"));
 const MaintenancePage = lazy(() => import("../pages/MaintenancePage"));
 const AdminAuditPage = lazy(() => import("../pages/AdminAuditPage"));
@@ -129,6 +130,14 @@ export default function Router() {
                   element={
                     <ProtectedRoute roles={staffRoles}>
                       <LeasesPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/leases/:id"
+                  element={
+                    <ProtectedRoute roles={staffRoles}>
+                      <LeaseDetailPage />
                     </ProtectedRoute>
                   }
                 />

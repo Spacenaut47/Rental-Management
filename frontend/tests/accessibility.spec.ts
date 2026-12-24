@@ -487,4 +487,22 @@ test.describe("Accessibility", () => {
     ).toBeVisible();
     await expectNoSeriousViolations(page, "Tenant 360 detail hub");
   });
+
+  test("lease 360 detail hub and record payment drawer have no serious or critical WCAG violations", async ({
+    page,
+    request,
+  }) => {
+    const token = await apiLogin(request);
+    const { lease } = await leaseFixture(request, token);
+
+    await uiLogin(page);
+    await page.goto(`/leases/${lease.id}`);
+    await expect(page.getByRole("heading", { name: /Lease LSE-/ })).toBeVisible();
+    await expectNoSeriousViolations(page, "Lease 360 detail hub");
+
+    await page.getByRole("button", { name: "Record Payment" }).click();
+    const dialog = page.getByRole("dialog", { name: "Record payment" });
+    await expect(dialog).toBeVisible();
+    await expectNoSeriousViolations(page, "Lease 360 record payment drawer");
+  });
 });

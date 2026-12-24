@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
+import HubLink from "../components/hub/HubLink";
+import { NewLeaseDrawer, RecordPaymentDrawer } from "../components/hub/QuickCreateDrawers";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { Building2, DoorOpen, Pencil, Plus } from "lucide-react";
+import { Building2, DoorOpen, FileText, Pencil, Plus, Wallet } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import RoleGate from "../features/auth/RoleGate";
@@ -21,6 +23,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { formatCurrency } from "../lib/currency";
 import { formatUtcDate } from "../lib/dates";
+import { entityCode } from "../lib/entityCodes";
 import { getErrorMessage } from "../lib/errors";
 import {
   maintenancePriorityLabel,
@@ -361,6 +364,9 @@ export default function PropertyDetailPage() {
   const [createUnit, { isLoading: creatingUnit }] = useCreateUnitMutation();
 
   const [sheet, setSheet] = useState<"edit" | "addUnit" | null>(null);
+  const [newLeaseUnitId, setNewLeaseUnitId] = useState<number | undefined>(undefined);
+  const [newLeaseOpen, setNewLeaseOpen] = useState(false);
+  const [paymentLeaseId, setPaymentLeaseId] = useState<number | null>(null);
   const [propertyForm, setPropertyForm] = useState<PropertyCreate>(emptyPropertyForm);
   const [unitForm, setUnitForm] = useState<UnitCreate>(emptyUnitForm);
   const [propertyError, setPropertyError] = useState("");
@@ -537,6 +543,33 @@ export default function PropertyDetailPage() {
         );
       },
     },
+    ...(canManage
+      ? [
+          {
+            id: "actions",
+            header: "Actions",
+            align: "right" as const,
+            cell: (unit: Unit) => {
+              const occupied = unit.isOccupied || occupiedUnitIds.has(unit.id);
+              if (occupied) return null;
+              return (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`New lease for unit ${unit.unitNumber}`}
+                  onClick={() => {
+                    setNewLeaseUnitId(unit.id);
+                    setNewLeaseOpen(true);
+                  }}
+                >
+                  New lease
+                </Button>
+              );
+            },
+          },
+        ]
+      : []),
   ];
 
   const leaseColumns: DataTableColumn<Lease>[] = [
@@ -545,7 +578,15 @@ export default function PropertyDetailPage() {
       header: "Lease",
       cell: (lease) => (
         <div className="min-w-0">
-          <p className="font-medium text-ink">Lease #{lease.id}</p>
+          <p className="font-medium text-ink">
+            <HubLink
+              entity="lease"
+              id={lease.id}
+              className="rounded-sm font-medium text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+            >
+              Lease #{lease.id}
+            </HubLink>
+          </p>
           <p className="text-xs text-muted">{unitLabel(lease.unitId)}</p>
         </div>
       ),
@@ -554,12 +595,13 @@ export default function PropertyDetailPage() {
       id: "tenant",
       header: "Tenant",
       cell: (lease) => (
-        <Link
-          to={`/tenants/${lease.tenantId}`}
+        <HubLink
+          entity="tenant"
+          id={lease.tenantId}
           className="rounded-sm font-medium text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
         >
           {tenantLabel(lease.tenantId)}
-        </Link>
+        </HubLink>
       ),
     },
     {
@@ -583,6 +625,27 @@ export default function PropertyDetailPage() {
       header: "Status",
       cell: () => <Badge variant="success">Active</Badge>,
     },
+    ...(canManage
+      ? [
+          {
+            id: "actions",
+            header: "Actions",
+            align: "right" as const,
+            cell: (lease: Lease) => (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Record payment for ${lease.code ?? entityCode("Lease", lease.id)}`}
+                onClick={() => setPaymentLeaseId(lease.id)}
+              >
+                <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                Record payment
+              </Button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   const maintenanceColumns: DataTableColumn<MaintenanceItem>[] = [
@@ -640,7 +703,15 @@ export default function PropertyDetailPage() {
       header: "Lease",
       cell: (lease) => (
         <div className="min-w-0">
-          <p className="font-medium text-ink">Lease #{lease.id}</p>
+          <p className="font-medium text-ink">
+            <HubLink
+              entity="lease"
+              id={lease.id}
+              className="rounded-sm font-medium text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+            >
+              Lease #{lease.id}
+            </HubLink>
+          </p>
           <p className="text-xs text-muted">
             {unitLabel(lease.unitId)} • {tenantLabel(lease.tenantId)}
           </p>
@@ -701,9 +772,19 @@ export default function PropertyDetailPage() {
                   <Pencil className="h-4 w-4" aria-hidden="true" />
                   Edit Property
                 </Button>
-                <Button type="button" onClick={openAddUnit}>
+                <Button type="button" variant="secondary" onClick={openAddUnit}>
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Add Unit
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setNewLeaseUnitId(undefined);
+                    setNewLeaseOpen(true);
+                  }}
+                >
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                  New Lease
                 </Button>
               </div>
             </RoleGate>
@@ -878,6 +959,21 @@ export default function PropertyDetailPage() {
             </div>
           </form>
         </FormSheet>
+
+        <NewLeaseDrawer
+          open={newLeaseOpen}
+          onClose={() => setNewLeaseOpen(false)}
+          defaultPropertyId={property.id}
+          defaultUnitId={newLeaseUnitId}
+        />
+
+        <RecordPaymentDrawer
+          open={paymentLeaseId !== null}
+          onClose={() => setPaymentLeaseId(null)}
+          leases={activeLeases}
+          defaultLeaseId={paymentLeaseId ?? 0}
+          lockLease
+        />
       </RoleGate>
     </div>
   );

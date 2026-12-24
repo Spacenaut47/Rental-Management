@@ -99,7 +99,7 @@ describe("UnitAvailabilityGrid", () => {
     );
     expect(within(occupied).getByRole("link", { name: "Lease #10" })).toHaveAttribute(
       "href",
-      "/leases?edit=10",
+      "/leases/10",
     );
 
     const vacant = within(alpha).getByRole("article", {
@@ -151,7 +151,7 @@ describe("UnitAvailabilityGrid", () => {
     );
     expect(within(occupied).getByRole("link", { name: "Lease #12" })).toHaveAttribute(
       "href",
-      "/leases?edit=12",
+      "/leases/12",
     );
   });
 

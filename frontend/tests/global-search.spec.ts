@@ -30,8 +30,8 @@ test.describe("Global search", () => {
     await expect(option).toBeVisible();
     await option.click();
 
-    await expect(page).toHaveURL(new RegExp(`/properties\\?edit=${property.id}$`));
-    await expect(page.getByRole("dialog", { name: "Edit property" })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/properties/${property.id}$`));
+    await expect(page.getByRole("heading", { name })).toBeVisible();
   });
 
   test("returns typed results from the API", async ({ request }) => {
@@ -51,7 +51,7 @@ test.describe("Global search", () => {
         expect.objectContaining({
           entityType: "Property",
           title: name,
-          href: expect.stringMatching(/^\/properties\?edit=\d+$/),
+          href: expect.stringMatching(/^\/properties\/\d+$/),
         }),
       ]),
     );

@@ -6,7 +6,7 @@ Security fixes are applied to the latest released version.
 
 | Version        | Supported |
 | -------------- | --------- |
-| 1.9.x          | Yes       |
+| 3.2.x          | Yes       |
 | Older releases | No        |
 
 ## Reporting a vulnerability
@@ -56,8 +56,9 @@ Before deploying:
   request/trace identifiers over raw request data.
 - The release workflow publishes the API image to GHCR and redeploys the
   production Railway API on stable releases. Netlify hosts the static frontend
-  build. Keep `Cors:AllowedOrigins` and `VITE_API_BASE` aligned
-  when deploying your own instances.
+  build using same-origin `/api` proxied via `dist/_redirects` (keeping
+  authentication cookies first-party). When self-hosting cross-origin, keep
+  `Cors:AllowedOrigins` and `VITE_API_BASE` aligned.
 - Pull-request previews deploy only same-repository frontend
   builds to a dedicated Netlify preview site. Fork pull requests are skipped and
   never receive the Netlify token. Preview URLs are public; do not include
@@ -75,7 +76,7 @@ production environment.
 
 ## Dependencies
 
-Dependabot monitors npm, NuGet, GitHub Actions, and Docker image dependencies.
+Dependabot monitors pnpm (npm ecosystem), NuGet, GitHub Actions, and Docker image dependencies.
 Dependency review blocks high-severity dependency changes on pull requests.
 CodeQL analyzes the source, and CI scans container images for fixed critical
 vulnerabilities before pushing to GHCR. Review dependency advisories and the CI results before release;

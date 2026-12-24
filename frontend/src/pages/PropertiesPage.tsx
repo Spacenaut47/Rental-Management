@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import HubLink from "../components/hub/HubLink";
 import { LayoutGrid, List as ListIcon } from "lucide-react";
 import {
   useListPropertiesQuery,
@@ -321,12 +321,13 @@ export default function PropertiesPage() {
       sortKey: "name",
       cell: (property) => (
         <div className="min-w-0">
-          <Link
-            to={`/properties/${property.id}`}
+          <HubLink
+            entity="property"
+            id={property.id}
             className="rounded-sm font-medium text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
           >
             {property.name}
-          </Link>
+          </HubLink>
           <p className="text-xs text-muted">{property.code ?? `Property #${property.id}`}</p>
         </div>
       ),

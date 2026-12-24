@@ -23,7 +23,7 @@ describe("AppBreadcrumbs", () => {
     expect(screen.getByText("Properties")).toHaveAttribute("aria-current", "page");
   });
 
-  it("hides on property and tenant detail routes that render their own breadcrumb", () => {
+  it("hides on property, tenant, and lease detail routes that render their own breadcrumb", () => {
     const property = renderWithProviders(<AppBreadcrumbs />, {
       auth: authState("Admin"),
       route: "/properties/1",
@@ -36,6 +36,13 @@ describe("AppBreadcrumbs", () => {
       route: "/tenants/1",
     });
     expect(tenant.container).toBeEmptyDOMElement();
+    tenant.unmount();
+
+    const lease = renderWithProviders(<AppBreadcrumbs />, {
+      auth: authState("Admin"),
+      route: "/leases/1",
+    });
+    expect(lease.container).toBeEmptyDOMElement();
   });
 
   it("renders Admin parent segment on /admin/audit", () => {

@@ -78,6 +78,18 @@ export type DashboardSummaryDto = {
     actionMaintenance?: Array<DashboardMaintenanceActionDto>;
 };
 
+export type ExchangeRatesDto = {
+    base?: string;
+    asOfDate?: null | string;
+    fetchedAtUtc?: string;
+    source?: string;
+    isLive?: boolean;
+    isStale?: boolean;
+    rates?: {
+        [key: string]: number | string;
+    };
+};
+
 export type ForgotPasswordRequest = {
     emailOrUsername: string;
 };
@@ -899,6 +911,22 @@ export type PostApiClientLogsResponses = {
      */
     202: unknown;
 };
+
+export type GetApiCurrencyRatesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/Currency/rates';
+};
+
+export type GetApiCurrencyRatesResponses = {
+    /**
+     * OK
+     */
+    200: ExchangeRatesDto;
+};
+
+export type GetApiCurrencyRatesResponse = GetApiCurrencyRatesResponses[keyof GetApiCurrencyRatesResponses];
 
 export type GetApiDashboardSummaryData = {
     body?: never;

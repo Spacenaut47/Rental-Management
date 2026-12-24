@@ -20,7 +20,7 @@ export default function AppBreadcrumbs() {
   if (
     pathname === "/" ||
     (role === "Tenant" && pathname === "/tenant") ||
-    /^\/(properties|tenants)\/[^/]+$/.test(pathname)
+    /^\/(properties|tenants|leases)\/[^/]+$/.test(pathname)
   ) {
     return null;
   }

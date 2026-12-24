@@ -13,10 +13,16 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import { useAppSelector } from "../../app/hooks";
+import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { useTheme } from "../../hooks/useTheme";
 import { navigationChordsForRole } from "../../hooks/useKeyboardShortcuts";
+import { entityCode, hubHref, parseEntityCode, type EntityType } from "../../lib/entityCodes";
 import { navigationFor } from "../../lib/navigation";
+import {
+  prefetchLeaseDetail,
+  prefetchPropertyDetail,
+  prefetchTenantDetail,
+} from "../../lib/prefetch";
 import { useSearchQuery } from "../../services/endpoints/searchApi";
 import Modal from "../ui/Modal";
 
@@ -27,6 +33,7 @@ type PaletteItem = {
   to?: string;
   onSelect?: () => void;
   icon: LucideIcon;
+  entity?: { type: EntityType; id: number };
 };
 
 const recordIcons: Record<string, LucideIcon> = {
@@ -48,6 +55,7 @@ export default function CommandPalette({ onShowShortcuts }: { onShowShortcuts?: 
   const [active, setActive] = useState(0);
   const listboxId = useId();
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
   const { setTheme } = useTheme();
   const role = useAppSelector((state) => state.auth.user?.role);
   const term = query.trim();
@@ -127,19 +135,43 @@ export default function CommandPalette({ onShowShortcuts }: { onShowShortcuts?: 
 
     if (!canSearchRecords) return [...sections, ...themeActions];
 
-    return [
-      ...sections,
-      ...records
-        .filter((record) => isSafeRelativePath(record.href))
-        .map((record) => ({
-          key: `${record.entityType}-${record.id}`,
-          label: record.title,
-          hint: `${record.entityType} · ${record.subtitle}`,
-          to: record.href,
-          icon: recordIcons[record.entityType] ?? Search,
-        })),
-      ...themeActions,
-    ];
+    const safeRecords = records.filter((record) => isSafeRelativePath(record.href));
+    const parsedCode = parseEntityCode(term);
+    const matchingRecord = parsedCode
+      ? safeRecords.find(
+          (record) => record.entityType === parsedCode.entityType && record.id === parsedCode.id,
+        )
+      : undefined;
+
+    const toRecordItem = (record: (typeof safeRecords)[number]): PaletteItem => ({
+      key: `${record.entityType}-${record.id}`,
+      label: record.title,
+      hint: `${entityCode(record.entityType, record.id)} · ${record.entityType} · ${record.subtitle}`,
+      to: record.href,
+      icon: recordIcons[record.entityType] ?? Search,
+      entity: { type: record.entityType, id: record.id },
+    });
+
+    const codeJumpItems: PaletteItem[] = parsedCode
+      ? matchingRecord
+        ? [toRecordItem(matchingRecord)]
+        : [
+            {
+              key: `code-${parsedCode.entityType}-${parsedCode.id}`,
+              label: `Open ${entityCode(parsedCode.entityType, parsedCode.id)}`,
+              hint: `${parsedCode.entityType} · 360° hub`,
+              to: hubHref(parsedCode.entityType, parsedCode.id),
+              icon: recordIcons[parsedCode.entityType] ?? Search,
+              entity: { type: parsedCode.entityType, id: parsedCode.id },
+            },
+          ]
+      : [];
+
+    const remainingRecordItems = safeRecords
+      .filter((record) => record !== matchingRecord)
+      .map(toRecordItem);
+
+    return [...codeJumpItems, ...sections, ...remainingRecordItems, ...themeActions];
   }, [canSearchRecords, onShowShortcuts, records, role, setTheme, term]);
 
   useEffect(() => {
@@ -171,14 +203,25 @@ export default function CommandPalette({ onShowShortcuts }: { onShowShortcuts?: 
     close();
   };
 
+  const warmEntity = (entity?: { type: EntityType; id: number }) => {
+    if (!entity) return;
+    if (entity.type === "Property") prefetchPropertyDetail(dispatch, entity.id);
+    else if (entity.type === "Tenant") prefetchTenantDetail(dispatch, entity.id);
+    else if (entity.type === "Lease") prefetchLeaseDetail(dispatch, entity.id);
+  };
+
   const handleInputKey = (event: KeyboardEvent<HTMLInputElement>) => {
     const current = Math.min(active, Math.max(results.length - 1, 0));
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActive(Math.min(current + 1, results.length - 1));
+      const nextIndex = Math.min(current + 1, results.length - 1);
+      setActive(nextIndex);
+      warmEntity(results[nextIndex]?.entity);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActive(Math.max(current - 1, 0));
+      const nextIndex = Math.max(current - 1, 0);
+      setActive(nextIndex);
+      warmEntity(results[nextIndex]?.entity);
     } else if (event.key === "Enter") {
       event.preventDefault();
       const item = results[current];
@@ -226,7 +269,7 @@ export default function CommandPalette({ onShowShortcuts }: { onShowShortcuts?: 
           aria-activedescendant={activeDescendant}
           className="field-input"
           autoComplete="off"
-          placeholder="Jump to a section or record…"
+          placeholder="Jump to a section, record, or code (e.g. LSE-2041)…"
           value={query}
           onChange={(event) => {
             const next = event.target.value;
@@ -252,7 +295,10 @@ export default function CommandPalette({ onShowShortcuts }: { onShowShortcuts?: 
                 role="option"
                 aria-selected={index === selected}
                 onClick={() => select(item)}
-                onMouseEnter={() => setActive(index)}
+                onMouseEnter={() => {
+                  setActive(index);
+                  warmEntity(item.entity);
+                }}
                 className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition ${
                   index === selected
                     ? "bg-brand-soft text-brand-dark"

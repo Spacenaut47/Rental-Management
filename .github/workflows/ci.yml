@@ -365,7 +365,7 @@ jobs:
           if [ "$SNAPSHOTS_AVAILABLE" != "true" ]; then
             args+=(--grep-invert "Visual regression")
           fi
-          pnpm run test:e2e -- "${args[@]}"
+          pnpm exec playwright test "${args[@]}"
 
       - name: Upload Playwright artifacts
         if: failure()

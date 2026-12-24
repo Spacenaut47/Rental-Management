@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { Building2, Mail, Pencil, Phone, Wallet } from "lucide-react";
+import HubLink from "../components/hub/HubLink";
+import { AddChargeDrawer, NewLeaseDrawer } from "../components/hub/QuickCreateDrawers";
+import { Building2, FileText, Mail, Pencil, Phone, Plus, Wallet } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { toastAdded } from "../features/toasts/toastSlice";
 import RoleGate from "../features/auth/RoleGate";
@@ -444,6 +446,8 @@ export default function TenantDetailPage() {
   const [createPayment, { isLoading: creatingPayment }] = useCreatePaymentMutation();
 
   const [sheet, setSheet] = useState<"edit" | "payment" | null>(null);
+  const [newLeaseOpen, setNewLeaseOpen] = useState(false);
+  const [chargeOpen, setChargeOpen] = useState(false);
   const [tenantForm, setTenantForm] = useState<TenantCreate>(emptyTenantForm);
   const [paymentForm, setPaymentForm] = useState<PaymentFormState>(emptyPaymentForm);
   const [paidOn, setPaidOn] = useState(todayInputValue);
@@ -623,7 +627,15 @@ export default function TenantDetailPage() {
       header: "Lease",
       cell: (lease) => (
         <div className="min-w-0">
-          <p className="font-medium text-ink">Lease #{lease.id}</p>
+          <p className="font-medium text-ink">
+            <HubLink
+              entity="lease"
+              id={lease.id}
+              className="rounded-sm font-medium text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+            >
+              Lease #{lease.id}
+            </HubLink>
+          </p>
           <p className="text-xs text-muted">{leaseUnitLabel(lease)}</p>
         </div>
       ),
@@ -852,6 +864,19 @@ export default function TenantDetailPage() {
                 <Button type="button" variant="secondary" onClick={openEdit}>
                   <Pencil className="h-4 w-4" aria-hidden="true" />
                   Edit Tenant
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => setNewLeaseOpen(true)}>
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                  New Lease
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={leases.length === 0}
+                  onClick={() => setChargeOpen(true)}
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add Charge
                 </Button>
                 <Button type="button" onClick={openPayment}>
                   <Wallet className="h-4 w-4" aria-hidden="true" />
@@ -1213,6 +1238,19 @@ export default function TenantDetailPage() {
             </div>
           </form>
         </FormSheet>
+
+        <NewLeaseDrawer
+          open={newLeaseOpen}
+          onClose={() => setNewLeaseOpen(false)}
+          defaultTenantId={tenant.id}
+        />
+
+        <AddChargeDrawer
+          open={chargeOpen}
+          onClose={() => setChargeOpen(false)}
+          leases={leases}
+          defaultLeaseId={primaryLease?.id ?? 0}
+        />
       </RoleGate>
     </div>
   );

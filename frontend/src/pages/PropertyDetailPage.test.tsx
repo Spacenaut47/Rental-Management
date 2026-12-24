@@ -208,4 +208,15 @@ describe("PropertyDetailPage", () => {
     expect(await screen.findByRole("heading", { name: "Property not found" })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("pre-fills unit when opening New Lease from a vacant unit row", async () => {
+    stubProperty();
+    const { user } = renderProperty();
+    await screen.findByRole("heading", { level: 1, name: "Alpha Property" });
+
+    await user.click(screen.getByRole("button", { name: "New lease for unit 3B" }));
+    const dialog = await screen.findByRole("dialog", { name: "New Lease" });
+    expect(within(dialog).getByLabelText("Unit")).toHaveValue("2");
+    expect(within(dialog).getByLabelText("Monthly Rent (USD)")).toHaveValue(1500);
+  });
 });

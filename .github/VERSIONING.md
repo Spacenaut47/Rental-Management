@@ -31,10 +31,10 @@ version and deployment decision, which avoids auto-selecting a SemVer increment
 on every merge.
 
 1. A merge to `main` starts **CI**. CI runs the full validation suite, builds
-   the production frontend with `VITE_API_BASE` derived from the
-   `RAILWAY_API_URL` repository variable, publishes API and
-   frontend images tagged `sha-<commit>`, scans those published image digests,
-   and uploads the `frontend-dist`, `openapi-v1`, and
+   the production frontend with `/api` kept same-origin and writes
+   `dist/_redirects` proxying `/api/*` to `${RAILWAY_API_URL}/api/:splat 200!`,
+   publishes API and frontend images tagged `sha-<commit>`, scans those
+   published image digests, and uploads the `frontend-dist`, `openapi-v1`, and
    `release-metadata` artifacts.
 2. Artifacts from main CI runs are retained for 30 days. Create the release tag
    while the matching CI artifacts are available.
@@ -58,16 +58,16 @@ on every merge.
    release.
 2. Select the increment using the rules above.
 3. Label merged pull requests with the best matching release category:
-   `breaking-change`, `enhancement`, `bug`, `documentation`, or `dependencies`.
-   Use clear, user-facing PR titles because they appear in generated notes.
+   `breaking-change`, `feature`, `enhancement`, `ux`, `bug`, `security`,
+   `documentation`, or `dependencies`. Use clear, user-facing PR titles
+   because they appear in generated notes.
 4. Create and push an annotated `vMAJOR.MINOR.PATCH` tag on the verified
    `main` commit. If the tag is pushed while CI is still running, Release waits
    for the matching run. Do not reuse or move a published tag.
 5. Confirm the GitHub Release points to the intended commit and is marked
-   stable or pre-release as appropriate. Pre-releases publish only the
-   versioned image tag; they do not move `latest` or redeploy the Railway API.
-   The Netlify frontend deployment is part of the release
-   workflow for both stable and pre-release tags.
+   stable or pre-release as appropriate. `release.yml` gates `deploy-frontend`
+   on `prerelease != 'true'`, so pre-releases publish only the versioned GHCR
+   image tags and do not deploy to Netlify or Railway.
 
 Example:
 
@@ -90,8 +90,8 @@ The release workflow requires these repository Actions secrets:
 These repository Actions variables are required:
 
 - `NETLIFY_SITE_ID`
-- `RAILWAY_API_URL` - API origin, without an `/api` suffix. CI bakes
-  `<origin>/api` into the production frontend.
+- `RAILWAY_API_URL` - API origin, without an `/api` suffix. `main` CI writes
+  `dist/_redirects` proxying `/api/*` to `${RAILWAY_API_URL}/api/:splat 200!`.
 - `RAILWAY_SERVICE` - Railway service name, currently `Rental-Management`.
 
 The Railway project and environment come from the project token's scope. GHCR

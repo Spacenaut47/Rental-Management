@@ -15,7 +15,7 @@ public class SearchControllerUnitTests
     {
         var results = new List<GlobalSearchResultDto>
         {
-            new() { EntityType = "Property", Id = 4, Title = "Garden", Subtitle = "1 Main St, City", Href = "/properties?edit=4" }
+            new() { EntityType = "Property", Id = 4, Title = "Garden", Subtitle = "1 Main St, City", Href = "/properties/4" }
         };
         var service = new Mock<ISearchService>();
         service.Setup(s => s.SearchAsync("garden", It.IsAny<CancellationToken>())).ReturnsAsync(results);

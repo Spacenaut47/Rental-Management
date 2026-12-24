@@ -96,7 +96,7 @@ describe("UnitsPage availability grid", () => {
     );
     expect(within(occupied).getByRole("link", { name: "Lease #1" })).toHaveAttribute(
       "href",
-      "/leases?edit=1",
+      "/leases/1",
     );
 
     await user.click(within(occupied).getByRole("button", { name: "Edit Unit #1 - 2A" }));

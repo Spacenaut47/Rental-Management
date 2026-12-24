@@ -341,4 +341,14 @@ describe("TenantDetailPage", () => {
     expect(await screen.findByRole("heading", { name: "Tenant not found" })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("pre-fills tenant when opening New Lease from tenant hub", async () => {
+    stubTenant();
+    const { user } = renderTenant();
+    await screen.findByRole("heading", { level: 1, name: "Ada Lovelace" });
+
+    await user.click(screen.getByRole("button", { name: "New Lease" }));
+    const dialog = await screen.findByRole("dialog", { name: "New Lease" });
+    expect(within(dialog).getByLabelText("Primary Tenant")).toHaveValue("1");
+  });
 });

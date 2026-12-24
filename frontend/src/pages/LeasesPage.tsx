@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import HubLink from "../components/hub/HubLink";
 import {
   leasesApi,
   useListLeasesQuery,
@@ -9,7 +9,7 @@ import {
   useToggleLeaseActiveMutation,
   useDeleteLeaseMutation,
 } from "../services/endpoints/leasesApi";
-import type { Lease, LeaseCreate, LeaseTenantInput } from "../services/endpoints/leasesApi";
+import type { Lease, LeaseCreate } from "../services/endpoints/leasesApi";
 import { useListUnitsQuery } from "../services/endpoints/unitsApi";
 import { useListTenantsQuery } from "../services/endpoints/tenantsApi";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
@@ -21,6 +21,8 @@ import DataTable, { type DataTableColumn } from "../components/ui/DataTable";
 import FilterBar, { FilterSelect, type ActiveFilterChip } from "../components/ui/FilterBar";
 import FormSheet from "../components/ui/FormSheet";
 import LeaseRenewalDrawer from "../components/leases/LeaseRenewalDrawer";
+import { buildLeaseBody, createEmptyLeaseForm } from "../components/leases/leaseForm";
+import { LeaseFields } from "../components/leases/LeaseFields";
 import PageToolbar from "../components/ui/PageToolbar";
 import PaginationControls from "./PaginationControls";
 import RoleGate from "../features/auth/RoleGate";
@@ -76,19 +78,6 @@ function getLeaseTimeline(lease: Lease) {
   return { progressPct, daysRemaining, isExpiringSoon };
 }
 
-function createEmptyForm(): LeaseCreate {
-  const start = new Date();
-  const end = new Date(start.getTime() + 365 * 24 * 3600 * 1000);
-  return {
-    unitId: 0,
-    tenantId: 0,
-    startDateUtc: start.toISOString().slice(0, 10),
-    endDateUtc: end.toISOString().slice(0, 10),
-    monthlyRent: 1200,
-    securityDeposit: 1200,
-  };
-}
-
 type LeaseFilterFields = { unitId?: number; tenantId?: number; active?: boolean };
 
 const defaultSort = { sortBy: "createdAtUtc", sortDir: "desc" } as const;
@@ -98,231 +87,6 @@ const defaultEntityFilters: LeaseFilterFields = {
   tenantId: undefined,
   active: undefined,
 };
-
-function LeaseFields({
-  form,
-  setForm,
-  units,
-  tenants,
-}: {
-  form: LeaseCreate;
-  setForm: (next: LeaseCreate) => void;
-  units: Array<{ id: number; unitNumber: string; propertyId: number }>;
-  tenants: Array<{ id: number; firstName: string; lastName: string }>;
-}) {
-  const update = <K extends keyof LeaseCreate>(key: K, value: LeaseCreate[K]) =>
-    setForm({ ...form, [key]: value });
-
-  const primaryTenantId = form.tenantId || tenants[0]?.id || 0;
-  const coTenants = (form.tenants ?? []).filter(
-    (t) => t.role !== 1 && t.tenantId !== primaryTenantId,
-  );
-  const [coTenantKeys, setCoTenantKeys] = useState<string[]>([]);
-  const nextKeyId = useRef(0);
-  const allocKey = () => {
-    nextKeyId.current += 1;
-    return `cotenant-${nextKeyId.current}`;
-  };
-  const resolvedKeys =
-    coTenantKeys.length === coTenants.length
-      ? coTenantKeys
-      : coTenants.map((_, i) => coTenantKeys[i] ?? `cotenant-init-${i}`);
-
-  const setCoTenants = (next: LeaseTenantInput[], nextKeys?: string[]) => {
-    if (nextKeys) setCoTenantKeys(nextKeys);
-    setForm({
-      ...form,
-      tenants: [...(primaryTenantId ? [{ tenantId: primaryTenantId, role: 1 }] : []), ...next],
-    });
-  };
-
-  const addCoTenant = () => {
-    const taken = new Set([primaryTenantId, ...coTenants.map((c) => c.tenantId)]);
-    const candidate = tenants.find((t) => !taken.has(t.id));
-    if (!candidate) return;
-    setCoTenants(
-      [...coTenants, { tenantId: candidate.id, role: 2 }],
-      [...resolvedKeys, allocKey()],
-    );
-  };
-
-  return (
-    <>
-      <div className="mb-3 grid grid-cols-2 gap-3 rounded-md border border-line bg-surface-muted p-3 text-sm">
-        <div className="field">
-          <label htmlFor="lease-unit-select" className="mb-1 font-medium">
-            Unit
-          </label>
-          <select
-            id="lease-unit-select"
-            className="w-full field-input"
-            value={form.unitId || units[0]?.id || 0}
-            onChange={(e) => update("unitId", Number(e.target.value))}
-          >
-            {units.map((unit) => (
-              <option key={unit.id} value={unit.id}>
-                Unit #{unit.id} — {unit.unitNumber} (Property #{unit.propertyId})
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="lease-tenant-select" className="mb-1 font-medium">
-            Primary Tenant
-          </label>
-          <select
-            id="lease-tenant-select"
-            className="w-full field-input"
-            value={primaryTenantId}
-            onChange={(e) => {
-              const nextPrimary = Number(e.target.value);
-              const kept = coTenants
-                .map((c, i) => ({ c, key: resolvedKeys[i] }))
-                .filter((entry) => entry.c.tenantId !== nextPrimary);
-              setCoTenantKeys(kept.map((entry) => entry.key));
-              setForm({
-                ...form,
-                tenantId: nextPrimary,
-                tenants: [{ tenantId: nextPrimary, role: 1 }, ...kept.map((entry) => entry.c)],
-              });
-            }}
-          >
-            {tenants.map((tenant) => (
-              <option key={tenant.id} value={tenant.id}>
-                Tenant #{tenant.id} — {tenant.firstName} {tenant.lastName}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="col-span-2 space-y-2 border-t border-line pt-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted">Co-signers &amp; Occupants</span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={addCoTenant}
-              disabled={tenants.length <= 1 + coTenants.length}
-            >
-              Add co-tenant
-            </Button>
-          </div>
-          {coTenants.map((co, idx) => (
-            <div key={resolvedKeys[idx]} className="flex items-center gap-2">
-              <select
-                aria-label={`Co-tenant ${idx + 1}`}
-                className="field-input flex-1"
-                value={co.tenantId}
-                onChange={(e) => {
-                  const next = [...coTenants];
-                  next[idx] = { ...co, tenantId: Number(e.target.value) };
-                  setCoTenants(next, resolvedKeys);
-                }}
-              >
-                {tenants
-                  .filter(
-                    (t) =>
-                      t.id !== primaryTenantId &&
-                      !coTenants.some(
-                        (other, otherIdx) => otherIdx !== idx && other.tenantId === t.id,
-                      ),
-                  )
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>
-                      Tenant #{t.id} — {t.firstName} {t.lastName}
-                    </option>
-                  ))}
-              </select>
-              <select
-                aria-label={`Co-tenant ${idx + 1} role`}
-                className="field-input w-32"
-                value={co.role}
-                onChange={(e) => {
-                  const next = [...coTenants];
-                  next[idx] = { ...co, role: Number(e.target.value) };
-                  setCoTenants(next, resolvedKeys);
-                }}
-              >
-                <option value={2}>Co-signer</option>
-                <option value={3}>Occupant</option>
-              </select>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="text-danger"
-                onClick={() =>
-                  setCoTenants(
-                    coTenants.filter((_, i) => i !== idx),
-                    resolvedKeys.filter((_, i) => i !== idx),
-                  )
-                }
-              >
-                Remove
-              </Button>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="field">
-          <label htmlFor="lease-start" className="field-label">
-            Start Date
-          </label>
-          <input
-            id="lease-start"
-            className="field-input"
-            type="date"
-            value={form.startDateUtc}
-            onChange={(e) => update("startDateUtc", e.target.value)}
-            required
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="lease-end" className="field-label">
-            End Date
-          </label>
-          <input
-            id="lease-end"
-            className="field-input"
-            type="date"
-            value={form.endDateUtc}
-            onChange={(e) => update("endDateUtc", e.target.value)}
-            required
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="lease-rent" className="field-label">
-            Monthly Rent (USD)
-          </label>
-          <input
-            id="lease-rent"
-            className="field-input"
-            type="number"
-            min={0}
-            step="0.01"
-            value={form.monthlyRent}
-            onChange={(e) => update("monthlyRent", Number(e.target.value))}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="lease-deposit" className="field-label">
-            Security Deposit (USD)
-          </label>
-          <input
-            id="lease-deposit"
-            className="field-input"
-            type="number"
-            min={0}
-            step="0.01"
-            value={form.securityDeposit}
-            onChange={(e) => update("securityDeposit", Number(e.target.value))}
-          />
-        </div>
-      </div>
-    </>
-  );
-}
 
 export default function LeasesPage() {
   const dispatch = useAppDispatch();
@@ -345,7 +109,7 @@ export default function LeasesPage() {
   >(null);
   const [editing, setEditing] = useState<Lease | "new" | null>(null);
   const [renewing, setRenewing] = useState<Lease | null>(null);
-  const [form, setForm] = useState<LeaseCreate>(createEmptyForm);
+  const [form, setForm] = useState<LeaseCreate>(createEmptyLeaseForm);
   const [error, setError] = useState("");
 
   const { data, isLoading, isError, refetch } = useListLeasesQuery(listParams);
@@ -372,7 +136,11 @@ export default function LeasesPage() {
   };
 
   const openCreate = () => {
-    setForm({ ...createEmptyForm(), unitId: units[0]?.id ?? 0, tenantId: tenants[0]?.id ?? 0 });
+    setForm({
+      ...createEmptyLeaseForm(),
+      unitId: units[0]?.id ?? 0,
+      tenantId: tenants[0]?.id ?? 0,
+    });
     setError("");
     setEditing("new");
   };
@@ -402,28 +170,12 @@ export default function LeasesPage() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!form.startDateUtc || !form.endDateUtc) {
-      setError("Start and end dates are required.");
+    const built = buildLeaseBody(form, units, tenants);
+    if ("error" in built) {
+      setError(built.error);
       return;
     }
-    const primaryTenantId = form.tenantId || tenants[0]?.id || 0;
-    const coTenants = (form.tenants ?? []).filter(
-      (t) => t.role !== 1 && t.tenantId !== primaryTenantId,
-    );
-    const body = {
-      ...form,
-      startDateUtc: form.startDateUtc.includes("T")
-        ? form.startDateUtc
-        : `${form.startDateUtc}T00:00:00Z`,
-      endDateUtc: form.endDateUtc.includes("T") ? form.endDateUtc : `${form.endDateUtc}T00:00:00Z`,
-      unitId: form.unitId || units[0]?.id || 0,
-      tenantId: primaryTenantId,
-      tenants: primaryTenantId ? [{ tenantId: primaryTenantId, role: 1 }, ...coTenants] : undefined,
-    };
-    if (!body.unitId || !body.tenantId) {
-      setError("Create a unit and a tenant before adding a lease.");
-      return;
-    }
+    const body = built.body;
     setError("");
     try {
       if (editing === "new") {
@@ -572,25 +324,34 @@ export default function LeasesPage() {
               {lease.code ? (
                 <span className="mr-1.5 font-mono text-xs text-muted">{lease.code}</span>
               ) : null}
-              Lease #{lease.id} —{" "}
+              <HubLink
+                entity="lease"
+                id={lease.id}
+                className="rounded-sm font-medium text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+              >
+                Lease #{lease.id}
+              </HubLink>{" "}
+              —{" "}
               {propertyId != null ? (
-                <Link
-                  to={`/properties/${propertyId}`}
+                <HubLink
+                  entity="property"
+                  id={propertyId}
                   className="rounded-sm text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                 >
                   Unit #{lease.unitId}
-                </Link>
+                </HubLink>
               ) : (
                 `Unit #${lease.unitId}`
               )}{" "}
               • Tenant{" "}
               {tenant || lease.tenantName ? (
-                <Link
-                  to={`/tenants/${lease.tenantId}`}
+                <HubLink
+                  entity="tenant"
+                  id={lease.tenantId}
                   className="rounded-sm text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                 >
                   {displayTenantName}
-                </Link>
+                </HubLink>
               ) : (
                 displayTenantName
               )}

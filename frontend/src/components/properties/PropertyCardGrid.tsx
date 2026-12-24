@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import HubLink from "../hub/HubLink";
 import { Building2, MapPin } from "lucide-react";
 import type { Property } from "../../types/property";
 import type { Unit } from "../../services/endpoints/unitsApi";
@@ -119,12 +119,13 @@ export default function PropertyCardGrid({
                       {property.code ?? `Property #${property.id}`}
                     </Badge>
                   </div>
-                  <Link
-                    to={`/properties/${property.id}`}
+                  <HubLink
+                    entity="property"
+                    id={property.id}
                     className="mt-1.5 block truncate rounded-sm text-base font-semibold text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                   >
                     {property.name}
-                  </Link>
+                  </HubLink>
                   <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
                     <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span className="truncate">
