@@ -62,16 +62,92 @@ public class SearchServiceUnitTests
 
         results.Should().HaveCount(5);
         results.Should().ContainSingle(r => r.EntityType == "Property")
-            .Which.Href.Should().Be("/properties?edit=1");
+            .Which.Href.Should().Be("/properties/1");
         results.Should().ContainSingle(r => r.EntityType == "Tenant")
-            .Which.Href.Should().Be("/tenants?edit=2");
+            .Which.Href.Should().Be("/tenants/2");
         results.Should().ContainSingle(r => r.EntityType == "Unit")
             .Which.Href.Should().Be("/units?edit=3");
         results.Should().ContainSingle(r => r.EntityType == "Lease")
-            .Which.Href.Should().Be("/leases?edit=4");
+            .Which.Href.Should().Be("/leases/4");
         results.Should().ContainSingle(r => r.EntityType == "Payment")
             .Which.Href.Should().Be("/payments?edit=5");
         db.ChangeTracker.Entries<Payment>().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SearchAsync_MatchesEntityCodes_FirstWithHubHref()
+    {
+        await using var database = await SqliteTestDatabase.CreateAsync(TestContext.Current.CancellationToken);
+        var db = database.Db;
+        var now = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
+
+        var property = new Property
+        {
+            Name = "Cedar Heights",
+            AddressLine1 = "10 Cedar Way",
+            City = "Oakville",
+            State = "ST",
+            Zip = "00000",
+            Country = "US",
+            CreatedAt = now
+        };
+        var tenant = new Tenant
+        {
+            FirstName = "Grace",
+            LastName = "Hopper",
+            Email = "grace@test.com",
+            CreatedAt = now
+        };
+        db.Properties.Add(property);
+        db.Tenants.Add(tenant);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var unit = new Unit { PropertyId = property.Id, UnitNumber = "4C" };
+        db.Units.Add(unit);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var lease = new Lease
+        {
+            UnitId = unit.Id,
+            StartDateUtc = now.AddDays(-1),
+            EndDateUtc = now.AddDays(30),
+            CreatedAtUtc = now,
+            LeaseTenants = [new LeaseTenant { TenantId = tenant.Id, Role = LeaseTenantRole.Primary }]
+        };
+        db.Leases.Add(lease);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        db.ChangeTracker.Clear();
+
+        var service = new SearchService(db);
+
+        var leaseHits = await service.SearchAsync($"LSE-{lease.Id:D3}", TestContext.Current.CancellationToken);
+        leaseHits.Should().NotBeEmpty();
+        leaseHits[0].EntityType.Should().Be("Lease");
+        leaseHits[0].Id.Should().Be(lease.Id);
+        leaseHits[0].Href.Should().Be($"/leases/{lease.Id}");
+
+        var propHits = await service.SearchAsync($"prop-{property.Id}", TestContext.Current.CancellationToken);
+        propHits.Should().NotBeEmpty();
+        propHits[0].EntityType.Should().Be("Property");
+        propHits[0].Id.Should().Be(property.Id);
+        propHits[0].Href.Should().Be($"/properties/{property.Id}");
+
+        var tenantHits = await service.SearchAsync($"TEN-{tenant.Id:D3}", TestContext.Current.CancellationToken);
+        tenantHits[0].EntityType.Should().Be("Tenant");
+        tenantHits[0].Href.Should().Be($"/tenants/{tenant.Id}");
+
+        var unitHits = await service.SearchAsync($"UNT-{unit.Id:D3}", TestContext.Current.CancellationToken);
+        unitHits[0].EntityType.Should().Be("Unit");
+        unitHits[0].Href.Should().Be($"/units?edit={unit.Id}");
+
+        var payment = new Payment { LeaseId = lease.Id, Amount = 100m, PaidOnUtc = now };
+        db.Payments.Add(payment);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        db.ChangeTracker.Clear();
+
+        var payHits = await service.SearchAsync($"PAY-{payment.Id:D3}", TestContext.Current.CancellationToken);
+        payHits[0].EntityType.Should().Be("Payment");
+        payHits[0].Href.Should().Be($"/payments?edit={payment.Id}");
     }
 
     [Fact]

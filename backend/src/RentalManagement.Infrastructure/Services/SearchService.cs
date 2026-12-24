@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using RentalManagement.Application.Contracts;
 using RentalManagement.Application.Dtos.Search;
@@ -12,6 +13,10 @@ public sealed class SearchService : ISearchService
     private const int MaxResults = 20;
     private const string LikeEscapeCharacter = "\\";
 
+    private static readonly Regex EntityCodeRegex = new(
+        @"^(PROP|UNT|TEN|LSE|PAY)-?0*(\d+)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     private readonly AppDbContext _db;
 
     public SearchService(AppDbContext db)
@@ -23,17 +28,28 @@ public sealed class SearchService : ISearchService
     {
         if (string.IsNullOrWhiteSpace(query)) return Array.Empty<GlobalSearchResultDto>();
 
-        var term = BuildContainsPattern(query.Trim());
+        var trimmed = query.Trim();
+        var term = BuildContainsPattern(trimmed);
+        var (exactPrefix, exactId) = TryParseEntityCode(trimmed);
+        int? exactPropertyId = exactPrefix == "PROP" ? exactId : null;
+        int? exactTenantId = exactPrefix == "TEN" ? exactId : null;
+        int? exactUnitId = exactPrefix == "UNT" ? exactId : null;
+        int? exactLeaseId = exactPrefix == "LSE" ? exactId : null;
+        int? exactPaymentId = exactPrefix == "PAY" ? exactId : null;
+
         var hits = new List<SearchHit>();
 
         var properties = await _db.Properties
             .AsNoTracking()
             .Where(p =>
+                p.Id == exactPropertyId ||
                 EF.Functions.Like(p.Name, term, LikeEscapeCharacter) ||
                 EF.Functions.Like(p.AddressLine1, term, LikeEscapeCharacter) ||
                 p.AddressLine2 != null && EF.Functions.Like(p.AddressLine2, term, LikeEscapeCharacter) ||
                 EF.Functions.Like(p.City, term, LikeEscapeCharacter))
-            .OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id)
+            .OrderByDescending(p => p.Id == exactPropertyId)
+            .ThenByDescending(p => p.CreatedAt)
+            .ThenByDescending(p => p.Id)
             .Take(MaxPerEntity)
             .Select(p => new { p.Id, p.Name, p.AddressLine1, p.City, p.CreatedAt })
             .ToListAsync(cancellationToken);
@@ -45,17 +61,21 @@ public sealed class SearchService : ISearchService
                 Id = p.Id,
                 Title = p.Name,
                 Subtitle = $"{p.AddressLine1}, {p.City}",
-                Href = $"/properties?edit={p.Id}"
+                Href = $"/properties/{p.Id}"
             },
-            p.CreatedAt)));
+            p.CreatedAt,
+            p.Id == exactPropertyId)));
 
         var tenants = await _db.Tenants
             .AsNoTracking()
             .Where(t =>
+                t.Id == exactTenantId ||
                 EF.Functions.Like(t.FirstName, term, LikeEscapeCharacter) ||
                 EF.Functions.Like(t.LastName, term, LikeEscapeCharacter) ||
                 EF.Functions.Like(t.Email, term, LikeEscapeCharacter))
-            .OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id)
+            .OrderByDescending(t => t.Id == exactTenantId)
+            .ThenByDescending(t => t.CreatedAt)
+            .ThenByDescending(t => t.Id)
             .Take(MaxPerEntity)
             .Select(t => new { t.Id, t.FirstName, t.LastName, t.Email, t.CreatedAt })
             .ToListAsync(cancellationToken);
@@ -67,14 +87,18 @@ public sealed class SearchService : ISearchService
                 Id = t.Id,
                 Title = $"{t.FirstName} {t.LastName}",
                 Subtitle = t.Email,
-                Href = $"/tenants?edit={t.Id}"
+                Href = $"/tenants/{t.Id}"
             },
-            t.CreatedAt)));
+            t.CreatedAt,
+            t.Id == exactTenantId)));
 
         var units = await _db.Units
             .AsNoTracking()
-            .Where(u => EF.Functions.Like(u.UnitNumber, term, LikeEscapeCharacter))
-            .OrderByDescending(u => u.Id)
+            .Where(u =>
+                u.Id == exactUnitId ||
+                EF.Functions.Like(u.UnitNumber, term, LikeEscapeCharacter))
+            .OrderByDescending(u => u.Id == exactUnitId)
+            .ThenByDescending(u => u.Id)
             .Take(MaxPerEntity)
             .Select(u => new
             {
@@ -93,17 +117,21 @@ public sealed class SearchService : ISearchService
                 Subtitle = u.PropertyName,
                 Href = $"/units?edit={u.Id}"
             },
-            null)));
+            null,
+            u.Id == exactUnitId)));
 
         var leases = await _db.Leases
             .AsNoTracking()
             .Where(l =>
+                l.Id == exactLeaseId ||
                 l.LeaseTenants.Any(lt =>
                     lt.Tenant != null && (
                         EF.Functions.Like(lt.Tenant.FirstName, term, LikeEscapeCharacter) ||
                         EF.Functions.Like(lt.Tenant.LastName, term, LikeEscapeCharacter))) ||
                 l.Unit != null && EF.Functions.Like(l.Unit.UnitNumber, term, LikeEscapeCharacter))
-            .OrderByDescending(l => l.CreatedAtUtc).ThenByDescending(l => l.Id)
+            .OrderByDescending(l => l.Id == exactLeaseId)
+            .ThenByDescending(l => l.CreatedAtUtc)
+            .ThenByDescending(l => l.Id)
             .Take(MaxPerEntity)
             .Select(l => new
             {
@@ -130,16 +158,20 @@ public sealed class SearchService : ISearchService
                 Id = l.Id,
                 Title = $"{l.FirstName} {l.LastName}",
                 Subtitle = l.UnitNumber,
-                Href = $"/leases?edit={l.Id}"
+                Href = $"/leases/{l.Id}"
             },
-            l.CreatedAtUtc)));
+            l.CreatedAtUtc,
+            l.Id == exactLeaseId)));
 
         var payments = await _db.Payments
             .AsNoTracking()
             .Where(p =>
+                p.Id == exactPaymentId ||
                 p.Reference != null && EF.Functions.Like(p.Reference, term, LikeEscapeCharacter) ||
                 p.Notes != null && EF.Functions.Like(p.Notes, term, LikeEscapeCharacter))
-            .OrderByDescending(p => p.PaidOnUtc).ThenByDescending(p => p.Id)
+            .OrderByDescending(p => p.Id == exactPaymentId)
+            .ThenByDescending(p => p.PaidOnUtc)
+            .ThenByDescending(p => p.Id)
             .Take(MaxPerEntity)
             .Select(p => new { p.Id, p.Reference, p.Notes, p.Amount, p.PaidOnUtc })
             .ToListAsync(cancellationToken);
@@ -153,14 +185,26 @@ public sealed class SearchService : ISearchService
                 Subtitle = p.Notes ?? p.Amount.ToString("0.00", CultureInfo.InvariantCulture),
                 Href = $"/payments?edit={p.Id}"
             },
-            p.PaidOnUtc)));
+            p.PaidOnUtc,
+            p.Id == exactPaymentId)));
 
         return hits
-            .OrderByDescending(hit => hit.SortAt)
+            .OrderByDescending(hit => hit.Exact)
+            .ThenByDescending(hit => hit.SortAt)
             .ThenByDescending(hit => hit.Result.Id)
+            .DistinctBy(hit => (hit.Result.EntityType, hit.Result.Id))
             .Take(MaxResults)
             .Select(hit => hit.Result)
             .ToList();
+    }
+
+    private static (string? Prefix, int Id) TryParseEntityCode(string value)
+    {
+        var match = EntityCodeRegex.Match(value);
+        if (!match.Success) return (null, 0);
+        if (!int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
+            return (null, 0);
+        return (match.Groups[1].Value.ToUpperInvariant(), id);
     }
 
     private static string BuildContainsPattern(string value)
@@ -172,5 +216,5 @@ public sealed class SearchService : ISearchService
         return $"%{escaped}%";
     }
 
-    private readonly record struct SearchHit(GlobalSearchResultDto Result, DateTime? SortAt);
+    private readonly record struct SearchHit(GlobalSearchResultDto Result, DateTime? SortAt, bool Exact = false);
 }

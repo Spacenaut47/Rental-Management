@@ -26,6 +26,7 @@ import { cn } from "../lib/utils";
 import { getErrorMessage } from "../lib/errors";
 import { formatCurrency } from "../lib/currency";
 import { formatUtcDate } from "../lib/dates";
+import { openDocumentPdf } from "../lib/pdf";
 import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
 import { useListLeasesQuery } from "../services/endpoints/leasesApi";
 import {
@@ -295,20 +296,7 @@ export default function DocumentsPage() {
   const openPdf = async (id: number, mode: "download" | "preview") => {
     setPdfError(null);
     try {
-      const response = await http<Blob>({ url: `/documents/${id}/pdf`, responseType: "blob" });
-      const url = URL.createObjectURL(response.data);
-      if (mode === "preview") {
-        window.open(url, "_blank", "noopener,noreferrer");
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      } else {
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `lease-agreement-${id}.pdf`;
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }
+      await openDocumentPdf(http, id, mode);
     } catch {
       setPdfError("The PDF could not be loaded. Please try again.");
     }

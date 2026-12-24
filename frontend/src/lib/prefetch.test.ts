@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AppDispatch } from "../app/store";
-import { prefetchPropertyDetail, prefetchRoute, prefetchTenantDetail } from "./prefetch";
+import {
+  prefetchLeaseDetail,
+  prefetchPropertyDetail,
+  prefetchRoute,
+  prefetchTenantDetail,
+} from "./prefetch";
 
 describe("prefetch", () => {
   it.each([
@@ -29,6 +34,12 @@ describe("prefetch", () => {
     const dispatch = vi.fn() as unknown as AppDispatch;
     prefetchPropertyDetail(dispatch, 12);
     prefetchTenantDetail(dispatch, 34);
+    expect(dispatch).toHaveBeenCalledTimes(2);
+  });
+
+  it("prefetches the lease and its ledger balance", () => {
+    const dispatch = vi.fn() as unknown as AppDispatch;
+    prefetchLeaseDetail(dispatch, 5);
     expect(dispatch).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
+import HubLink from "../hub/HubLink";
 import { Building2, DoorOpen, Wrench } from "lucide-react";
-import { Link } from "react-router-dom";
 import { formatCurrency } from "../../lib/currency";
 import { cn } from "../../lib/utils";
 import type { Lease } from "../../services/endpoints/leasesApi";
@@ -211,21 +211,23 @@ export default function UnitAvailabilityGrid({
                             <div className="mt-auto space-y-1 border-t border-line pt-2 text-sm">
                               <p className="text-muted">
                                 Tenant:{" "}
-                                <Link
-                                  to={`/tenants/${activeLease.tenantId}`}
+                                <HubLink
+                                  entity="tenant"
+                                  id={activeLease.tenantId}
                                   className="rounded-sm font-medium text-brand-dark hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                                 >
                                   {tenant ? tenantName(tenant) : `Tenant #${activeLease.tenantId}`}
-                                </Link>
+                                </HubLink>
                               </p>
                               <p className="text-muted">
                                 Lease:{" "}
-                                <Link
-                                  to={`/leases?edit=${activeLease.id}`}
+                                <HubLink
+                                  entity="lease"
+                                  id={activeLease.id}
                                   className="rounded-sm font-medium text-brand-dark hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                                 >
                                   Lease #{activeLease.id}
-                                </Link>
+                                </HubLink>
                               </p>
                             </div>
                           ) : (

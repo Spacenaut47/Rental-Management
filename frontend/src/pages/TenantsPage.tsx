@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import HubLink from "../components/hub/HubLink";
 import {
   useListTenantsQuery,
   useGetTenantQuery,
@@ -230,12 +230,13 @@ export default function TenantsPage() {
             size="sm"
           />
           <div className="min-w-0">
-            <Link
-              to={`/tenants/${tenant.id}`}
+            <HubLink
+              entity="tenant"
+              id={tenant.id}
               className="rounded-sm font-medium text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
             >
               {tenant.firstName} {tenant.lastName}
-            </Link>
+            </HubLink>
             <p className="text-xs text-muted">Tenant #{tenant.id}</p>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import HubLink from "../components/hub/HubLink";
 import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import {
   useListPaymentsQuery,
@@ -27,6 +27,7 @@ import PaymentReceiptModal from "../components/payments/PaymentReceiptModal";
 import StatCard from "../components/ui/StatCard";
 import PaginationControls from "./PaginationControls";
 import RoleGate from "../features/auth/RoleGate";
+import { newIdempotencyKey } from "../lib/idempotency";
 import { formatCurrency } from "../lib/currency";
 import { getErrorMessage } from "../lib/errors";
 import { runBulkDelete } from "../lib/bulk";
@@ -62,15 +63,6 @@ function todayInputValue() {
 
 const defaultSort = { sortBy: "paidOnUtc", sortDir: "desc" } as const;
 const pageSize = 20;
-
-function newIdempotencyKey(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  const bytes = new Uint32Array(2);
-  crypto.getRandomValues(bytes);
-  return `pay-${Date.now()}-${bytes[0].toString(36)}-${bytes[1].toString(36)}`;
-}
 
 type PaymentFilters = {
   leaseId?: number;
@@ -494,21 +486,23 @@ export default function PaymentsPage() {
             {propertyId || tenantId ? (
               <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted">
                 {propertyId ? (
-                  <Link
-                    to={`/properties/${propertyId}`}
+                  <HubLink
+                    entity="property"
+                    id={propertyId}
                     className="rounded-sm text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                   >
                     {payment.propertyName ?? `Property #${propertyId}`}
                     {payment.unitNumber ? ` · Unit ${payment.unitNumber}` : ""}
-                  </Link>
+                  </HubLink>
                 ) : null}
                 {tenantId ? (
-                  <Link
-                    to={`/tenants/${tenantId}`}
+                  <HubLink
+                    entity="tenant"
+                    id={tenantId}
                     className="rounded-sm text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
                   >
                     {payment.tenantName ?? `Tenant #${tenantId}`}
-                  </Link>
+                  </HubLink>
                 ) : null}
               </p>
             ) : null}

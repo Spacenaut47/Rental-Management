@@ -128,4 +128,48 @@ describe("CommandPalette", () => {
 
     expect(screen.queryByRole("option", { name: /Evil External/ })).not.toBeInTheDocument();
   });
+
+  it("jumps directly to a 360° hub when typing an entity code", async () => {
+    const { user } = renderWithProviders(
+      <>
+        <CommandPalette />
+        <LocationProbe />
+      </>,
+      { auth: authState("Admin") },
+    );
+
+    await user.click(screen.getByRole("button", { name: /Open command palette/ }));
+    await user.type(screen.getByRole("combobox", { name: "Search commands" }), "lse-12");
+    await user.click(screen.getByRole("option", { name: /Open LSE-012/ }));
+
+    expect(screen.getByTestId("pathname")).toHaveTextContent("/leases/12");
+  });
+
+  it("displays entity code hints on search results and deduplicates exact code matches", async () => {
+    stubApi({
+      "/api/search": [
+        {
+          entityType: "Lease",
+          id: 12,
+          title: "Ada Lovelace",
+          subtitle: "2A",
+          href: "/leases/12",
+        },
+      ],
+    });
+    const { user } = renderWithProviders(
+      <>
+        <CommandPalette />
+        <LocationProbe />
+      </>,
+      { auth: authState("Admin") },
+    );
+
+    await user.click(screen.getByRole("button", { name: /Open command palette/ }));
+    await user.type(screen.getByRole("combobox", { name: "Search commands" }), "LSE-012");
+
+    const recordOption = await screen.findByRole("option", { name: /Ada Lovelace/ });
+    expect(within(recordOption).getByText(/LSE-012 · Lease · 2A/)).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Open LSE-012/ })).not.toBeInTheDocument();
+  });
 });

@@ -2,6 +2,7 @@ import type { AppDispatch } from "../app/store";
 import { adminApi } from "../services/endpoints/adminApi";
 import { dashboardApi } from "../services/endpoints/dashboardApi";
 import { documentsApi } from "../services/endpoints/documentsApi";
+import { invoicesApi } from "../services/endpoints/invoicesApi";
 import { leasesApi } from "../services/endpoints/leasesApi";
 import { maintenanceApi } from "../services/endpoints/maintenanceApi";
 import { propertiesApi } from "../services/endpoints/propertiesApi";
@@ -98,6 +99,12 @@ export function prefetchPropertyDetail(dispatch: AppDispatch, id: number): void 
   void dispatch(
     propertiesApi.util.prefetch("getProperty", id, { ifOlderThan: PREFETCH_AGE_SECONDS }),
   );
+}
+
+export function prefetchLeaseDetail(dispatch: AppDispatch, id: number): void {
+  const opts = { ifOlderThan: PREFETCH_AGE_SECONDS };
+  void dispatch(leasesApi.util.prefetch("getLease", id, opts));
+  void dispatch(invoicesApi.util.prefetch("getLeaseLedgerBalance", id, opts));
 }
 
 export function prefetchTenantDetail(dispatch: AppDispatch, id: number): void {
