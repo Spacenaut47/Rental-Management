@@ -33,11 +33,11 @@ export default function HubLink({
   const prefetchBalance = invoicesApi.usePrefetch("getLeaseLedgerBalance", PREFETCH_OPTIONS);
 
   const warm = () => {
-    if (entity === "property") prefetchProperty(id);
-    else if (entity === "tenant") prefetchTenant(id);
+    if (entity === "property") void prefetchProperty(id);
+    else if (entity === "tenant") void prefetchTenant(id);
     else {
-      prefetchLease(id);
-      prefetchBalance(id);
+      void prefetchLease(id);
+      void prefetchBalance(id);
     }
   };
 

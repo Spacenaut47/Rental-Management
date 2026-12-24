@@ -599,7 +599,7 @@ function NewLeaseForm({
       dispatch(toastAdded("Lease created", "success"));
       if (mountedRef.current) {
         onClose();
-        navigate(`/leases/${created.id}`);
+        void navigate(`/leases/${created.id}`);
       }
     } catch (err) {
       if (mountedRef.current) {

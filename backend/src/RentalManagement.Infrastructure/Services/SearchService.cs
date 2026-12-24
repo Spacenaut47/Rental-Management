@@ -7,15 +7,17 @@ using RentalManagement.Infrastructure.Persistence;
 
 namespace RentalManagement.Infrastructure.Services;
 
-public sealed class SearchService : ISearchService
+public sealed partial class SearchService : ISearchService
 {
     private const int MaxPerEntity = 5;
     private const int MaxResults = 20;
     private const string LikeEscapeCharacter = "\\";
 
-    private static readonly Regex EntityCodeRegex = new(
-        @"^(PROP|UNT|TEN|LSE|PAY)-?0*(\d+)$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    [GeneratedRegex(
+        @"^(PROP|UNT|TEN|LSE|PAY)-?(\d+)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 100)]
+    private static partial Regex EntityCodeRegex();
 
     private readonly AppDbContext _db;
 
@@ -200,7 +202,7 @@ public sealed class SearchService : ISearchService
 
     private static (string? Prefix, int Id) TryParseEntityCode(string value)
     {
-        var match = EntityCodeRegex.Match(value);
+        var match = EntityCodeRegex().Match(value);
         if (!match.Success) return (null, 0);
         if (!int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
             return (null, 0);

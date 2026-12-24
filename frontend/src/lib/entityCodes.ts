@@ -23,7 +23,7 @@ export function entityCode(entityType: EntityType, id: number): string {
 
 /** Parses a typed code such as `LSE-2041`, `prop-12` or `LSE012`. */
 export function parseEntityCode(term: string): { entityType: EntityType; id: number } | null {
-  const match = /^(PROP|UNT|TEN|LSE|PAY)-?0*(\d+)$/i.exec(term.trim());
+  const match = /^(PROP|UNT|TEN|LSE|PAY)-?(\d+)$/i.exec(term.trim());
   if (!match) return null;
   const id = Number(match[2]);
   if (!Number.isSafeInteger(id) || id <= 0) return null;
