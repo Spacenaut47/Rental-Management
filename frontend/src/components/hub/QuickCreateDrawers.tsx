@@ -17,8 +17,8 @@ import {
   type LeaseCreate,
 } from "../../services/endpoints/leasesApi";
 import { useCreatePaymentMutation } from "../../services/endpoints/paymentsApi";
-import { useListTenantsQuery } from "../../services/endpoints/tenantsApi";
-import { useListUnitsQuery } from "../../services/endpoints/unitsApi";
+import { useGetTenantQuery, useListTenantsQuery } from "../../services/endpoints/tenantsApi";
+import { useGetUnitQuery, useListUnitsQuery } from "../../services/endpoints/unitsApi";
 import { buildLeaseBody, createEmptyLeaseForm } from "../leases/leaseForm";
 import { LeaseFields } from "../leases/LeaseFields";
 import Button from "../ui/Button";
@@ -27,6 +27,13 @@ import FormSheet from "../ui/FormSheet";
 function todayInputValue(): string {
   const now = new Date();
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
+}
+
+function firstDayOfNextMonthInputValue(): string {
+  const now = new Date();
+  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const local = new Date(nextMonth.getTime() - nextMonth.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 10);
 }
 
@@ -341,7 +348,7 @@ function AddChargeForm({
   const [type, setType] = useState<number>(1);
   const [amount, setAmount] = useState<number>(initialLease?.monthlyRent ?? 1200);
   const [billingPeriodStart, setBillingPeriodStart] = useState<string>(today.slice(0, 8) + "01");
-  const [billingPeriodEnd, setBillingPeriodEnd] = useState<string>(today);
+  const [billingPeriodEnd, setBillingPeriodEnd] = useState<string>(firstDayOfNextMonthInputValue);
   const [dueDate, setDueDate] = useState<string>(today);
   const [description, setDescription] = useState<string>("");
   const [error, setError] = useState<string>("");
@@ -549,10 +556,23 @@ function NewLeaseForm({
     defaultPropertyId ? { propertyId: defaultPropertyId, pageSize: 200 } : { pageSize: 200 },
   );
   const { data: tenantsData } = useListTenantsQuery({ pageSize: 200 });
+  const { data: prefilledUnit } = useGetUnitQuery(defaultUnitId ?? 0, { skip: !defaultUnitId });
+  const { data: prefilledTenant } = useGetTenantQuery(defaultTenantId ?? 0, {
+    skip: !defaultTenantId,
+  });
   const [createLease, { isLoading }] = useCreateLeaseMutation();
 
-  const units = unitsData?.items ?? [];
-  const tenants = tenantsData?.items ?? [];
+  const pageUnits = unitsData?.items ?? [];
+  const units =
+    prefilledUnit && !pageUnits.some((u) => u.id === prefilledUnit.id)
+      ? [prefilledUnit, ...pageUnits]
+      : pageUnits;
+
+  const pageTenants = tenantsData?.items ?? [];
+  const tenants =
+    prefilledTenant && !pageTenants.some((t) => t.id === prefilledTenant.id)
+      ? [prefilledTenant, ...pageTenants]
+      : pageTenants;
 
   const [form, setForm] = useState<LeaseCreate>(() => ({
     ...createEmptyLeaseForm(),

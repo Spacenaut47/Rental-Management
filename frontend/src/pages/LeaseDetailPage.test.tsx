@@ -187,7 +187,8 @@ describe("LeaseDetailPage", () => {
   });
 
   it("opens preview PDF in a new tab", async () => {
-    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const fakeTab = { opener: window as unknown, location: { href: "" }, close: vi.fn() };
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(fakeTab as unknown as Window);
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test-pdf");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     stubApi({
@@ -200,10 +201,11 @@ describe("LeaseDetailPage", () => {
     });
 
     const { user } = renderLeasePage("Admin");
-    await screen.findByRole("button", { name: "Preview agreement 301 PDF" });
-    await user.click(screen.getByRole("button", { name: "Preview agreement 301 PDF" }));
+    await screen.findByRole("button", { name: "Preview PDF for agreement 301" });
+    await user.click(screen.getByRole("button", { name: "Preview PDF for agreement 301" }));
 
-    await waitFor(() => expect(openSpy).toHaveBeenCalled());
+    await waitFor(() => expect(fakeTab.location.href).toBe("blob:test-pdf"));
+    expect(openSpy).toHaveBeenCalledWith("", "_blank");
   });
 
   it("shows not-found without fetching for a non-numeric id", async () => {
@@ -307,5 +309,94 @@ describe("LeaseDetailPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Download PDF agreement 301" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The PDF could not be loaded.");
+  });
+
+  it("fetches all ledger pages when invoices span multiple pages", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const parsed = new URL(raw, "http://localhost");
+        if (parsed.pathname === "/api/leases/12") {
+          return new Response(JSON.stringify(lease), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (parsed.pathname === "/api/invoices/lease/12/balance") {
+          return new Response(JSON.stringify(balance), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (parsed.pathname === "/api/invoices") {
+          const page = Number(parsed.searchParams.get("page") ?? "1");
+          const item =
+            page === 1
+              ? { ...invoices[0], id: 1, code: "INV-001", amount: 100 }
+              : {
+                  ...invoices[0],
+                  id: 2,
+                  code: "INV-002",
+                  dueDate: "2026-02-01T00:00:00Z",
+                  amount: 50,
+                };
+          return new Response(JSON.stringify({ items: [item], page, pageSize: 200, total: 2 }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (parsed.pathname === "/api/payments/lease/12") {
+          return new Response(JSON.stringify(paged([])), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify(paged([])), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    renderLeasePage("Admin");
+    const table = await screen.findByRole("table", { name: "Lease ledger" });
+    expect(within(table).getByText("INV-001 · Rent")).toBeInTheDocument();
+    expect(within(table).getByText("INV-002 · Rent")).toBeInTheDocument();
+    expect(within(table).getByText("$150.00")).toBeInTheDocument();
+  });
+
+  it("shows an error alert and retry button when lease agreements fail to load", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const parsed = new URL(raw, "http://localhost");
+        if (parsed.pathname === "/api/documents") {
+          return new Response(JSON.stringify({ message: "Server error" }), {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        const fixtures: Record<string, unknown> = {
+          "/api/leases/12": lease,
+          "/api/invoices/lease/12/balance": balance,
+          "/api/invoices": paged([]),
+          "/api/payments/lease/12": paged([]),
+        };
+        const match = fixtures[parsed.pathname];
+        return new Response(JSON.stringify(match ?? {}), {
+          status: match ? 200 : 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    renderLeasePage("Admin");
+    expect(await screen.findByText("Failed to load lease agreements.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText("No lease agreement generated yet.")).not.toBeInTheDocument();
   });
 });

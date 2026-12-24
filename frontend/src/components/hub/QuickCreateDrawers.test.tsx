@@ -312,4 +312,60 @@ describe("QuickCreateDrawers", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Overlap conflict");
   });
+
+  it("AddChargeDrawer defaults Period end after Period start even on the 1st of a month", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 4, 1, 12, 0, 0));
+    try {
+      renderWithProviders(
+        <AddChargeDrawer
+          open
+          onClose={vi.fn()}
+          leases={sampleLeases}
+          defaultLeaseId={12}
+          lockLease
+        />,
+        { auth: authState("Admin") },
+      );
+
+      expect(screen.getByLabelText("Period start")).toHaveValue("2026-05-01");
+      expect(screen.getByLabelText("Period end")).toHaveValue("2026-06-01");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("NewLeaseDrawer loads prefilled tenant by ID when omitted from the first 200 tenants", async () => {
+    stubApi({
+      "/api/units": paged([
+        {
+          id: 2,
+          propertyId: 7,
+          unitNumber: "2B",
+          bedrooms: 2,
+          bathrooms: 1,
+          rent: 1650,
+          sizeSqFt: 850,
+          isOccupied: false,
+        },
+      ]),
+      "/api/tenants/99": {
+        id: 99,
+        firstName: "Grace",
+        lastName: "Hopper",
+        email: "grace@test.local",
+      },
+      "/api/tenants": paged([
+        { id: 5, firstName: "Ada", lastName: "Lovelace", email: "ada@test.local" },
+      ]),
+    });
+
+    renderWithProviders(
+      <NewLeaseDrawer open onClose={vi.fn()} defaultPropertyId={7} defaultTenantId={99} />,
+      { auth: authState("Admin") },
+    );
+
+    await waitFor(() => expect(screen.getByLabelText("Primary Tenant")).toHaveValue("99"));
+    expect(screen.getByRole("option", { name: /Grace Hopper/ })).toBeInTheDocument();
+  });
 });

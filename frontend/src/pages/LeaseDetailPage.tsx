@@ -28,10 +28,9 @@ import { openDocumentPdf } from "../lib/pdf";
 import { useListDocumentsQuery } from "../services/endpoints/documentsApi";
 import {
   useGetLeaseLedgerBalanceQuery,
-  useListInvoicesQuery,
+  useGetLeaseLedgerQuery,
 } from "../services/endpoints/invoicesApi";
 import { useGetLeaseQuery, type Lease } from "../services/endpoints/leasesApi";
-import { useListPaymentsForLeaseQuery } from "../services/endpoints/paymentsApi";
 
 function isNotFoundError(error: unknown): boolean {
   return (
@@ -136,19 +135,15 @@ export default function LeaseDetailPage() {
 
   const leaseQuery = useGetLeaseQuery(leaseId, { skip: !validId });
   const balanceQuery = useGetLeaseLedgerBalanceQuery(leaseId, { skip: !validId });
-  const invoicesQuery = useListInvoicesQuery({ leaseId, pageSize: 200 }, { skip: !validId });
-  const paymentsQuery = useListPaymentsForLeaseQuery(
-    { leaseId, pageSize: 200 },
-    { skip: !validId },
-  );
+  const ledgerQuery = useGetLeaseLedgerQuery(leaseId, { skip: !validId });
   const documentsQuery = useListDocumentsQuery({ leaseId, pageSize: 20 }, { skip: !validId });
 
   const [drawer, setDrawer] = useState<"payment" | "charge" | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
   const ledgerRows = useMemo(
-    () => buildLedgerRows(invoicesQuery.data?.items ?? [], paymentsQuery.data?.items ?? []),
-    [invoicesQuery.data, paymentsQuery.data],
+    () => buildLedgerRows(ledgerQuery.data?.invoices ?? [], ledgerQuery.data?.payments ?? []),
+    [ledgerQuery.data],
   );
 
   const latestDocument = useMemo(() => {
@@ -206,8 +201,13 @@ export default function LeaseDetailPage() {
     setPdfError(null);
     try {
       await openDocumentPdf(http, id, mode);
-    } catch {
-      setPdfError("The PDF could not be loaded. Please try again.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      setPdfError(
+        message.includes("Popup blocked")
+          ? message
+          : "The PDF could not be loaded. Please try again.",
+      );
     }
   };
 
@@ -437,12 +437,11 @@ export default function LeaseDetailPage() {
           tableLabel="Lease ledger"
           columns={ledgerColumns}
           data={ledgerRows}
-          isLoading={invoicesQuery.isLoading || paymentsQuery.isLoading}
-          isError={invoicesQuery.isError || paymentsQuery.isError}
+          isLoading={ledgerQuery.isLoading}
+          isError={ledgerQuery.isError}
           errorMessage="Failed to load lease ledger."
           onRetry={() => {
-            void invoicesQuery.refetch();
-            void paymentsQuery.refetch();
+            void ledgerQuery.refetch();
           }}
           emptyTitle="No ledger entries yet"
           emptyDescription="Charges and payments posted to this lease will appear here."
@@ -466,7 +465,7 @@ export default function LeaseDetailPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
-                    aria-label={`Preview agreement ${latestDocument.id} PDF`}
+                    aria-label={`Preview PDF for agreement ${latestDocument.id}`}
                     onClick={() => void openPdf(latestDocument.id, "preview")}
                   >
                     <Eye className="h-4 w-4" aria-hidden="true" />
@@ -489,6 +488,18 @@ export default function LeaseDetailPage() {
           <CardContent>
             {documentsQuery.isLoading ? (
               <p className="text-sm text-muted">Loading lease agreement…</p>
+            ) : documentsQuery.isError ? (
+              <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-danger">
+                <span>Failed to load lease agreements.</span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void documentsQuery.refetch()}
+                >
+                  Retry
+                </Button>
+              </div>
             ) : latestDocument ? (
               <p className="text-sm text-muted">
                 {latestDocument.code ?? `DOC-${latestDocument.id}`} · Version{" "}

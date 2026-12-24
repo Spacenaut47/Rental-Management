@@ -297,8 +297,13 @@ export default function DocumentsPage() {
     setPdfError(null);
     try {
       await openDocumentPdf(http, id, mode);
-    } catch {
-      setPdfError("The PDF could not be loaded. Please try again.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      setPdfError(
+        message.includes("Popup blocked")
+          ? message
+          : "The PDF could not be loaded. Please try again.",
+      );
     }
   };
 
