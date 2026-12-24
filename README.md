@@ -58,7 +58,7 @@ flowchart LR
         UI --> Proxy
     end
 
-    subgraph Backend["ASP.NET Core 10 API"]
+    subgraph Backend["ASP.NET Core 11 API"]
         API["ASP.NET Core API + middleware"]
         Controllers["Controllers"]
         Services["Services + FluentValidation"]
@@ -88,7 +88,7 @@ Audit logging is included for important actions, and data is validated both on t
 
 | Workflow                                                                                                                | Trigger                                     | What it does                                                                                                                                                                                         |
 | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [CI](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/ci.yml)                               | Push to `main`, PRs to `main`, weekly, manual | Runs path-filtered validation (`backend`, `frontend`, `api-drift`, 3-shard Playwright E2E, `yaml`, `containers` + Trivy) behind a `CI gate` check. On `main` pushes it scans and publishes `sha-<commit>` API/frontend images to GHCR and uploads release metadata. |
+| [CI](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/ci.yml)                               | Push to `main`, PRs to `main`, weekly, manual | Runs path-filtered validation (`backend`, `frontend`, `api-drift`, 4-shard Playwright E2E, `yaml`, `containers` + Trivy) behind a `CI gate` check. On `main` pushes it scans and publishes `sha-<commit>` API/frontend images to GHCR and uploads release metadata. |
 | [Preview](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/preview.yml)                     | Pull requests to `main` (same-repo)           | Builds and deploys per-pull-request frontend previews to a dedicated Netlify site and comments the URL on the pull request.                                                                                                                         |
 | [Preview cleanup](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/preview-cleanup.yml)     | Pull request closed                           | Removes the closed pull request's preview deploys from the preview site.                                                                                                                                                                                        |
 | [Dependabot auto-merge](https://github.com/Spacenaut47/Rental-Management/blob/main/.github/workflows/dependabot-auto-merge.yml) | Dependabot PRs to `main`              | Automatically enables squash auto-merge for minor and patch Dependabot updates once `CI gate` passes, skipping PRs labeled `do-not-auto-merge`.                                                                                                                |
@@ -114,11 +114,13 @@ revalidating or rebuilding. It promotes the same image digests to
 frontend to Netlify, and redeploys the API to Railway from public
 GHCR `latest`.
 
-When the `RAILWAY_API_URL` repository variable is set, CI builds the production
-frontend with `VITE_API_BASE=https://<service>.up.railway.app/api`. Main CI
-fails before publishing release metadata if it is missing, because the frontend
-artifact would not be production-ready. CI artifacts are retained for 30 days,
-so create release tags while the matching CI run's artifacts are available. See
+When the `RAILWAY_API_URL` repository variable is set, `main` CI keeps `/api`
+same-origin and writes `dist/_redirects` proxying `/api/*` to
+`${RAILWAY_API_URL}/api/:splat 200!` (keeping cookies first-party) along with
+`dist/_headers` CSP/security headers. Main CI fails before publishing release
+metadata if `RAILWAY_API_URL` is missing, because the frontend artifact would
+not be production-ready. CI artifacts are retained for 30 days, so create release
+tags while the matching CI run's artifacts are available. See
 [RAILWAY.md](.github/RAILWAY.md) and [VERSIONING.md](.github/VERSIONING.md) for
 the deployment and release checklists.
 
@@ -144,6 +146,7 @@ the deployment and release checklists.
 
 - [.NET SDK 11](https://dotnet.microsoft.com/download) (the exact SDK is pinned in `global.json`)
 - [Node.js 26](https://nodejs.org/) (see `frontend/.nvmrc`; run `nvm use` in `frontend/`)
+- [pnpm 12](https://pnpm.io/) (pinned via `packageManager` in `frontend/package.json`)
 - [Docker](https://www.docker.com/) (optional, for Compose)
 
 SQLite requires no external server; `app.db` is created and migrated on startup.
@@ -158,7 +161,7 @@ Compose, `app.db` and `logs.db` persist in separate named volumes
   Login, invitation-based tenant onboarding, single-use password reset links, JWT tokens, password hashing, and role-based access policies. Public registration is disabled.
 
 - **Properties, Units & 360° Hubs**  
-  Create and manage properties and units, with dedicated **Property 360 (`/properties/:id`)** and **Tenant 360 (`/tenants/:id`)** detail pages uniting units, active leases, payment ledger, maintenance history, and documents in URL-synced tabs.
+  Create and manage properties and units, with dedicated **Property 360 (`/properties/:id`)**, **Tenant 360 (`/tenants/:id`)**, and **Lease & Ledger 360° Hub (`/leases/:id`)** detail pages uniting units, active leases, payment ledger, maintenance history, and documents in URL-synced tabs, plus contextual quick-create drawers (`New Lease`, `Record Payment`, `Add Charge`) and hover/focus route prefetching.
 
 - **Tenants**  
   Manage tenant records and search by name or email. Tenants gain portal access only by accepting a staff invitation.
@@ -170,10 +173,10 @@ Compose, `app.db` and `logs.db` persist in separate named volumes
   Staff generate agreements from leases using built-in templates (no uploads), edit drafts, issue them for tenant signature, renew signed/expired agreements, and void with a reason. PDFs are generated in-app, stored with their SHA-256 hash in SQLite, and access is enforced by the API (tenant ownership checks included).
 
 - **Leases**  
-  Create leases between tenants and units, track rent, deposit, and active status.
+  Create multi-tenant leases (`Primary`, `Co-signer`, `Occupant`) between tenants and units, track rent, deposit, and active status, renew leases via lease renewal drawers, and inspect the `/leases/:id` ledger overview.
 
 - **Payments**  
-  Record, edit, and delete payments linked to leases, with methods and notes, and calculate total paid.
+  Record, edit, and delete payments linked to leases, manage rent invoices & lease ledger balances (`/api/invoices`) and payment allocations with idempotency keys (`Idempotency-Key`), convert display amounts using live ECB currency conversion (`/api/currency/rates`), and calculate total paid.
 
 - **Maintenance Requests**  
   Create and update maintenance requests, set priority and status, and link to properties, units, or tenants.
@@ -182,10 +185,10 @@ Compose, `app.db` and `logs.db` persist in separate named volumes
   Admins can view audit trails of actions performed in the system.
 
 - **Frontend UI**  
-  Responsive design with Tailwind CSS 4 and `shadcn/ui` (Radix primitives), Light/Dark/System theme switching, collapsible sidebar navigation, route breadcrumbs, deterministic auto-generated local geometric SVG avatars, protected routes, and role-based gating of components. Unauthenticated visitors get a stark monochrome industrial auth experience alongside a public **Editorial Architectural Overview Deck (`/overview`)**. Inside the workspace, the **Bento Dashboard** renders interactive Recharts charts (6M/12M grouped rent collection, 30-day daily revenue velocity, maintenance breakdown) and a SQL-bounded Action Needed inbox, while the 6 core CRUD pages (`Properties`, `Tenants`, `Units`, `Leases`, `Payments`, `Maintenance`) use interactive `DataTable`s (`@tanstack/react-table`) with sortable columns, row selection, loading skeletons, and persisted comfortable/compact row density, paired with inline `FilterBar`s (250ms debounced search and active filter chips), slide-over `FormSheet` create/edit drawers, and Radix `AlertDialog` delete confirmations (`AdminAuditPage` retains its filter dialog). Subtle CSS animations respect `prefers-reduced-motion`, and the navbar features a live IST world-clock popover (`Asia/Kolkata`, `UTC`, `London`, `New York`, `12h`/`24h` toggle, and one-click `Copy UTC`).
+  Responsive design with Tailwind CSS 4 and `shadcn/ui` (Radix primitives), Light/Dark/System theme switching, collapsible sidebar navigation, route breadcrumbs, deterministic auto-generated local geometric SVG avatars, protected routes, and role-based gating of components. Unauthenticated visitors get a stark monochrome industrial auth experience alongside a public **Editorial Architectural Overview Deck (`/overview`)**. Inside the workspace, the **Bento Dashboard** renders interactive Recharts charts (6M/12M grouped rent collection, 30-day daily revenue velocity, maintenance breakdown) and a SQL-bounded Action Needed inbox, while the 6 core CRUD pages (`Properties`, `Tenants`, `Units`, `Leases`, `Payments`, `Maintenance`) use interactive `DataTable`s (`@tanstack/react-table`) with sortable columns, row selection, loading skeletons, and persisted comfortable/compact row density, paired with inline `FilterBar`s (250ms debounced search and active filter chips), slide-over `FormSheet` create/edit drawers, and Radix `AlertDialog` delete confirmations (`AdminAuditPage` retains its filter dialog). Subtle CSS animations respect `prefers-reduced-motion`, and the navbar features a live display-currency switcher (`CurrencySelect`, backed by live ECB rates from `/api/currency/rates`) alongside a live IST world-clock popover (`Asia/Kolkata`, `UTC`, `London`, `New York`, `12h`/`24h` toggle, and one-click `Copy UTC`).
 
 - **List state and bulk actions**: Filters, sorting, and pagination are stored in the URL. Rows support selection, bulk delete/status changes, and inline lease activation.
-- **Global search**: The command palette searches sections and records, then deep-links to the matching editor.
+- **Global search**: Command Palette v2 searches sections, records, and entity codes (such as `LSE-001`, `PROP-001`, `TEN-001`, `UNT-001`, `PAY-001`), with hover/keyboard prefetching and direct navigation to 360° hubs.
 - **Analytics and exports**: The dashboard shows occupancy, revenue trends, expiring leases, and maintenance status, with aggregates computed in SQL. Filtered lists can be exported as CSV (streamed, row-limited via `Exports:MaxRows`, and formula-injection protected).
 - **Quality gates**: Playwright covers accessibility and visual regression, and CI checks that committed API types match the backend OpenAPI document.
 
@@ -215,7 +218,9 @@ The backend exposes REST endpoints for authentication, tenant invitations, the t
 | Units                   | `/api/units`              |
 | Tenants                 | `/api/tenants`            |
 | Leases                  | `/api/leases`             |
+| Rent invoices & ledger  | `/api/invoices`           |
 | Payments                | `/api/payments`           |
+| Currency exchange rates | `/api/currency`           |
 | Maintenance             | `/api/maintenance`        |
 | Dashboard and analytics | `/api/dashboard`          |
 | Global search           | `/api/search`             |
@@ -239,7 +244,7 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 - Docker Compose overrides the log database path to `/logs/logs.db` and persists it in the separate `rental-logs` named volume.
 - `GET /health/logging` (alias: `GET /health`) reports whether the SQLite log database is readable and returns a degraded status when it reaches 80% of the configured cap.
 - On startup, the application seeds default data including an admin account and sample records.
-- Entities include `User`, `Property`, `Unit`, `Tenant`, `Lease`, `Payment`, `MaintenanceRequest`, `TenantInvitation`, `PasswordResetToken`, and `LeaseAgreement` (generated PDFs stored as blobs with their SHA-256 hash).
+- Entities include `User`, `RefreshToken`, `Property`, `Unit`, `Tenant`, `Lease`, `LeaseTenant`, `RentInvoice`, `Payment`, `PaymentAllocation`, `IdempotencyRecord`, `MaintenanceRequest`, `MaintenanceAttachment`, `AuditLog`, `TenantInvitation`, `PasswordResetToken`, and `LeaseAgreement` (generated PDFs stored as blobs with their SHA-256 hash).
 - SQLite runs in WAL mode with a 5s busy timeout (EF Core provider defaults plus a connection interceptor), and query indexes cover the dashboard, payment-history, lease, maintenance, audit, and agreement access patterns. Avoid loading unnecessary columns (for example, agreement metadata reads exclude the PDF blob).
 
 ## Frontend
@@ -273,8 +278,8 @@ Never log passwords, access tokens, authorization headers, payment details, or u
 ```bash
 # Backend + frontend together
 cd frontend
-npm ci
-npm run dev
+pnpm install --frozen-lockfile
+pnpm run dev
 
 # Backend only
 dotnet run --project backend/src/RentalManagement.Api/RentalManagement.Api.csproj --urls http://127.0.0.1:5180
@@ -317,9 +322,9 @@ The API is not published directly to the host. Stop the stack with
 
 ```bash
 cd frontend
-npm run fix
-npm run format:check
-npm run format:dotnet:check
+pnpm run fix
+pnpm run format:check
+pnpm run format:dotnet:check
 ```
 
 See `.github/CONTRIBUTING.md`, `.github/ACCESSIBILITY.md`, `.github/SECURITY.md`, and `.github/CODE_OF_CONDUCT.md` for contribution, accessibility, security, and community policies.
@@ -330,20 +335,18 @@ See `.github/CONTRIBUTING.md`, `.github/ACCESSIBILITY.md`, `.github/SECURITY.md`
 # Backend unit and integration tests
 dotnet test backend/rental-management.slnx
 
-# Frontend unit tests (Vitest + Testing Library)
+# Targeted frontend unit tests (Vitest + Testing Library)
 cd frontend
-npm run test:unit
-
-# Frontend unit tests with coverage thresholds
-npm run test:coverage
+pnpm exec vitest run src/path/to/File.test.tsx
 
 # Verify committed API types match the running backend
-npm run check:api
+pnpm run check:api
 ```
 
-Playwright end-to-end, accessibility, and visual regression checks run in
-GitHub Actions for pull requests. Do not run Playwright locally; use the PR
-checks and their uploaded artifacts to review browser-test results.
+Full Vitest coverage (`pnpm run test:coverage`) and Playwright end-to-end,
+accessibility, and visual regression suites run in GitHub Actions for pull
+requests. Do not run Playwright or the full Vitest coverage suite locally; use
+the PR checks and their uploaded artifacts to review results.
 
 ## Notes
 

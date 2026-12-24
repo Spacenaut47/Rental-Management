@@ -88,7 +88,7 @@ user's request first, preserve unrelated work, and keep each change focused.
   drawers, Radix `AlertDialog` delete confirmations, `shadcn/ui` primitives
   (`frontend/src/components/ui/`), Light/Dark/System theme tokens, and
   newest-first defaults (`AdminAuditPage` retains its filter modal + list).
-  Detail hubs (`/properties/:id`, `/tenants/:id`), the Recharts bento
+  Detail hubs (`/properties/:id`, `/tenants/:id`, `/leases/:id`), the Recharts bento
   `Dashboard`, and the public `/overview` deck complement those list views.
 - Repository line endings are standardized to LF via `.gitattributes` and
   `.editorconfig`.

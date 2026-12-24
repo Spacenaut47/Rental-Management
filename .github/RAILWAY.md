@@ -20,8 +20,9 @@ not used for pull-request previews.
   GHCR `latest` image, then smoke-tests `/health`. Railway does not
   rebuild the repository.
 - The Release workflow deploys the CI-built frontend artifact to
-  Netlify. The production frontend was built with `VITE_API_BASE` derived from
-  the `RAILWAY_API_URL` repository variable.
+  Netlify. `main` CI keeps `/api` same-origin and writes `dist/_redirects`
+  proxying `/api/*` to `${RAILWAY_API_URL}/api/:splat 200!` (keeping auth
+  cookies first-party).
 - The SQLite business database and Serilog database share the single free-plan
   volume mounted at `/data`.
 
@@ -118,6 +119,10 @@ Email__Smtp__Password
 Optional agreement variable: `Agreements__SigningWindowDays` (tenant signing
 window in days, default `30`).
 
+Optional exchange-rate variables (for live ECB currency conversion):
+`ExchangeRates__BaseUrl`, `ExchangeRates__CacheMinutes`, and
+`ExchangeRates__TimeoutSeconds`.
+
 Never set `Email__TestSinkDirectory` in production: it is a Development-only
 test sink for generated email links and refuses to start outside Development.
 
@@ -145,8 +150,8 @@ Repository **variables**:
 
 The workflow requires the token and service. The project and environment come
 from the token's scope. The **Deploy API** smoke test runs only when
-`RAILWAY_API_URL` is set; the Release workflow requires it so CI can bake the
-production API base into the frontend artifact.
+`RAILWAY_API_URL` is set; `main` CI requires it so it can write
+`dist/_redirects` proxying `/api/*` to `${RAILWAY_API_URL}/api/:splat 200!`.
 
 ## Deploying
 
@@ -168,10 +173,11 @@ production API base into the frontend artifact.
 - The smoke test calls `/health` with retries so a cold start can wake
   the service. A `200` means the application database and log database are healthy.
 
-If `RAILWAY_API_URL` is set, the production frontend is built with
-`VITE_API_BASE=https://<service>.up.railway.app/api`. If it is not set, main CI
-fails before publishing release metadata because the frontend artifact would
-not be production-ready.
+If `RAILWAY_API_URL` is set, `main` CI keeps `/api` same-origin and writes
+`dist/_redirects` proxying `/api/*` to `${RAILWAY_API_URL}/api/:splat 200!`
+(keeping auth cookies first-party). If it is not set, `main` CI fails before
+publishing release metadata because the frontend artifact would not be
+production-ready.
 
 ## Operational notes
 

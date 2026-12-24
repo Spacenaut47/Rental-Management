@@ -19,13 +19,15 @@ artifacts.
 The axe-core specs use `wcag2a`, `wcag2aa`, `wcag21a`, and `wcag21aa` tags. They
 cover:
 
-- the login page, password-recovery pages, and dashboard;
+- the login page, password-recovery pages, `/overview`, and dashboard;
 - staff pages for properties, tenants, units, leases, payments, maintenance,
-  invitations, documents, and audit;
+  invitations, documents, and audit, plus the 360° detail hubs (`/properties/:id`,
+  `/tenants/:id`, `/leases/:id`);
 - the tenant portal with a linked lease and payment, plus its empty state;
-- open slide-over create/edit drawers (`FormSheet`), delete confirmation alert
-  dialogs (`role="alertdialog"`), a create-lease form with a server validation
-  error, and a tenant-list API error state;
+- open slide-over create/edit drawers (`FormSheet`), contextual quick-create
+  drawers, delete confirmation alert dialogs (`role="alertdialog"`), a
+  create-lease form with a server validation error, and a tenant-list API error
+  state;
 - a filtered command palette.
 
 The scans fail on serious or critical violations. Moderate and minor findings

@@ -231,6 +231,14 @@ The feature ships with EF Core migrations:
    indexes (replacing redundant single-column FK indexes with composites).
 6. `AddLeaseAgreements` adds the `LeaseAgreements` table (snapshot terms,
    PDF blob + hash, signature lifecycle fields) and its indexes.
+7. `HardenIndexesAndConstraints` hardens database indexes and constraints.
+8. `AddMaintenanceAttachments` adds the `MaintenanceAttachments` table for
+   maintenance request attachments.
+9. `AddRefreshTokens` adds the `RefreshTokens` table for refresh-token
+   persistence and rotation.
+10. `Phase2DomainCoreLedgerAndTenancy` adds multi-tenant leases (`LeaseTenants`),
+    rent invoices (`RentInvoices`), payment allocations (`PaymentAllocations`),
+    and idempotency records (`IdempotencyRecords`).
 
 Startup applies migrations before seeding, so a normal deployment performs the
 schema update. Before upgrading production:
@@ -254,7 +262,7 @@ Useful checks:
 
 ```bash
 dotnet build backend/rental-management.slnx --configuration Release
-cd frontend && npm run build
+cd frontend && pnpm run build
 ```
 
 The automated suites cover invitation acceptance, replay, resend, revocation,

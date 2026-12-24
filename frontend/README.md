@@ -5,27 +5,30 @@ React + TypeScript + Vite client for the Rental Management API.
 ## Commands
 
 ```bash
-npm ci
+pnpm install --frozen-lockfile
 
-npm run dev          # backend + Vite together
-npm run vite         # Vite only
-npm run build        # type-check and production build
-npm run lint
-npm run format:check # Prettier formatting check
-npm run test:unit    # Vitest + Testing Library
-npm run test:coverage
-npm run check:api    # verify OpenAPI-generated client types
+pnpm run dev          # backend + Vite together
+pnpm run vite         # Vite only
+pnpm run build        # type-check and production build
+pnpm run lint
+pnpm run format:check # Prettier formatting check
+pnpm exec vitest run src/path/to/File.test.tsx # targeted Vitest unit test
+pnpm run check:api    # verify OpenAPI-generated client types
 ```
 
-Vite listens on `http://127.0.0.1:5173` and proxies `/api` to `http://127.0.0.1:5180`.
-The API base defaults to `/api`; set `VITE_API_BASE` at build time when the
-deployment uses a different API URL or proxy.
+Full Vitest coverage (`pnpm run test:coverage`) and Playwright end-to-end,
+accessibility, and visual tests run in GitHub Actions on pull requests.
 
-Production releases reuse the frontend build from CI. A `main` push builds
-`dist` with `VITE_API_BASE` derived from `RAILWAY_API_URL`, and the Release
-workflow deploys that artifact to Netlify; it does not rebuild the frontend.
-The GHCR frontend image is published separately and still serves the SPA with
-the container Nginx `/api` proxy.
+Vite listens on `http://127.0.0.1:5173` and proxies `/api` to `http://127.0.0.1:5180`.
+The API base defaults to `/api`; set `VITE_API_BASE` at build time only when a
+self-hosted deployment uses a different API URL or cross-origin proxy.
+
+Production releases reuse the frontend build from CI. A `main` push keeps
+`/api` same-origin and generates `dist/_redirects` (proxying `/api/*` to
+`RAILWAY_API_URL`) and `dist/_headers` (CSP/security headers) instead of baking
+`VITE_API_BASE`, and the Release workflow deploys that artifact to Netlify; it
+does not rebuild the frontend. The GHCR frontend image is published separately
+and still serves the SPA with the container Nginx `/api` proxy.
 
 The client forwards standard console levels and uncaught browser errors to
 `POST /api/client-logs` in bounded batches. This uses the configured API base,
@@ -45,12 +48,17 @@ setup, security, and cleanup.
 ## Layout
 
 - `src/components/ui` — `shadcn/ui` primitives, `DataTable` (`@tanstack/react-table`), `FilterBar`, `FormSheet`, `ConfirmDialog` (`AlertDialog`), `StatCard`, `chart.tsx` (Recharts wrapper), and `UserAvatar`
-- `src/components/layout` — `Navbar`, collapsible `Sidebar`, `AppBreadcrumbs`, `AuthShell`, `SiteClock` (live world-clock popover), `ThemeSwitcher`, and `CommandPalette`
+- `src/components/hub` — `HubLink`, `QuickCreateDrawers`
+- `src/components/leases` — lease components and renewal/detail helpers
+- `src/components/maintenance` — maintenance components and attachment helpers
+- `src/components/properties` — property components
+- `src/components/units` — unit components
+- `src/components/layout` — `Navbar`, collapsible `Sidebar`, `AppBreadcrumbs`, `AuthShell`, `CurrencySelect`, `SiteClock` (live world-clock popover), `ThemeSwitcher`, and `CommandPalette`
 - `src/features/auth` — auth state, stark monochrome industrial login, invitation acceptance, password recovery, route and role guards
 - `src/hooks` — `useListState`, `useSelection`, `useTheme`, `useSidebarCollapsed`, `useAvatarStyle`, and download/deep-link helpers
-- `src/pages` — Bento `Dashboard`, public `/overview` product deck (`OverviewPage`), 360° hubs (`PropertyDetailPage`, `TenantDetailPage`), feature screens for properties, tenants, units, leases, payments, maintenance, audit, the tenant portal, invitations, and documents (lease agreements)
+- `src/pages` — Bento `Dashboard`, public `/overview` product deck (`OverviewPage`), 360° hubs (`PropertyDetailPage`, `TenantDetailPage`, `LeaseDetailPage`), feature screens for properties, tenants, units, leases, payments, maintenance, audit, the tenant portal, invitations, and documents (lease agreements)
 - `src/services` — RTK Query base client backed by Axios (`httpClient.ts`) and domain endpoints
-- `src/lib` — storage, role normalization, error parsing, deterministic local SVG avatar generator, constants
+- `src/lib` — `currency` (live ECB rates), `entityCodes`, `idempotency`, `ledger`, `pdf`, `prefetch`, storage, role normalization, error parsing, deterministic local SVG avatar generator, and constants
 - `src/test` — Vitest setup and render helpers
 - `tests` — Playwright end-to-end, accessibility, and visual specs (CI only)
 
