@@ -1,4 +1,5 @@
 import { baseApi } from "../baseApi";
+import { fetchAllPages, type BaseQueryFn } from "../pagination";
 import type { ListParams, PagedResult } from "../../types/paging";
 import { queryString } from "../../types/paging";
 
@@ -62,6 +63,22 @@ export const paymentsApi = baseApi.injectEndpoints({
         ...(result?.items ?? []).map((p) => ({ type: "Payment" as const, id: p.id })),
         { type: "Payment" as const, id: "LIST" },
       ],
+    }),
+    listAllPayments: b.query<Payment[], Omit<PaymentListParams, "page" | "pageSize"> | void>({
+      async queryFn(params, _api, _extraOptions, fetchWithBQ) {
+        return fetchAllPages<Payment>(
+          fetchWithBQ as BaseQueryFn,
+          (page) =>
+            `/payments${queryString({ ...(params ?? {}), page, pageSize: 200 } as Record<string, string | number | boolean | null | undefined>)}`,
+        );
+      },
+      providesTags: (result) =>
+        result && result.length > 0
+          ? [
+              { type: "Payment" as const, id: "LIST" },
+              ...result.map((p) => ({ type: "Payment" as const, id: p.id })),
+            ]
+          : [{ type: "Payment" as const, id: "LIST" }],
     }),
     getPaymentSummary: b.query<
       PaymentSummary,
@@ -140,6 +157,7 @@ export const paymentsApi = baseApi.injectEndpoints({
 
 export const {
   useListPaymentsQuery,
+  useListAllPaymentsQuery,
   useGetPaymentSummaryQuery,
   useListPaymentsForLeaseQuery,
   useGetPaymentQuery,

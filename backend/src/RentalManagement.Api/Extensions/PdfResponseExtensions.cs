@@ -33,25 +33,14 @@ internal static class PdfResponseExtensions
         Microsoft.Extensions.Primitives.StringValues headerValues,
         string etag)
     {
-        foreach (var raw in headerValues)
-        {
-            if (string.IsNullOrWhiteSpace(raw))
-                continue;
+        if (!EntityTagHeaderValue.TryParse(etag, out var serverTag))
+            return false;
 
-            foreach (var candidate in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                if (candidate == "*")
-                    return true;
+        if (!EntityTagHeaderValue.TryParseList(headerValues, out var clientTags))
+            return false;
 
-                var normalized = candidate.StartsWith("W/", StringComparison.Ordinal)
-                    ? candidate[2..].Trim()
-                    : candidate;
-
-                if (string.Equals(normalized, etag, StringComparison.Ordinal))
-                    return true;
-            }
-        }
-
-        return false;
+        return clientTags.Any(tag =>
+            tag.Equals(EntityTagHeaderValue.Any) ||
+            tag.Compare(serverTag, useStrongComparison: false));
     }
 }

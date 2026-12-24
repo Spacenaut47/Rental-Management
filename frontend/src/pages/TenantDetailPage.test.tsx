@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import TenantDetailPage from "./TenantDetailPage";
@@ -356,5 +356,55 @@ describe("TenantDetailPage", () => {
     await user.click(screen.getByRole("button", { name: "New Lease" }));
     const dialog = await screen.findByRole("dialog", { name: "New Lease" });
     expect(within(dialog).getByLabelText("Primary Tenant")).toHaveValue("1");
+  });
+
+  it("fetches all payment pages for the tenant summary and payment ledger when payments exceed 200 items", async () => {
+    const page1Items = Array.from({ length: 200 }, (_, i) => ({
+      ...payment,
+      id: i + 1,
+      amount: 10,
+    }));
+    const page2Items = [{ ...payment, id: 201, amount: 50 }];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const parsed = new URL(raw, "http://localhost");
+        const path = parsed.pathname;
+        let body: unknown = { message: "Not found" };
+        let status = 200;
+
+        if (path === "/api/tenants/1") body = tenant;
+        else if (path === "/api/leases") body = paged([lease]);
+        else if (path === "/api/tenant-invitations") body = paged([invitation]);
+        else if (path === "/api/payments") {
+          const page = Number(parsed.searchParams.get("page") ?? "1");
+          body =
+            page === 1
+              ? { items: page1Items, page: 1, pageSize: 200, total: 201 }
+              : { items: page2Items, page: 2, pageSize: 200, total: 201 };
+        } else {
+          status = 404;
+        }
+
+        return new Response(JSON.stringify(body), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const { user } = renderTenant();
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Ada Lovelace" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("$2,050.00")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Payment Ledger" }));
+    expect(await screen.findByText("Payment #201")).toBeInTheDocument();
+    expect(screen.getAllByText(/Payment #/)).toHaveLength(201);
   });
 });

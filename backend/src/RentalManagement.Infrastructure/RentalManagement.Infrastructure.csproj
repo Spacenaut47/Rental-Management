@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="RentalManagement.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\RentalManagement.Application\RentalManagement.Application.csproj" />
     <ProjectReference Include="..\RentalManagement.Domain\RentalManagement.Domain.csproj" />
   </ItemGroup>

@@ -42,7 +42,7 @@ import {
   useListMaintenanceQuery,
   type MaintenanceItem,
 } from "../services/endpoints/maintenanceApi";
-import { useListPaymentsQuery, type Payment } from "../services/endpoints/paymentsApi";
+import { useListAllPaymentsQuery, type Payment } from "../services/endpoints/paymentsApi";
 import type { PropertyCreate } from "../types/property";
 
 const tabValues = ["units", "leases", "maintenance", "financial"] as const;
@@ -339,8 +339,8 @@ export default function PropertyDetailPage() {
     { propertyId, pageSize: 200 },
     { skip: !validId || activeTab !== "maintenance" },
   );
-  const paymentsQuery = useListPaymentsQuery(
-    { propertyId, pageSize: 200 },
+  const paymentsQuery = useListAllPaymentsQuery(
+    { propertyId },
     { skip: !validId || activeTab !== "financial" },
   );
 
@@ -361,7 +361,7 @@ export default function PropertyDetailPage() {
   const unitById = useMemo(() => new Map(units.map((unit) => [unit.id, unit])), [units]);
   const paymentsByLeaseId = useMemo(() => {
     const map = new Map<number, Payment[]>();
-    for (const payment of paymentsQuery.data?.items ?? []) {
+    for (const payment of paymentsQuery.data ?? []) {
       const list = map.get(payment.leaseId);
       if (list) list.push(payment);
       else map.set(payment.leaseId, [payment]);

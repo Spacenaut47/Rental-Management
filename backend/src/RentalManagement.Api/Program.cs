@@ -134,12 +134,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 var stampCache = context.HttpContext.RequestServices.GetRequiredService<ISecurityStampCache>();
                 if (!stampCache.TryGet(userId, out var currentStamp))
                 {
+                    var version = stampCache.GetVersion(userId);
                     var users = context.HttpContext.RequestServices.GetRequiredService<IUserStore>();
                     currentStamp = await users.GetSecurityStampAsync(
                         userId,
                         context.HttpContext.RequestAborted);
                     if (currentStamp is not null)
-                        stampCache.Set(userId, currentStamp);
+                        stampCache.Set(userId, currentStamp, version);
                 }
 
                 if (currentStamp is null ||

@@ -98,4 +98,57 @@ public sealed class PdfCachingUnitTests
         result.Should().BeOfType<StatusCodeResult>()
             .Which.StatusCode.Should().Be(StatusCodes.Status304NotModified);
     }
+
+    [Fact]
+    public async Task DocumentsController_GetPdf_DoesNotMatchWildcardInsideQuotedEntityTag()
+    {
+        var service = new Mock<ILeaseAgreementService>();
+        service.Setup(s => s.GetPdfAsync(5, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AgreementPdfResult([1, 2, 3], "agreement-5.pdf", "ABC123", true));
+
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Headers.IfNoneMatch = "\"a,*,b\"";
+
+        var controller = new DocumentsController(
+            service.Object,
+            Mock.Of<IValidator<LeaseAgreementCreateDto>>(),
+            Mock.Of<IValidator<LeaseAgreementUpdateDto>>(),
+            Mock.Of<IValidator<LeaseAgreementVoidDto>>(),
+            Mock.Of<IValidator<LeaseAgreementRenewDto>>(),
+            Mock.Of<IValidator<LeaseAgreementIssueDto>>())
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
+
+        var result = await controller.GetPdf(5, CancellationToken.None);
+
+        result.Should().BeOfType<FileContentResult>();
+    }
+
+    [Fact]
+    public async Task DocumentsController_GetPdf_Returns304_OnWildcardIfNoneMatch()
+    {
+        var service = new Mock<ILeaseAgreementService>();
+        service.Setup(s => s.GetPdfAsync(5, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AgreementPdfResult([1, 2, 3], "agreement-5.pdf", "ABC123", true));
+
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Headers.IfNoneMatch = "*";
+
+        var controller = new DocumentsController(
+            service.Object,
+            Mock.Of<IValidator<LeaseAgreementCreateDto>>(),
+            Mock.Of<IValidator<LeaseAgreementUpdateDto>>(),
+            Mock.Of<IValidator<LeaseAgreementVoidDto>>(),
+            Mock.Of<IValidator<LeaseAgreementRenewDto>>(),
+            Mock.Of<IValidator<LeaseAgreementIssueDto>>())
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext }
+        };
+
+        var result = await controller.GetPdf(5, CancellationToken.None);
+
+        result.Should().BeOfType<StatusCodeResult>()
+            .Which.StatusCode.Should().Be(StatusCodes.Status304NotModified);
+    }
 }

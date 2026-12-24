@@ -60,4 +60,29 @@ public class CurrencyControllerUnitTests
 
         controller.Response.Headers.CacheControl.ToString().Should().Be("no-store");
     }
+
+    [Fact]
+    public async Task GetRates_SetsNoStore_WhenRatesAreStale()
+    {
+        var dto = new ExchangeRatesDto
+        {
+            Base = "USD",
+            AsOfDate = "2026-12-23",
+            Source = "ECB (Frankfurter)",
+            IsLive = true,
+            IsStale = true,
+            Rates = new Dictionary<string, decimal> { ["USD"] = 1m, ["EUR"] = 0.935m }
+        };
+        var service = new Mock<IExchangeRateService>();
+        service.Setup(s => s.GetLatestAsync(It.IsAny<CancellationToken>())).ReturnsAsync(dto);
+
+        var controller = new CurrencyController(service.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        await controller.GetRates(CancellationToken.None);
+
+        controller.Response.Headers.CacheControl.ToString().Should().Be("no-store");
+    }
 }

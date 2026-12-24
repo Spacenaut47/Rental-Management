@@ -41,7 +41,7 @@ import { useListLeasesQuery, type Lease } from "../services/endpoints/leasesApi"
 import { useListUnitsQuery } from "../services/endpoints/unitsApi";
 import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
 import {
-  useListPaymentsQuery,
+  useListAllPaymentsQuery,
   useCreatePaymentMutation,
   type Payment,
 } from "../services/endpoints/paymentsApi";
@@ -381,8 +381,8 @@ export default function TenantDetailPage() {
 
   const leases = useMemo(() => leasesQuery.data?.items ?? [], [leasesQuery.data]);
   const activeLeases = useMemo(() => leases.filter((lease) => lease.isActive), [leases]);
-  const paymentsQuery = useListPaymentsQuery(
-    { tenantId, pageSize: 200 },
+  const paymentsQuery = useListAllPaymentsQuery(
+    { tenantId },
     { skip: !validId || (activeLeases.length === 0 && activeTab !== "payments") },
   );
 
@@ -415,7 +415,7 @@ export default function TenantDetailPage() {
   );
   const paymentsByLeaseId = useMemo(() => {
     const map = new Map<number, Payment[]>();
-    for (const payment of paymentsQuery.data?.items ?? []) {
+    for (const payment of paymentsQuery.data ?? []) {
       const list = map.get(payment.leaseId);
       if (list) list.push(payment);
       else map.set(payment.leaseId, [payment]);

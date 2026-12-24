@@ -116,14 +116,14 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
         await TrySendResetEmailAsync(account, token, expiresAtUtc, cancellationToken);
     }
 
-    public Task ResetPasswordAsync(
+    public async Task ResetPasswordAsync(
         string token,
         string newPassword,
         CancellationToken cancellationToken = default)
     {
         var hash = HashToken(token.Trim());
 
-        return _uow.ExecuteInTransactionAsync(async ct =>
+        var resetUserId = await _uow.ExecuteInTransactionAsync<int>(async ct =>
         {
             var now = _timeProvider.GetUtcNow().UtcDateTime;
 
@@ -161,7 +161,6 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
             }
 
             await _uow.SaveChangesAsync(ct);
-            _securityStampCache?.Invalidate(reset.UserId);
 
             await _audit.AddAsync(
                 reset.User.Username,
@@ -171,8 +170,11 @@ public sealed class AccountRecoveryService : IAccountRecoveryService
                 "Password reset completed.",
                 ct);
             await _uow.SaveChangesAsync(ct);
-            _securityStampCache?.Invalidate(reset.UserId);
+
+            return reset.UserId;
         }, cancellationToken);
+
+        _securityStampCache?.Invalidate(resetUserId);
     }
 
     private async Task TrySendResetEmailAsync(

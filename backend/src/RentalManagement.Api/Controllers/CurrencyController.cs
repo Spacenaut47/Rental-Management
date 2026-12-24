@@ -20,7 +20,7 @@ public class CurrencyController : ControllerBase
     public async Task<ActionResult<ExchangeRatesDto>> GetRates(CancellationToken cancellationToken = default)
     {
         var result = await _exchangeRates.GetLatestAsync(cancellationToken);
-        Response.Headers.CacheControl = result.IsLive ? "public, max-age=300" : "no-store";
+        Response.Headers.CacheControl = result.IsLive && !result.IsStale ? "public, max-age=300" : "no-store";
         return Ok(result);
     }
 }

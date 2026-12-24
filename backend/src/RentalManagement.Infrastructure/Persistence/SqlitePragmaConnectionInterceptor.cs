@@ -63,7 +63,7 @@ public sealed class SqlitePragmaConnectionInterceptor : DbConnectionInterceptor
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private string BuildPragmaSql(SqliteConnection sqlite)
+    internal string BuildPragmaSql(SqliteConnection sqlite)
     {
         var isInMemory =
             string.IsNullOrWhiteSpace(sqlite.DataSource) ||

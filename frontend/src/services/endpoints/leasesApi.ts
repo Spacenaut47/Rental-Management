@@ -83,6 +83,7 @@ export const leasesApi = baseApi.injectEndpoints({
       invalidatesTags: (_res, _err, arg) => [
         { type: "Lease", id: arg.id },
         { type: "Lease", id: "LIST" },
+        { type: "Payment", id: "LIST" },
         { type: "Payment", id: "SUMMARY" },
         "Unit",
         "Dashboard",

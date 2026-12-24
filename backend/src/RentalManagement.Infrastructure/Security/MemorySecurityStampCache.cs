@@ -7,9 +7,17 @@ public sealed class MemorySecurityStampCache : ISecurityStampCache
 {
     private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(60);
     private readonly IMemoryCache _cache;
+    private readonly Lock _sync = new();
+    private readonly Dictionary<int, long> _versions = new();
 
     public MemorySecurityStampCache(IMemoryCache cache)
         => _cache = cache ?? throw new ArgumentNullException(nameof(cache));
+
+    public long GetVersion(int userId)
+    {
+        lock (_sync)
+            return _versions.GetValueOrDefault(userId);
+    }
 
     public bool TryGet(int userId, out string? stamp)
     {
@@ -23,15 +31,28 @@ public sealed class MemorySecurityStampCache : ISecurityStampCache
         return false;
     }
 
-    public void Set(int userId, string? stamp)
+    public void Set(int userId, string? stamp, long expectedVersion)
     {
         if (string.IsNullOrWhiteSpace(stamp))
             return;
 
-        _cache.Set(Key(userId), stamp, CacheDuration);
+        lock (_sync)
+        {
+            if (_versions.GetValueOrDefault(userId) != expectedVersion)
+                return;
+
+            _cache.Set(Key(userId), stamp, CacheDuration);
+        }
     }
 
-    public void Invalidate(int userId) => _cache.Remove(Key(userId));
+    public void Invalidate(int userId)
+    {
+        lock (_sync)
+        {
+            _versions[userId] = _versions.GetValueOrDefault(userId) + 1;
+            _cache.Remove(Key(userId));
+        }
+    }
 
     private static string Key(int userId) => $"sec-stamp:{userId}";
 }

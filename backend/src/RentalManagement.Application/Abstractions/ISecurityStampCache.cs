@@ -6,7 +6,8 @@ namespace RentalManagement.Application.Abstractions;
 /// </summary>
 public interface ISecurityStampCache
 {
+    long GetVersion(int userId);
     bool TryGet(int userId, out string? stamp);
-    void Set(int userId, string? stamp);
+    void Set(int userId, string? stamp, long expectedVersion);
     void Invalidate(int userId);
 }

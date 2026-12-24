@@ -14,11 +14,13 @@ public sealed class SqlitePragmaConnectionInterceptorTests
         var cancellationToken = TestContext.Current.CancellationToken;
         var dbPath = Path.Combine(Path.GetTempPath(), $"rm-wal-test-{Guid.NewGuid():N}.db");
 
+        var interceptor = new SqlitePragmaConnectionInterceptor();
+
         try
         {
             var options = new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={dbPath}")
-                .AddInterceptors(new SqlitePragmaConnectionInterceptor())
+                .AddInterceptors(interceptor)
                 .Options;
 
             await using (var db = new AppDbContext(options))
@@ -39,11 +41,11 @@ public sealed class SqlitePragmaConnectionInterceptorTests
                     .Should().Be(2);
             }
 
-            // Second connection to the same file-backed DB skips re-issuing WAL
+            // Second connection via the same interceptor omits re-issuing WAL
             // while still applying per-connection cache_size and temp_store.
             var secondOptions = new DbContextOptionsBuilder<AppDbContext>()
                 .UseSqlite($"Data Source={dbPath}")
-                .AddInterceptors(new SqlitePragmaConnectionInterceptor())
+                .AddInterceptors(interceptor)
                 .Options;
 
             await using (var db2 = new AppDbContext(secondOptions))
@@ -55,6 +57,13 @@ public sealed class SqlitePragmaConnectionInterceptorTests
                 (await ReadPragmaIntAsync(connection2, "PRAGMA cache_size;", cancellationToken))
                     .Should().Be(-8000);
             }
+
+            await using var probeConn = new SqliteConnection($"Data Source={dbPath}");
+            var freshInterceptor = new SqlitePragmaConnectionInterceptor();
+            freshInterceptor.BuildPragmaSql(probeConn).Should().Contain("PRAGMA journal_mode = WAL;");
+            freshInterceptor.BuildPragmaSql(probeConn).Should().NotContain("PRAGMA journal_mode = WAL;")
+                .And.Contain("PRAGMA synchronous = NORMAL;")
+                .And.Contain("PRAGMA cache_size = -8000;");
         }
         finally
         {

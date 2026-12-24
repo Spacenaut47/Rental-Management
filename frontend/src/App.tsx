@@ -15,7 +15,7 @@ export default function App() {
   useEffect(() => {
     void bootstrapSession(dispatch, () => store.getState().auth);
     if (window.location.pathname === "/") {
-      void import("./pages/Dashboard");
+      void import("./pages/Dashboard").catch(() => undefined);
     }
   }, [dispatch, store]);
 
