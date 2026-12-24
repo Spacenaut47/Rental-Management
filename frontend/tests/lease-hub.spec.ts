@@ -90,8 +90,17 @@ test.describe("Lease 360° hub & contextual quick-create", () => {
     });
     await expect(previewButton).toBeVisible();
 
-    const [popup] = await Promise.all([page.waitForEvent("popup"), previewButton.click()]);
-    await expect.poll(() => popup.url()).toMatch(/^blob:/);
+    let downloadedBlobUrl = "";
+    const [popup] = await Promise.all([
+      page.waitForEvent("popup").then((tab) => {
+        tab.on("download", (download) => {
+          downloadedBlobUrl = download.url();
+        });
+        return tab;
+      }),
+      previewButton.click(),
+    ]);
+    await expect.poll(() => downloadedBlobUrl || popup.url()).toMatch(/^blob:/);
     await expect(page.getByRole("alert")).toHaveCount(0);
     await popup.close();
   });
