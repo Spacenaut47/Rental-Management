@@ -76,6 +76,8 @@ builder.Services.AddSingleton(new ExportOptions
     MaxRows = builder.Configuration.GetValue("Exports:MaxRows", 10_000)
 });
 var exchangeRateOptions = builder.Configuration.GetSection("ExchangeRates").Get<ExchangeRateOptions>() ?? new ExchangeRateOptions();
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<ISecurityStampCache, MemorySecurityStampCache>();
 builder.Services.AddSingleton(exchangeRateOptions);
 builder.Services.AddSingleton<ExchangeRateCache>();
 builder.Services.AddHttpClient<IExchangeRateService, FrankfurterExchangeRateService>(client =>
@@ -84,7 +86,7 @@ builder.Services.AddHttpClient<IExchangeRateService, FrankfurterExchangeRateServ
 });
 
 // 2) DbContext (SQLite)
-builder.Services.AddDbContext<AppDbContext>(opt =>
+builder.Services.AddDbContextPool<AppDbContext>(opt =>
 {
     opt.UseSqlite(
         builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=app.db;",
@@ -129,10 +131,16 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     return;
                 }
 
-                var users = context.HttpContext.RequestServices.GetRequiredService<IUserStore>();
-                var currentStamp = await users.GetSecurityStampAsync(
-                    userId,
-                    context.HttpContext.RequestAborted);
+                var stampCache = context.HttpContext.RequestServices.GetRequiredService<ISecurityStampCache>();
+                if (!stampCache.TryGet(userId, out var currentStamp))
+                {
+                    var users = context.HttpContext.RequestServices.GetRequiredService<IUserStore>();
+                    currentStamp = await users.GetSecurityStampAsync(
+                        userId,
+                        context.HttpContext.RequestAborted);
+                    if (currentStamp is not null)
+                        stampCache.Set(userId, currentStamp);
+                }
 
                 if (currentStamp is null ||
                     !string.Equals(currentStamp, tokenStamp, StringComparison.Ordinal))

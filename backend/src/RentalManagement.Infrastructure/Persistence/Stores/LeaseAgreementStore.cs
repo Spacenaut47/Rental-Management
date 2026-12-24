@@ -44,7 +44,7 @@ public sealed class LeaseAgreementStore : ILeaseAgreementStore
         var agreement = await _db.LeaseAgreements
             .AsNoTracking()
             .Where(a => a.Id == id)
-            .Select(a => new { a.Id, a.TenantId, a.Version, a.Content })
+            .Select(a => new { a.Id, a.TenantId, a.Version, a.Content, a.ContentSha256, a.Status })
             .FirstOrDefaultAsync(cancellationToken);
 
         return agreement is null
@@ -52,7 +52,9 @@ public sealed class LeaseAgreementStore : ILeaseAgreementStore
             : new AgreementPdf(
                 agreement.Content,
                 $"lease-agreement-{agreement.Id}-v{agreement.Version}.pdf",
-                agreement.TenantId);
+                agreement.TenantId,
+                agreement.ContentSha256,
+                agreement.Status is LeaseAgreementStatus.Signed or LeaseAgreementStatus.Void);
     }
 
     public async Task<IReadOnlyList<int>> GetExpiredPendingIdsAsync(

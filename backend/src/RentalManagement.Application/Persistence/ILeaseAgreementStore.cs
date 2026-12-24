@@ -4,7 +4,12 @@ using RentalManagement.Domain.Entities;
 
 namespace RentalManagement.Application.Persistence;
 
-public sealed record AgreementPdf(byte[] Content, string FileName, int TenantId);
+public sealed record AgreementPdf(
+    byte[] Content,
+    string FileName,
+    int TenantId,
+    string ContentSha256 = "",
+    bool IsImmutable = false);
 
 public interface ILeaseAgreementStore
 {

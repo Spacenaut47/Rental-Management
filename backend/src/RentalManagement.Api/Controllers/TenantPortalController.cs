@@ -145,6 +145,7 @@ public class TenantPortalController : ControllerBase
 
     [HttpGet("agreements/{id:int}/pdf")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     public async Task<IActionResult> GetAgreementPdf(
         int id,
         CancellationToken cancellationToken = default)
@@ -154,7 +155,7 @@ public class TenantPortalController : ControllerBase
         var pdf = await _agreements.GetForTenantPdfAsync(userId, id, cancellationToken);
         return pdf is null
             ? NotFound()
-            : File(pdf.Value.Content, "application/pdf", pdf.Value.FileName);
+            : this.FileWithCaching(pdf.Content, pdf.FileName, pdf.ContentSha256, pdf.IsImmutable);
     }
 
     [HttpPost("agreements/{id:int}/sign")]

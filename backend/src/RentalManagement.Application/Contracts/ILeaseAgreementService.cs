@@ -3,6 +3,12 @@ using RentalManagement.Application.Dtos.Documents;
 
 namespace RentalManagement.Application.Contracts;
 
+public sealed record AgreementPdfResult(
+    byte[] Content,
+    string FileName,
+    string ContentSha256,
+    bool IsImmutable);
+
 public interface ILeaseAgreementService
 {
     // Staff surface (authorization enforced by controllers/policies).
@@ -16,7 +22,7 @@ public interface ILeaseAgreementService
 
     Task<LeaseAgreementReadDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
 
-    Task<(byte[] Content, string FileName)?> GetPdfAsync(int id, CancellationToken cancellationToken = default);
+    Task<AgreementPdfResult?> GetPdfAsync(int id, CancellationToken cancellationToken = default);
 
     Task<LeaseAgreementReadDto> CreateAsync(
         LeaseAgreementCreateDto dto,
@@ -59,7 +65,7 @@ public interface ILeaseAgreementService
         int id,
         CancellationToken cancellationToken = default);
 
-    Task<(byte[] Content, string FileName)?> GetForTenantPdfAsync(
+    Task<AgreementPdfResult?> GetForTenantPdfAsync(
         int userId,
         int id,
         CancellationToken cancellationToken = default);

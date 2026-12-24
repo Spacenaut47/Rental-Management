@@ -34,9 +34,26 @@ public sealed class SqlitePragmaConnectionInterceptorTests
                 (await ReadPragmaIntAsync(connection, "PRAGMA busy_timeout;", cancellationToken))
                     .Should().Be(5000);
                 (await ReadPragmaIntAsync(connection, "PRAGMA cache_size;", cancellationToken))
-                    .Should().Be(-20000);
+                    .Should().Be(-8000);
                 (await ReadPragmaIntAsync(connection, "PRAGMA temp_store;", cancellationToken))
                     .Should().Be(2);
+            }
+
+            // Second connection to the same file-backed DB skips re-issuing WAL
+            // while still applying per-connection cache_size and temp_store.
+            var secondOptions = new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite($"Data Source={dbPath}")
+                .AddInterceptors(new SqlitePragmaConnectionInterceptor())
+                .Options;
+
+            await using (var db2 = new AppDbContext(secondOptions))
+            {
+                await db2.Database.OpenConnectionAsync(cancellationToken);
+                var connection2 = (SqliteConnection)db2.Database.GetDbConnection();
+                (await ReadPragmaStringAsync(connection2, "PRAGMA journal_mode;", cancellationToken))
+                    .Should().Be("wal");
+                (await ReadPragmaIntAsync(connection2, "PRAGMA cache_size;", cancellationToken))
+                    .Should().Be(-8000);
             }
         }
         finally

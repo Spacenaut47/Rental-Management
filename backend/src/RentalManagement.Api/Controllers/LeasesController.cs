@@ -30,8 +30,9 @@ public class LeasesController : ControllerBase
         [FromQuery] int? unitId,
         [FromQuery] int? tenantId,
         [FromQuery] bool? active,
+        [FromQuery] int? propertyId = null,
         CancellationToken cancellationToken = default)
-        => Ok(await _service.GetAllAsync(paging, unitId, tenantId, active, cancellationToken));
+        => Ok(await _service.GetAllAsync(paging, unitId, tenantId, active, propertyId, cancellationToken));
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<LeaseReadDto>> GetById(int id, CancellationToken cancellationToken = default)

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using RentalManagement.Application.Dtos.Common;
 using RentalManagement.Application.Dtos.Documents;
+using RentalManagement.Api.Extensions;
 using RentalManagement.Api.Security;
 using RentalManagement.Application.Contracts;
 using FluentValidation;
@@ -60,12 +61,13 @@ public class DocumentsController : ControllerBase
 
     [HttpGet("{id:int}/pdf")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status304NotModified)]
     public async Task<IActionResult> GetPdf(int id, CancellationToken cancellationToken = default)
     {
         var pdf = await _service.GetPdfAsync(id, cancellationToken);
         return pdf is null
             ? NotFound()
-            : File(pdf.Value.Content, "application/pdf", pdf.Value.FileName);
+            : this.FileWithCaching(pdf.Content, pdf.FileName, pdf.ContentSha256, pdf.IsImmutable);
     }
 
     [HttpPost]
