@@ -20,7 +20,7 @@ export default function CurrencySelect() {
   const { data } = useGetExchangeRatesQuery();
 
   useEffect(() => {
-    if (!data) return;
+    if (!data?.rates || typeof data.rates !== "object") return;
     setExchangeRates(data.rates, {
       asOfDate: data.asOfDate,
       source: data.source,
@@ -30,7 +30,7 @@ export default function CurrencySelect() {
   }, [data]);
 
   const rateFor = (code: CurrencyCode): number | undefined =>
-    code === "USD" ? 1 : (data?.rates[code] ?? getExchangeRate(code));
+    code === "USD" ? 1 : (data?.rates?.[code] ?? getExchangeRate(code));
   const activeRate = rateFor(currency);
   let title = "Display currency (USD)";
   if (currency !== "USD") {

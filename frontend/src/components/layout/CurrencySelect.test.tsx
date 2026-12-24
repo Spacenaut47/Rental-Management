@@ -65,4 +65,18 @@ describe("CurrencySelect", () => {
     const eurOption = await screen.findByRole("option", { name: "EUR" });
     expect(eurOption).toHaveAttribute("aria-disabled", "true");
   });
+
+  it("ignores malformed /api/currency/rates payloads without a rates object", async () => {
+    stubApi({
+      "/api/currency/rates": {
+        properties: 0,
+      },
+    });
+
+    const { user } = renderWithProviders(<CurrencySelect />, { auth: authState("Admin") });
+
+    await user.click(screen.getByRole("combobox"));
+    const eurOption = await screen.findByRole("option", { name: "EUR" });
+    expect(eurOption).toHaveAttribute("aria-disabled", "true");
+  });
 });

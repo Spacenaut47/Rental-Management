@@ -368,4 +368,152 @@ describe("QuickCreateDrawers", () => {
     await waitFor(() => expect(screen.getByLabelText("Primary Tenant")).toHaveValue("99"));
     expect(screen.getByRole("option", { name: /Grace Hopper/ })).toBeInTheDocument();
   });
+
+  it("NewLeaseDrawer blocks submission while prefilled tenant lookup is pending and enables once loaded", async () => {
+    let resolveTenant!: (res: Response) => void;
+    const tenantPromise = new Promise<Response>((resolve) => {
+      resolveTenant = resolve;
+    });
+    let submittedLeaseBody = "";
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      if (url.includes("/api/tenants/99")) {
+        return tenantPromise;
+      }
+      if (url.includes("/api/units")) {
+        return new Response(
+          JSON.stringify(
+            paged([
+              {
+                id: 2,
+                propertyId: 7,
+                unitNumber: "2B",
+                bedrooms: 2,
+                bathrooms: 1,
+                rent: 1650,
+                sizeSqFt: 850,
+                isOccupied: false,
+              },
+            ]),
+          ),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/leases") && method === "POST") {
+        submittedLeaseBody =
+          typeof init?.body === "string"
+            ? init.body
+            : input instanceof Request
+              ? await input.clone().text()
+              : "";
+        return new Response(JSON.stringify({ id: 42 }), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify(
+          paged([{ id: 5, firstName: "Ada", lastName: "Lovelace", email: "ada@test.local" }]),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { user } = renderWithProviders(
+      <NewLeaseDrawer open onClose={vi.fn()} defaultPropertyId={7} defaultTenantId={99} />,
+      { auth: authState("Admin") },
+    );
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Loading prefilled selection");
+    expect(screen.getByRole("button", { name: "Create Lease" })).toBeDisabled();
+
+    resolveTenant(
+      new Response(
+        JSON.stringify({
+          id: 99,
+          firstName: "Grace",
+          lastName: "Hopper",
+          email: "grace@test.local",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await waitFor(() => expect(screen.getByLabelText("Primary Tenant")).toHaveValue("99"));
+    const submitBtn = screen.getByRole("button", { name: "Create Lease" });
+    await waitFor(() => expect(submitBtn).toBeEnabled());
+    await user.click(submitBtn);
+
+    await waitFor(() => {
+      expect(submittedLeaseBody).toBeTruthy();
+      expect(JSON.parse(submittedLeaseBody)).toMatchObject({ tenantId: 99 });
+    });
+  });
+
+  it("NewLeaseDrawer blocks submission on failed prefilled tenant lookup and recovers on Retry", async () => {
+    let tenantAttempts = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/tenants/99")) {
+        tenantAttempts += 1;
+        if (tenantAttempts === 1) {
+          return new Response(JSON.stringify({ message: "Lookup failed" }), {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            id: 99,
+            firstName: "Grace",
+            lastName: "Hopper",
+            email: "grace@test.local",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/units")) {
+        return new Response(
+          JSON.stringify(
+            paged([
+              {
+                id: 2,
+                propertyId: 7,
+                unitNumber: "2B",
+                bedrooms: 2,
+                bathrooms: 1,
+                rent: 1650,
+                sizeSqFt: 850,
+                isOccupied: false,
+              },
+            ]),
+          ),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify(
+          paged([{ id: 5, firstName: "Ada", lastName: "Lovelace", email: "ada@test.local" }]),
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { user } = renderWithProviders(
+      <NewLeaseDrawer open onClose={vi.fn()} defaultPropertyId={7} defaultTenantId={99} />,
+      { auth: authState("Admin") },
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Lookup failed");
+    expect(screen.getByRole("button", { name: "Create Lease" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => expect(screen.getByLabelText("Primary Tenant")).toHaveValue("99"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Create Lease" })).toBeEnabled());
+  });
 });

@@ -70,10 +70,11 @@ export const setExchangeRates = (
   rates: Record<string, number>,
   meta?: Partial<ExchangeRatesMeta>,
 ): void => {
+  const safeRates = rates && typeof rates === "object" ? rates : {};
   const next: Partial<Record<CurrencyCode, number>> = { USD: 1 };
   for (const code of SUPPORTED_CURRENCIES) {
     if (code === "USD") continue;
-    const rate = rates[code];
+    const rate = safeRates[code];
     if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
       next[code] = rate;
     }

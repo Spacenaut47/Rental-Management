@@ -556,10 +556,12 @@ function NewLeaseForm({
     defaultPropertyId ? { propertyId: defaultPropertyId, pageSize: 200 } : { pageSize: 200 },
   );
   const { data: tenantsData } = useListTenantsQuery({ pageSize: 200 });
-  const { data: prefilledUnit } = useGetUnitQuery(defaultUnitId ?? 0, { skip: !defaultUnitId });
-  const { data: prefilledTenant } = useGetTenantQuery(defaultTenantId ?? 0, {
+  const prefilledUnitQuery = useGetUnitQuery(defaultUnitId ?? 0, { skip: !defaultUnitId });
+  const prefilledTenantQuery = useGetTenantQuery(defaultTenantId ?? 0, {
     skip: !defaultTenantId,
   });
+  const prefilledUnit = prefilledUnitQuery.data;
+  const prefilledTenant = prefilledTenantQuery.data;
   const [createLease, { isLoading }] = useCreateLeaseMutation();
 
   const pageUnits = unitsData?.items ?? [];
@@ -586,6 +588,20 @@ function NewLeaseForm({
   const resolvedUnitId =
     form.unitId || defaultUnitId || units.find((u) => !u.isOccupied)?.id || units[0]?.id || 0;
   const resolvedTenantId = form.tenantId || defaultTenantId || tenants[0]?.id || 0;
+  const needsPrefilledTenant =
+    Boolean(defaultTenantId) &&
+    resolvedTenantId === defaultTenantId &&
+    !tenants.some((t) => t.id === defaultTenantId);
+  const needsPrefilledUnit =
+    Boolean(defaultUnitId) &&
+    resolvedUnitId === defaultUnitId &&
+    !units.some((u) => u.id === defaultUnitId);
+  const prefillLoading =
+    (needsPrefilledTenant && (prefilledTenantQuery.isLoading || prefilledTenantQuery.isFetching)) ||
+    (needsPrefilledUnit && (prefilledUnitQuery.isLoading || prefilledUnitQuery.isFetching));
+  const prefillTenantFailed = needsPrefilledTenant && prefilledTenantQuery.isError;
+  const prefillUnitFailed = needsPrefilledUnit && prefilledUnitQuery.isError;
+  const prefillBlocked = needsPrefilledTenant || needsPrefilledUnit;
   const matchedUnit = units.find((u) => u.id === resolvedUnitId);
   const resolvedRent = !rentEdited && matchedUnit ? matchedUnit.rent : form.monthlyRent;
 
@@ -608,6 +624,14 @@ function NewLeaseForm({
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (prefillLoading) {
+      setError("Wait for the prefilled unit and tenant to finish loading.");
+      return;
+    }
+    if (prefillBlocked) {
+      setError("The prefilled unit or tenant could not be loaded. Retry or select another option.");
+      return;
+    }
     const built = buildLeaseBody(effectiveForm, units, tenants);
     if ("error" in built) {
       setError(built.error);
@@ -637,6 +661,32 @@ function NewLeaseForm({
         tenants={tenants}
         idPrefix="quick-lease"
       />
+      {prefillLoading ? (
+        <p role="status" className="mt-3 text-sm text-muted">
+          Loading prefilled selection…
+        </p>
+      ) : null}
+      {prefillTenantFailed || prefillUnitFailed ? (
+        <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm text-danger">
+          <span>
+            {getErrorMessage(
+              prefillTenantFailed ? prefilledTenantQuery.error : prefilledUnitQuery.error,
+              "Unable to load prefilled selection.",
+            )}
+          </span>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              if (prefillTenantFailed) void prefilledTenantQuery.refetch();
+              if (prefillUnitFailed) void prefilledUnitQuery.refetch();
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : null}
       {error ? (
         <p role="alert" className="mt-3 text-sm text-danger">
           {error}
@@ -646,7 +696,7 @@ function NewLeaseForm({
         <Button type="button" variant="secondary" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" disabled={isLoading}>
+        <Button type="submit" disabled={isLoading || prefillBlocked}>
           {isLoading ? "Saving..." : "Create Lease"}
         </Button>
       </div>

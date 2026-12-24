@@ -14,7 +14,11 @@ describe("Navbar", () => {
 
   afterEach(() => {
     setKeyboardShortcutsEnabled(true);
+    vi.unstubAllGlobals();
   });
+
+  const requestUrl = (input: RequestInfo | URL): string =>
+    typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 
   it("shows login and registration links when signed out", () => {
     renderWithProviders(<Navbar />, { auth: { token: null, user: null } });
@@ -50,7 +54,9 @@ describe("Navbar", () => {
   });
 
   it("shows account details and sign out in the user menu", async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => new Response(null, { status: 204 }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const { store, user } = renderWithProviders(<Navbar />, { auth: authState("Admin") });
 
@@ -63,11 +69,16 @@ describe("Navbar", () => {
     await waitFor(() =>
       expect(store.getState().auth).toEqual({ token: null, user: null, initialized: true }),
     );
-    expect(fetchMock).toHaveBeenCalledOnce();
+    const logoutCalls = fetchMock.mock.calls.filter(([input]) =>
+      requestUrl(input).endsWith("/auth/logout"),
+    );
+    expect(logoutCalls).toHaveLength(1);
   });
 
   it("signs the user out when logout is clicked", async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () => new Response(null, { status: 204 }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const { store, user } = renderWithProviders(<Navbar />, { auth: authState("Manager") });
 
@@ -78,7 +89,10 @@ describe("Navbar", () => {
     );
     expect(localStorage.getItem("rm_token")).toBeNull();
     expect(screen.getByRole("link", { name: "Login" })).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledOnce();
+    const logoutCalls = fetchMock.mock.calls.filter(([input]) =>
+      requestUrl(input).endsWith("/auth/logout"),
+    );
+    expect(logoutCalls).toHaveLength(1);
   });
 
   it("opens the mobile navigation drawer for signed-in users", async () => {
