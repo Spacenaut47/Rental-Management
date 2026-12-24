@@ -75,6 +75,13 @@ builder.Services.AddSingleton(new ExportOptions
 {
     MaxRows = builder.Configuration.GetValue("Exports:MaxRows", 10_000)
 });
+var exchangeRateOptions = builder.Configuration.GetSection("ExchangeRates").Get<ExchangeRateOptions>() ?? new ExchangeRateOptions();
+builder.Services.AddSingleton(exchangeRateOptions);
+builder.Services.AddSingleton<ExchangeRateCache>();
+builder.Services.AddHttpClient<IExchangeRateService, FrankfurterExchangeRateService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(Math.Max(1, exchangeRateOptions.TimeoutSeconds));
+});
 
 // 2) DbContext (SQLite)
 builder.Services.AddDbContext<AppDbContext>(opt =>

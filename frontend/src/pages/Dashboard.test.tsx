@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, within } from "@testing-library/react";
 import Dashboard from "./Dashboard";
-import { DEFAULT_CURRENCY, formatAxisCurrency, setCurrency } from "../lib/currency";
+import {
+  DEFAULT_CURRENCY,
+  formatAxisCurrency,
+  resetExchangeRates,
+  setCurrency,
+  setExchangeRates,
+} from "../lib/currency";
 import { stubApi } from "../test/apiStub";
 import { authState, renderWithProviders } from "../test/utils";
 
@@ -119,8 +125,14 @@ function stubDashboard(options: StubOptions = {}) {
 }
 
 describe("Dashboard", () => {
-  beforeEach(() => setCurrency(DEFAULT_CURRENCY));
-  afterEach(() => setCurrency(DEFAULT_CURRENCY));
+  beforeEach(() => {
+    resetExchangeRates();
+    setCurrency(DEFAULT_CURRENCY);
+  });
+  afterEach(() => {
+    resetExchangeRates();
+    setCurrency(DEFAULT_CURRENCY);
+  });
 
   it("renders the welcome message", () => {
     stubDashboard();
@@ -486,17 +498,20 @@ describe("Dashboard", () => {
     expect(formatAxisCurrency(5_000, "USD")).toBe("$5k");
     expect(formatAxisCurrency(1_200_000, "USD")).toBe("$1.2M");
 
-    act(() => setCurrency("EUR"));
+    act(() => {
+      setExchangeRates({ EUR: 0.92 }, { isLive: true });
+      setCurrency("EUR");
+    });
 
-    expect(within(summaryRegion).getByText("€4,500.00")).toBeInTheDocument();
-    expect(within(summaryRegion).getByText("of €1,200 expected rent")).toBeInTheDocument();
-    expect(within(inbox).getByText("Rent still to collect: €700.00")).toBeInTheDocument();
+    expect(within(summaryRegion).getByText("€4,140.00")).toBeInTheDocument();
+    expect(within(summaryRegion).getByText("of €1,104 expected rent")).toBeInTheDocument();
+    expect(within(inbox).getByText("Rent still to collect: €644.00")).toBeInTheDocument();
     expect(
-      within(inbox).getByText("€500.00 collected toward €1,200.00 expected this month"),
+      within(inbox).getByText("€460.00 collected toward €1,104.00 expected this month"),
     ).toBeInTheDocument();
-    expect(formatAxisCurrency(500, "EUR")).toBe("€500");
+    expect(formatAxisCurrency(500, "EUR")).toBe("€460");
     expect(formatAxisCurrency(5_000, "EUR")).toBe("€5k");
-    expect(formatAxisCurrency(1_200_000, "EUR")).toBe("€1.2M");
+    expect(formatAxisCurrency(1_200_000, "EUR")).toBe("€1.1M");
   });
 
   it("gates quick actions by role", () => {
