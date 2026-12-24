@@ -202,6 +202,7 @@ The system defines four roles:
 - **Tenant** – self-service access to their own profile, lease, payment history, rent balance, and maintenance requests.
 
 Policies enforce these roles at the API level, while the frontend also gates features with a `RoleGate` component.
+JWT `SecurityStamp` validation uses a short-lived in-memory cache (60s TTL, invalidated immediately on password reset) to avoid per-request database lookups.
 Passwords are stored as versioned Argon2id hashes (19 MiB memory, two iterations, one lane). Existing PBKDF2 hashes are verified only for legacy accounts, then replaced and cleared after a successful login. Login, invitation acceptance, and password recovery share an IP-based rate limit to bound password-hashing work.
 
 ## API
@@ -234,7 +235,7 @@ The backend exposes REST endpoints for authentication, tenant invitations, the t
 
 </details>
 
-Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsController`) and supports standard CRUD operations.
+Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsController`) and supports standard CRUD operations. HTTP caching is enabled on `/api/currency/rates` (`Cache-Control: public, max-age=300` when live) and agreement PDF downloads (`/api/documents/{id}/pdf` and `/api/tenant-portal/agreements/{id}/pdf` emit `ETag` (`ContentSha256`), `304 Not Modified`, and `Cache-Control`).
 
 ## Database
 
@@ -245,7 +246,7 @@ Each controller corresponds to a domain (e.g. `PropertiesController`, `TenantsCo
 - `GET /health/logging` (alias: `GET /health`) reports whether the SQLite log database is readable and returns a degraded status when it reaches 80% of the configured cap.
 - On startup, the application seeds default data including an admin account and sample records.
 - Entities include `User`, `RefreshToken`, `Property`, `Unit`, `Tenant`, `Lease`, `LeaseTenant`, `RentInvoice`, `Payment`, `PaymentAllocation`, `IdempotencyRecord`, `MaintenanceRequest`, `MaintenanceAttachment`, `AuditLog`, `TenantInvitation`, `PasswordResetToken`, and `LeaseAgreement` (generated PDFs stored as blobs with their SHA-256 hash).
-- SQLite runs in WAL mode with a 5s busy timeout (EF Core provider defaults plus a connection interceptor), and query indexes cover the dashboard, payment-history, lease, maintenance, audit, and agreement access patterns. Avoid loading unnecessary columns (for example, agreement metadata reads exclude the PDF blob).
+- SQLite runs in WAL mode (initialized once per file-backed database) with a 5s busy timeout and an 8 MB per-connection page cache (`cache_size = -8000`) on pooled `AppDbContext` instances (`AddDbContextPool`). Query indexes cover the dashboard, payment-history, lease, maintenance, audit, and agreement access patterns; dashboard/hub queries consolidate SQL aggregates and server-side filters (such as `propertyId` on `/api/leases`). Avoid loading unnecessary columns (for example, agreement metadata reads exclude the PDF blob).
 
 ## Frontend
 
@@ -295,7 +296,7 @@ The repository includes a devcontainer (`.devcontainer/devcontainer.json`). Open
 ## Running with Docker Compose
 
 Docker Compose builds the API and frontend images, routes `/api` requests through
-Nginx, and persists rental data and operational logs in separate SQLite volumes.
+Nginx (with `upstream` keepalive connection reuse and `gzip_static` asset serving), and persists rental data and operational logs in separate SQLite volumes.
 
 1. Copy `.env.example` to `.env`.
 2. Set `JWT_KEY` to a unique random value of at least 32 characters and set a

@@ -262,8 +262,14 @@ patterns and the repository's available labels aligned with file layout.
   categorize release notes automatically.
 - When working in a git worktree, delete the worktree (`git worktree remove <path>`) and local feature branch (`git branch -d <branch>`) once the PR is merged to `main` to keep the workspace clean.
 - When addressing PR review feedback, reply directly to each review comment noting the fix (with commit SHA) or explaining why it was skipped.
-- Keep documentation accurate to the current workflows and deployment model.
-  Avoid publishing development test credentials even when discussing local
+- Keep documentation accurate to the current workflows and deployment model:
+  update affected `.md` files (`README.md`, `frontend/README.md`,
+  `.github/AGENTS.md`, `.github/CONTRIBUTING.md`, `.github/ACCESSIBILITY.md`,
+  `.github/SECURITY.md`, `.github/RAILWAY.md`, `.github/VERSIONING.md`,
+  `.github/pull_request_template.md`, `docs/*.md`) in the **same PR** whenever
+  features, routes, APIs, persistence/caching, tooling, CI workflows,
+  accessibility coverage, or deployment/release behavior change. Avoid
+  publishing development test credentials even when discussing local
   authentication.
 
 ## Definition of done
@@ -282,5 +288,9 @@ patterns and the repository's available labels aligned with file layout.
   appropriate permissions, triggers, and secret handling.
 - Review the final diff for accidental files, secrets, stale instructions, and
   unexplained behavior changes. Report any validation that could not be run.
+- Affected Markdown documentation (`README.md`, `frontend/README.md`,
+  `.github/*.md`, `docs/*.md`) is updated in the same PR whenever behavior,
+  architecture, APIs, workflows, or tooling change — do not leave docs stale
+  for a later manual request.
 - Follow [VERSIONING.md](VERSIONING.md) for release numbering and tagging;
   stable releases use `vMAJOR.MINOR.PATCH`.
