@@ -55,7 +55,8 @@ export const leasesApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
     listLeases: b.query<
       PagedResult<Lease>,
-      (ListParams & { unitId?: number; tenantId?: number; active?: boolean }) | void
+      | (ListParams & { propertyId?: number; unitId?: number; tenantId?: number; active?: boolean })
+      | void
     >({
       query: (params) => ({ url: `/leases${queryString({ ...(params || {}) })}` }),
       providesTags: (result) => [

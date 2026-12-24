@@ -41,9 +41,9 @@ import { useListLeasesQuery, type Lease } from "../services/endpoints/leasesApi"
 import { useListUnitsQuery } from "../services/endpoints/unitsApi";
 import { useListPropertiesQuery } from "../services/endpoints/propertiesApi";
 import {
-  useListPaymentsForLeaseQuery,
-  useTotalPaidForLeaseQuery,
+  useListPaymentsQuery,
   useCreatePaymentMutation,
+  type Payment,
 } from "../services/endpoints/paymentsApi";
 import {
   useListMaintenanceQuery,
@@ -181,67 +181,17 @@ function currentMonthPaid(payments: { paidOnUtc: string; amount: number }[]) {
     .reduce((sum, payment) => sum + payment.amount, 0);
 }
 
-function SingleLeasePaymentSummary({ lease }: { lease: Lease }) {
-  const totalQuery = useTotalPaidForLeaseQuery(lease.id);
-  const paymentsQuery = useListPaymentsForLeaseQuery({ leaseId: lease.id, pageSize: 200 });
-  const paidThisMonth = currentMonthPaid(paymentsQuery.data?.items ?? []);
-  const balance = Math.max(0, lease.monthlyRent - paidThisMonth);
-
-  return (
-    <>
-      <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
-        <dt className="text-xs font-medium tracking-wide text-muted uppercase">Total paid</dt>
-        <dd className="mt-1">
-          <span className="block text-2xl font-semibold tabular-nums text-ink">
-            {totalQuery.isLoading
-              ? "Loading…"
-              : totalQuery.isError
-                ? "—"
-                : formatCurrency(totalQuery.data ?? 0)}
-          </span>
-          <span className="block text-xs text-muted">Across lease #{lease.id}</span>
-        </dd>
-      </div>
-      <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
-        <dt className="text-xs font-medium tracking-wide text-muted uppercase">Current balance</dt>
-        <dd className="mt-1">
-          <span className="block text-2xl font-semibold tabular-nums text-ink">
-            {paymentsQuery.isLoading
-              ? "Loading…"
-              : paymentsQuery.isError
-                ? "—"
-                : formatCurrency(balance)}
-          </span>
-          <span className="block text-xs text-muted">This month</span>
-        </dd>
-      </div>
-    </>
-  );
-}
-
-function LeaseTotalPaidLine({ lease }: { lease: Lease }) {
-  const { data, isLoading, isError } = useTotalPaidForLeaseQuery(lease.id);
-  return (
-    <span className="block text-base font-semibold tabular-nums text-ink">
-      Lease #{lease.id}: {isLoading ? "Loading…" : isError ? "—" : formatCurrency(data ?? 0)}
-    </span>
-  );
-}
-
-function LeaseMonthBalanceLine({ lease }: { lease: Lease }) {
-  const { data, isLoading, isError } = useListPaymentsForLeaseQuery({
-    leaseId: lease.id,
-    pageSize: 200,
-  });
-  const balance = Math.max(0, lease.monthlyRent - currentMonthPaid(data?.items ?? []));
-  return (
-    <span className="block text-base font-semibold tabular-nums text-ink">
-      Lease #{lease.id}: {isLoading ? "Loading…" : isError ? "—" : formatCurrency(balance)}
-    </span>
-  );
-}
-
-function TenantPaymentSummary({ leases }: { leases: Lease[] }) {
+function TenantPaymentSummary({
+  leases,
+  paymentsByLeaseId,
+  isLoading,
+  isError,
+}: {
+  leases: Lease[];
+  paymentsByLeaseId: Map<number, Payment[]>;
+  isLoading: boolean;
+  isError: boolean;
+}) {
   if (leases.length === 0) {
     return (
       <>
@@ -266,7 +216,35 @@ function TenantPaymentSummary({ leases }: { leases: Lease[] }) {
   }
 
   if (leases.length === 1 && leases[0]) {
-    return <SingleLeasePaymentSummary lease={leases[0]} />;
+    const lease = leases[0];
+    const payments = paymentsByLeaseId.get(lease.id) ?? [];
+    const totalPaid = payments.reduce((sum, payment) => sum + payment.amount, 0);
+    const balance = Math.max(0, lease.monthlyRent - currentMonthPaid(payments));
+
+    return (
+      <>
+        <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
+          <dt className="text-xs font-medium tracking-wide text-muted uppercase">Total paid</dt>
+          <dd className="mt-1">
+            <span className="block text-2xl font-semibold tabular-nums text-ink">
+              {isLoading ? "Loading…" : isError ? "—" : formatCurrency(totalPaid)}
+            </span>
+            <span className="block text-xs text-muted">Across lease #{lease.id}</span>
+          </dd>
+        </div>
+        <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
+          <dt className="text-xs font-medium tracking-wide text-muted uppercase">
+            Current balance
+          </dt>
+          <dd className="mt-1">
+            <span className="block text-2xl font-semibold tabular-nums text-ink">
+              {isLoading ? "Loading…" : isError ? "—" : formatCurrency(balance)}
+            </span>
+            <span className="block text-xs text-muted">This month</span>
+          </dd>
+        </div>
+      </>
+    );
   }
 
   return (
@@ -274,18 +252,36 @@ function TenantPaymentSummary({ leases }: { leases: Lease[] }) {
       <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
         <dt className="text-xs font-medium tracking-wide text-muted uppercase">Total paid</dt>
         <dd className="mt-1 space-y-1">
-          {leases.map((lease) => (
-            <LeaseTotalPaidLine key={lease.id} lease={lease} />
-          ))}
+          {leases.map((lease) => {
+            const totalPaid = (paymentsByLeaseId.get(lease.id) ?? []).reduce(
+              (sum, payment) => sum + payment.amount,
+              0,
+            );
+            return (
+              <span key={lease.id} className="block text-base font-semibold tabular-nums text-ink">
+                Lease #{lease.id}:{" "}
+                {isLoading ? "Loading…" : isError ? "—" : formatCurrency(totalPaid)}
+              </span>
+            );
+          })}
           <span className="block text-xs text-muted">Per active lease</span>
         </dd>
       </div>
       <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
         <dt className="text-xs font-medium tracking-wide text-muted uppercase">Current balance</dt>
         <dd className="mt-1 space-y-1">
-          {leases.map((lease) => (
-            <LeaseMonthBalanceLine key={lease.id} lease={lease} />
-          ))}
+          {leases.map((lease) => {
+            const balance = Math.max(
+              0,
+              lease.monthlyRent - currentMonthPaid(paymentsByLeaseId.get(lease.id) ?? []),
+            );
+            return (
+              <span key={lease.id} className="block text-base font-semibold tabular-nums text-ink">
+                Lease #{lease.id}:{" "}
+                {isLoading ? "Loading…" : isError ? "—" : formatCurrency(balance)}
+              </span>
+            );
+          })}
           <span className="block text-xs text-muted">This month · per lease</span>
         </dd>
       </div>
@@ -317,71 +313,6 @@ function DetailLoadingSkeleton() {
       <Skeleton className="mb-3 h-10 w-full max-w-xl" />
       <Skeleton className="h-64 w-full" />
     </div>
-  );
-}
-
-function LeasePaymentRows({
-  lease,
-  unitLabel,
-}: {
-  lease: Lease;
-  unitLabel: (lease: Lease) => string;
-}) {
-  const { data, isLoading, isError, refetch } = useListPaymentsForLeaseQuery({
-    leaseId: lease.id,
-    pageSize: 100,
-  });
-
-  if (isLoading) {
-    return (
-      <tr>
-        <td colSpan={6} className="py-4 text-sm text-muted">
-          Loading payments for Lease #{lease.id}…
-        </td>
-      </tr>
-    );
-  }
-
-  if (isError) {
-    return (
-      <tr>
-        <td colSpan={6} className="py-4 text-sm text-danger">
-          <span role="alert">Failed to load payments for Lease #{lease.id}.</span>{" "}
-          <Button type="button" variant="ghost" size="sm" onClick={() => void refetch()}>
-            Retry
-          </Button>
-        </td>
-      </tr>
-    );
-  }
-
-  const payments = data?.items ?? [];
-  if (payments.length === 0) {
-    return (
-      <tr>
-        <td colSpan={6} className="py-4 text-sm text-muted">
-          No payments recorded for Lease #{lease.id}.
-        </td>
-      </tr>
-    );
-  }
-
-  return (
-    <>
-      {payments.map((payment) => (
-        <tr key={payment.id} className="border-b border-line/70">
-          <td className="py-2 pr-4 font-medium text-ink">Payment #{payment.id}</td>
-          <td className="py-2 pr-4">Lease #{lease.id}</td>
-          <td className="py-2 pr-4 text-right tabular-nums">{formatCurrency(payment.amount)}</td>
-          <td className="py-2 pr-4">{formatUtcDate(payment.paidOnUtc)}</td>
-          <td className="py-2 pr-4">{paymentMethodLabel(payment.method)}</td>
-          <td className="py-2 text-muted">
-            {[payment.reference, payment.notes].filter(Boolean).join(" • ") || "—"}
-            <span className="block text-xs">{unitLabel(lease)}</span>
-          </td>
-        </tr>
-      ))}
-    </>
   );
 }
 
@@ -433,13 +364,26 @@ export default function TenantDetailPage() {
 
   const tenantQuery = useGetTenantQuery(tenantId, { skip: !validId });
   const leasesQuery = useListLeasesQuery({ tenantId, pageSize: 200 }, { skip: !validId });
-  const unitsQuery = useListUnitsQuery({ pageSize: 200 }, { skip: !validId });
-  const propertiesQuery = useListPropertiesQuery({ pageSize: 200 }, { skip: !validId });
+  const unitsQuery = useListUnitsQuery(
+    { pageSize: 200 },
+    { skip: !validId || activeTab !== "maintenance" },
+  );
+  const propertiesQuery = useListPropertiesQuery(
+    { pageSize: 200 },
+    { skip: !validId || activeTab !== "maintenance" },
+  );
   const maintenanceQuery = useListMaintenanceQuery({ tenantId, pageSize: 200 }, { skip: !validId });
   const documentsQuery = useListDocumentsQuery({ tenantId, pageSize: 200 }, { skip: !validId });
   const invitationsQuery = useListTenantInvitationsQuery(
     { tenantId, pageSize: 20 },
     { skip: !validId || !canManage },
+  );
+
+  const leases = useMemo(() => leasesQuery.data?.items ?? [], [leasesQuery.data]);
+  const activeLeases = useMemo(() => leases.filter((lease) => lease.isActive), [leases]);
+  const paymentsQuery = useListPaymentsQuery(
+    { tenantId, pageSize: 200 },
+    { skip: !validId || (activeLeases.length === 0 && activeTab !== "payments") },
   );
 
   const [updateTenant, { isLoading: updatingTenant }] = useUpdateTenantMutation();
@@ -455,7 +399,6 @@ export default function TenantDetailPage() {
   const [tenantError, setTenantError] = useState("");
   const [paymentError, setPaymentError] = useState("");
 
-  const leases = useMemo(() => leasesQuery.data?.items ?? [], [leasesQuery.data]);
   const units = useMemo(() => unitsQuery.data?.items ?? [], [unitsQuery.data]);
   const properties = useMemo(() => propertiesQuery.data?.items ?? [], [propertiesQuery.data]);
   const maintenance = maintenanceQuery.data?.items ?? [];
@@ -470,8 +413,16 @@ export default function TenantDetailPage() {
     () => new Map(properties.map((property) => [property.id, property])),
     [properties],
   );
+  const paymentsByLeaseId = useMemo(() => {
+    const map = new Map<number, Payment[]>();
+    for (const payment of paymentsQuery.data?.items ?? []) {
+      const list = map.get(payment.leaseId);
+      if (list) list.push(payment);
+      else map.set(payment.leaseId, [payment]);
+    }
+    return map;
+  }, [paymentsQuery.data]);
 
-  const activeLeases = useMemo(() => leases.filter((lease) => lease.isActive), [leases]);
   const activeLease = activeLeases[0] ?? null;
   const primaryLease = activeLease ?? leases[0] ?? null;
   const activeRent = activeLeases.reduce((sum, lease) => sum + lease.monthlyRent, 0);
@@ -544,11 +495,17 @@ export default function TenantDetailPage() {
   const fullName = `${tenant.firstName} ${tenant.lastName}`;
 
   const leaseUnitLabel = (lease: Lease) => {
+    if (lease.propertyName && lease.unitNumber) {
+      return `${lease.propertyName} · Unit ${lease.unitNumber}`;
+    }
     const unit = unitById.get(lease.unitId);
-    if (!unit) return `Unit #${lease.unitId}`;
-    const property = propertyById.get(unit.propertyId);
-    const propertyName = property ? property.name : `Property #${unit.propertyId}`;
-    return `${propertyName} · Unit ${unit.unitNumber}`;
+    const unitNumber = lease.unitNumber ?? unit?.unitNumber;
+    const property = unit ? propertyById.get(unit.propertyId) : undefined;
+    const propertyName =
+      lease.propertyName ?? property?.name ?? (unit ? `Property #${unit.propertyId}` : undefined);
+    if (propertyName && unitNumber) return `${propertyName} · Unit ${unitNumber}`;
+    if (unitNumber) return `Unit ${unitNumber}`;
+    return `Unit #${lease.unitId}`;
   };
 
   const activeUnitLabel = (lease: Lease | null) =>
@@ -901,7 +858,12 @@ export default function TenantDetailPage() {
                 </span>
               </dd>
             </div>
-            <TenantPaymentSummary leases={activeLeases} />
+            <TenantPaymentSummary
+              leases={activeLeases}
+              paymentsByLeaseId={paymentsByLeaseId}
+              isLoading={paymentsQuery.isLoading}
+              isError={paymentsQuery.isError}
+            />
             <div className="rounded-lg border border-line bg-surface-muted/50 p-4">
               <dt className="text-xs font-medium tracking-wide text-muted uppercase">
                 Invitation / portal
@@ -1029,9 +991,58 @@ export default function TenantDetailPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {leases.map((lease) => (
-                      <LeasePaymentRows key={lease.id} lease={lease} unitLabel={leaseUnitLabel} />
-                    ))}
+                    {paymentsQuery.isLoading ? (
+                      <tr>
+                        <td colSpan={6} className="py-4 text-sm text-muted">
+                          Loading payments…
+                        </td>
+                      </tr>
+                    ) : paymentsQuery.isError ? (
+                      <tr>
+                        <td colSpan={6} className="py-4 text-sm text-danger">
+                          <span role="alert">Failed to load payments.</span>{" "}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void paymentsQuery.refetch()}
+                          >
+                            Retry
+                          </Button>
+                        </td>
+                      </tr>
+                    ) : (
+                      leases.map((lease) => {
+                        const payments = paymentsByLeaseId.get(lease.id) ?? [];
+                        if (payments.length === 0) {
+                          return (
+                            <tr key={lease.id}>
+                              <td colSpan={6} className="py-4 text-sm text-muted">
+                                No payments recorded for Lease #{lease.id}.
+                              </td>
+                            </tr>
+                          );
+                        }
+                        return payments.map((payment) => (
+                          <tr key={payment.id} className="border-b border-line/70">
+                            <td className="py-2 pr-4 font-medium text-ink">
+                              Payment #{payment.id}
+                            </td>
+                            <td className="py-2 pr-4">Lease #{lease.id}</td>
+                            <td className="py-2 pr-4 text-right tabular-nums">
+                              {formatCurrency(payment.amount)}
+                            </td>
+                            <td className="py-2 pr-4">{formatUtcDate(payment.paidOnUtc)}</td>
+                            <td className="py-2 pr-4">{paymentMethodLabel(payment.method)}</td>
+                            <td className="py-2 text-muted">
+                              {[payment.reference, payment.notes].filter(Boolean).join(" • ") ||
+                                "—"}
+                              <span className="block text-xs">{leaseUnitLabel(lease)}</span>
+                            </td>
+                          </tr>
+                        ));
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>

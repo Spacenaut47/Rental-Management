@@ -42,8 +42,7 @@ import {
   useListMaintenanceQuery,
   type MaintenanceItem,
 } from "../services/endpoints/maintenanceApi";
-import { useListTenantsQuery } from "../services/endpoints/tenantsApi";
-import { useListPaymentsForLeaseQuery } from "../services/endpoints/paymentsApi";
+import { useListPaymentsQuery, type Payment } from "../services/endpoints/paymentsApi";
 import type { PropertyCreate } from "../types/property";
 
 const tabValues = ["units", "leases", "maintenance", "financial"] as const;
@@ -267,24 +266,6 @@ function UnitFields({ form, setForm }: { form: UnitCreate; setForm: (next: UnitC
   );
 }
 
-function LeasePaymentSummary({ leaseId }: { leaseId: number }) {
-  const { data, isLoading, isError } = useListPaymentsForLeaseQuery({ leaseId, pageSize: 200 });
-  if (isLoading) return <span className="text-muted">Loading…</span>;
-  if (isError) return <span className="text-muted">—</span>;
-  const payments = data?.items ?? [];
-  if (payments.length === 0) return <span className="text-muted">No payments</span>;
-  const total = payments.reduce((sum, payment) => sum + payment.amount, 0);
-  return (
-    <div className="min-w-0">
-      <p className="font-medium tabular-nums text-ink">{formatCurrency(total)}</p>
-      <p className="text-xs text-muted">
-        across {payments.length} payment{payments.length === 1 ? "" : "s"}
-        {payments[0] ? ` · latest ${paymentMethodLabel(payments[0].method)}` : ""}
-      </p>
-    </div>
-  );
-}
-
 function DetailLoadingSkeleton() {
   return (
     <div className="w-full px-4 py-6 sm:px-6 lg:px-8" role="status">
@@ -353,11 +334,14 @@ export default function PropertyDetailPage() {
 
   const propertyQuery = useGetPropertyQuery(propertyId, { skip: !validId });
   const unitsQuery = useListUnitsQuery({ propertyId, pageSize: 200 }, { skip: !validId });
-  const leasesQuery = useListLeasesQuery({ pageSize: 200 }, { skip: !validId });
-  const tenantsQuery = useListTenantsQuery({ pageSize: 200 }, { skip: !validId });
+  const leasesQuery = useListLeasesQuery({ propertyId, pageSize: 200 }, { skip: !validId });
   const maintenanceQuery = useListMaintenanceQuery(
     { propertyId, pageSize: 200 },
-    { skip: !validId },
+    { skip: !validId || activeTab !== "maintenance" },
+  );
+  const paymentsQuery = useListPaymentsQuery(
+    { propertyId, pageSize: 200 },
+    { skip: !validId || activeTab !== "financial" },
   );
 
   const [updateProperty, { isLoading: updatingProperty }] = useUpdatePropertyMutation();
@@ -373,13 +357,17 @@ export default function PropertyDetailPage() {
   const [unitError, setUnitError] = useState("");
 
   const units = useMemo(() => unitsQuery.data?.items ?? [], [unitsQuery.data]);
-  const tenants = useMemo(() => tenantsQuery.data?.items ?? [], [tenantsQuery.data]);
   const maintenance = maintenanceQuery.data?.items ?? [];
   const unitById = useMemo(() => new Map(units.map((unit) => [unit.id, unit])), [units]);
-  const tenantById = useMemo(
-    () => new Map(tenants.map((tenant) => [tenant.id, tenant])),
-    [tenants],
-  );
+  const paymentsByLeaseId = useMemo(() => {
+    const map = new Map<number, Payment[]>();
+    for (const payment of paymentsQuery.data?.items ?? []) {
+      const list = map.get(payment.leaseId);
+      if (list) list.push(payment);
+      else map.set(payment.leaseId, [payment]);
+    }
+    return map;
+  }, [paymentsQuery.data]);
 
   const propertyLeases = useMemo(() => {
     const unitIds = new Set(units.map((unit) => unit.id));
@@ -500,10 +488,7 @@ export default function PropertyDetailPage() {
     }
   };
 
-  const tenantLabel = (tenantId: number) => {
-    const tenant = tenantById.get(tenantId);
-    return tenant ? `${tenant.firstName} ${tenant.lastName}` : `Tenant #${tenantId}`;
-  };
+  const tenantLabel = (lease: Lease) => lease.tenantName || `Tenant #${lease.tenantId}`;
 
   const unitLabel = (unitId: number) => {
     const unit = unitById.get(unitId);
@@ -600,7 +585,7 @@ export default function PropertyDetailPage() {
           id={lease.tenantId}
           className="rounded-sm font-medium text-brand hover:underline focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
         >
-          {tenantLabel(lease.tenantId)}
+          {tenantLabel(lease)}
         </HubLink>
       ),
     },
@@ -713,7 +698,7 @@ export default function PropertyDetailPage() {
             </HubLink>
           </p>
           <p className="text-xs text-muted">
-            {unitLabel(lease.unitId)} • {tenantLabel(lease.tenantId)}
+            {unitLabel(lease.unitId)} • {tenantLabel(lease)}
           </p>
         </div>
       ),
@@ -728,7 +713,22 @@ export default function PropertyDetailPage() {
       id: "payments",
       header: "Payments collected",
       align: "right",
-      cell: (lease) => <LeasePaymentSummary leaseId={lease.id} />,
+      cell: (lease) => {
+        if (paymentsQuery.isLoading) return <span className="text-muted">Loading…</span>;
+        if (paymentsQuery.isError) return <span className="text-muted">—</span>;
+        const payments = paymentsByLeaseId.get(lease.id) ?? [];
+        if (payments.length === 0) return <span className="text-muted">No payments</span>;
+        const total = payments.reduce((sum, payment) => sum + payment.amount, 0);
+        return (
+          <div className="min-w-0">
+            <p className="font-medium tabular-nums text-ink">{formatCurrency(total)}</p>
+            <p className="text-xs text-muted">
+              across {payments.length} payment{payments.length === 1 ? "" : "s"}
+              {payments[0] ? ` · latest ${paymentMethodLabel(payments[0].method)}` : ""}
+            </p>
+          </div>
+        );
+      },
     },
   ];
 

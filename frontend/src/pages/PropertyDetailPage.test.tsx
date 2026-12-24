@@ -41,19 +41,11 @@ const units = [
   },
 ];
 
-const tenant = {
-  id: 1,
-  firstName: "Ada",
-  lastName: "Lovelace",
-  email: "ada@test.local",
-  phone: "555-0100",
-  createdAt: "2026-01-01T00:00:00Z",
-};
-
 const lease = {
   id: 1,
   unitId: 1,
   tenantId: 1,
+  tenantName: "Ada Lovelace",
   startDateUtc: "2026-01-01T00:00:00Z",
   endDateUtc: "2026-12-31T00:00:00Z",
   monthlyRent: 1250,
@@ -107,9 +99,8 @@ function stubProperty() {
     "/api/properties/1": property,
     "/api/units": paged(units),
     "/api/leases": paged([lease]),
-    "/api/tenants": paged([tenant]),
     "/api/maintenance": paged([maintenance]),
-    "/api/payments/lease/1": paged([payment]),
+    "/api/payments": paged([payment]),
   });
 }
 
@@ -134,7 +125,7 @@ describe("PropertyDetailPage", () => {
   });
 
   it("switches tabs and syncs the selected tab with the URL", async () => {
-    stubProperty();
+    const fetchMock = stubProperty();
     const { user } = renderProperty();
 
     await screen.findByRole("heading", { level: 1, name: "Alpha Property" });
@@ -160,6 +151,15 @@ describe("PropertyDetailPage", () => {
     await user.click(screen.getByRole("tab", { name: "Units" }));
     expect(screen.getByTestId("route")).toHaveTextContent("/properties/1?tab=units");
     expect(await screen.findByText("Unit #1 — 2A")).toBeInTheDocument();
+
+    const urls = fetchMock.mock.calls.map(([input]) =>
+      typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+    );
+    expect(urls.some((url) => url.includes("/api/tenants"))).toBe(false);
+    expect(urls.some((url) => url.includes("/api/payments/lease/"))).toBe(false);
+    expect(urls.some((url) => url.includes("/api/leases") && url.includes("propertyId=1"))).toBe(
+      true,
+    );
   });
 
   it("honors a tab deep link and falls back for unknown tab values", async () => {

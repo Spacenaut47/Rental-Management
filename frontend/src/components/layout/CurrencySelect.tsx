@@ -6,6 +6,7 @@ import {
   setCurrency,
   setExchangeRates,
   useCurrency,
+  useExchangeRatesVersion,
   type CurrencyCode,
 } from "../../lib/currency";
 import { useGetExchangeRatesQuery } from "../../services/endpoints/currencyApi";
@@ -17,6 +18,7 @@ import { useGetExchangeRatesQuery } from "../../services/endpoints/currencyApi";
  */
 export default function CurrencySelect() {
   const currency = useCurrency();
+  useExchangeRatesVersion();
   const { data } = useGetExchangeRatesQuery();
 
   useEffect(() => {
