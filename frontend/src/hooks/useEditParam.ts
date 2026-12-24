@@ -12,6 +12,7 @@ export function useEditParam() {
   const editId = parseId(searchParams.get("edit"));
 
   const clearEditParam = useCallback(() => {
+    if (!searchParams.has("edit")) return;
     setSearchParams(
       (current) => {
         if (!current.has("edit")) return current;
@@ -21,7 +22,7 @@ export function useEditParam() {
       },
       { replace: true },
     );
-  }, [setSearchParams]);
+  }, [searchParams, setSearchParams]);
 
   return { editId, clearEditParam };
 }
