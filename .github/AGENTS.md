@@ -55,6 +55,8 @@ user's request first, preserve unrelated work, and keep each change focused.
 - `.github/SECURITY.md`, `CONTRIBUTING.md`, `ACCESSIBILITY.md`, `PREVIEWS.md`,
   `RAILWAY.md`, and `VERSIONING.md` — repository policies, deployment setup,
   and release instructions.
+- `.agents/skills/` — repo-scoped Antigravity runbook skills (`sync-openapi`,
+  `release-cut`).
 - `compose.yaml` — local API/frontend deployment with separate persistent
   SQLite volumes for rental data and Serilog logs; the frontend container
   proxies `/api` to the API container.
